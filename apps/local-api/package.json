@@ -24,12 +24,12 @@
     "proof:conflicts": "node scripts/proof-conflicts.mjs"
   },
   "dependencies": {
-    "@hono/node-server": "2.1.1",
+    "@hono/node-server": "2.1.11",
     "@takt/domain": "workspace:*",
     "@takt/export": "workspace:*",
     "@takt/storage": "workspace:*",
-    "hono": "4.13.7",
-    "zod": "4.4.3"
+    "hono": "4.13.22",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.20.1",
