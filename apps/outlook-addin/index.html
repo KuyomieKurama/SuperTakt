@@ -15,12 +15,16 @@
       weil die Datei laufend aktualisiert wird.
 
       `ajax.aspnetcdn.com` ist die zweite Microsoft-Herkunft und von `office.js`
-      fest vorgegeben: Nur in Outlook Classic (Windows, win32) lädt
-      `outlook-win32-16.02.js` von dort `MicrosoftAjax.js` nach (Issue #27).
-      Ohne die Freigabe initialisiert `office.js` dort nicht. SRI ist
-      unmöglich, weil `office.js` das Skript selbst einfügt und wir das
-      `<script>`-Element nicht kennen. Das neue Outlook, Outlook im Web und
-      Outlook für Mac brauchen die Herkunft nicht; für sie ändert sich nichts.
+      fest vorgegeben: Beobachtet in Outlook Classic (Windows, win32): Dort lädt
+      `outlook-win32-16.02.js` von dort `MicrosoftAjax.js` nach (Issue #27),
+      und ohne die Freigabe initialisiert `office.js` nicht. `office.js` kann
+      das Skript je nach Host und Version auch in anderen Clients laden
+      (OfficeDev/office-js#4131, #6430); Microsoft dokumentiert dazu keine
+      verbindliche Liste (OfficeDev/office-js#1005). Welche Hosts es betrifft,
+      ist unbekannt. SRI ist unmöglich, weil `office.js` das Skript selbst
+      einfügt und wir das `<script>`-Element nicht kennen. Die Freigabe ist
+      rein erweiternd und ändert keine andere Direktive; sie kann nichts
+      blockieren, was bisher geladen wurde.
 
       `connect-src` erlaubt ausschließlich den lokalen Dienst auf 127.0.0.1
       beziehungsweise localhost. Damit kann selbst ein eingeschleustes Skript

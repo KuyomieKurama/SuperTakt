@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest';
  *
  * `script-src` muss genau das eigene Bündel und die zwei Microsoft-Herkünfte
  * erlauben: `appsforoffice.microsoft.com` (office.js) und `ajax.aspnetcdn.com`
- * (MicrosoftAjax.js, nur Outlook Classic/win32). `frame-ancestors` und
+ * (MicrosoftAjax.js, beobachtet in Outlook Classic/win32; weitere Hosts
+ * unbekannt). `frame-ancestors` und
  * `connect-src` bleiben unverändert; es gibt keine Platzhalter und kein
  * `'unsafe-eval'`/`'unsafe-inline'` in `script-src`.
  *

@@ -30,3 +30,20 @@ Annahmen:
 Risiken: Eine weitere externe Skriptherkunft: Verfügbarkeit und Zertifikat von ajax.aspnetcdn.com liegen außerhalb unserer Kontrolle, SRI ist nicht möglich (office.js fügt das Skript selbst ein). Ein kompromittiertes CDN könnte Skript im Add-in-Kontext ausführen; Abmilderung bleibt connect-src (nur Loopback + appsforoffice), kein 'unsafe-eval'/'unsafe-inline' in script-src. Rückweg: `git revert bce5d61 b845c51` (Docs und CSP/Test); danach ist Outlook Classic wieder blockiert wie vorher.
 Offene Fragen: Keine an den Orchestrator. Abnahme in Outlook Classic (Windows) durch den Meister.
 Nächster Schritt: Reviewer prüft b845c51 und bce5d61; danach Branch durch den Orchestrator pushen (Agenten pushen nicht); Meister testet in Outlook Classic und meldet weitere Konsolenfehler.
+
+## Runde 2 — Host-Aussagen belegen statt behaupten
+
+Auftrag: Die Aussage "Das neue Outlook, Outlook im Web und Outlook für Mac brauchen die Herkunft nicht" / "zweite Herkunft nur für Outlook Classic" aus Runde 1 war nicht belegt. Ich habe sie ersetzt.
+Was geändert (nur Wortlaut, req_hash a4d00fc868a9d4aa unverändert):
+  - apps/outlook-addin/index.html: nur der Kommentar. Neu: beobachtet in Outlook Classic (Issue #27); `office.js` kann das Skript je nach Host und Version auch in anderen Clients laden (OfficeDev/office-js#4131, #6430); Microsoft dokumentiert keine verbindliche Liste (OfficeDev/office-js#1005); betroffene Hosts unbekannt. Beibehalten: rein erweiternd, keine andere Direktive geändert, blockiert nichts, was bisher geladen wurde.
+  - apps/outlook-addin/test/csp/index-csp.test.ts: nur der Kopfkommentar ("nur Outlook Classic/win32" -> "beobachtet in Outlook Classic/win32; weitere Hosts unbekannt"). Assertions und Testtitel unverändert.
+  - docs/bedrohungsmodell.md: Absatz "Zweite Herkunft" (B-10.6), Zeile RR-6, Statuszeile B-10.6 entsprechend angepasst.
+  - CSP-Wert (`script-src 'self' https://appsforoffice.microsoft.com https://ajax.aspnetcdn.com`) unverändert; `git diff` enthält keine Änderung an der `content=`-Zeile.
+Prüfung (Befehle im Worktree):
+  `corepack pnpm exec vitest run apps/outlook-addin/test/csp` -> Test Files 1 passed (1), Tests 10 passed (10)  (Quelle + vorhandenes dist/index.html)
+  `corepack pnpm exec vitest run apps/outlook-addin` -> Test Files 6 passed (6), Tests 53 passed (53)
+Nicht geprüft / unbekannt:
+  - Die Issues office-js#4131, #6430, #1005 habe ich nicht selbst abgerufen (kein Netz in der Sandbox); die Verweise stammen aus dem Auftrag des Orchestrators.
+  - Welche Hosts MicrosoftAjax.js tatsächlich laden: unbekannt. Verhalten in Outlook Classic (Windows) weiterhin nicht selbst geprüft.
+  - Die Annahme aus Runde 1 ("neues Outlook, OWA, Mac laufen unverändert") bleibt nur eine Folgerung aus der rein erweiternden Änderung, nicht geprüft.
+Rückweg: `git revert <Runde-2-Commit>` stellt den Wortlaut von Runde 1 wieder her.
