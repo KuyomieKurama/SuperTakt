@@ -1,5 +1,5 @@
 Aufgabe: REQ-019 (req_hash 3b2291a15ea41713) — Cargo.lock-Bump (cookie, url) in der Sandbox verifizieren
-Status: blockiert — `cargo build/check --locked` und `test:rust` waren im Sandbox nicht ausführbar (Datenträger voll, 552 MB frei); Lockfile-Umfang, Auflösung, Crate-Prüfsummen und `cargo audit` (lokale DB) sind geprüft
+Status: Sandbox-Prüfung teilweise (Lockfile-Umfang, Auflösung, Prüfsummen, `cargo audit` lokal); `cargo build/check --locked` und `test:rust` im Sandbox nicht ausführbar (Datenträger voll, 552 MB frei) — Punkt 2 ersatzweise durch CI-Beleg des Orchestrators (siehe „CI-Beleg“), von mir nicht nachprüfbar
 Artefakte: dieser Bericht (eigener Commit). Bump-Commit b01ea31 unverändert und nicht von mir. Branch fix/outlook-classic-csp, nicht gepusht.
 
 Herkunft der Anhebung (wichtig): Die Auflösung (Cargo.lock) lief NICHT im Sandbox, sondern auf dem Orchestrator-Host mit crates.io-Zugang (Sandbox hat keinen). Ich habe b01ea31 nicht verändert, nur geprüft. Dass die Host-Auflösung gegen den echten Index lief, ist Angabe des Orchestrators und von mir nicht nachprüfbar.
@@ -37,3 +37,12 @@ Risiken:
 Offene Fragen: Soll der Orchestrator Platz im Volume schaffen (z. B. veraltetes `target/` im Hauptbaum, alte Worktrees unter /work/wt, /work/*.bundle), damit Punkt 2 nachgeholt wird? Oder genügt für C3 die CI auf dem PR?
 
 Nächster Schritt: Platz schaffen (Entscheidung des Orchestrators) und Punkt 2 wiederholen, oder Push und CI-Lauf „Lieferkette“ plus Rust-Prüffälle abwarten. Rückweg: `git revert b01ea31` (Bump) bzw. diesen Berichts-Commit.
+
+CI-Beleg (vom Orchestrator geliefert, von mir nicht nachprüfbar):
+  Ich habe keinen Zugang zur CI und habe diese Ergebnisse nicht selbst gesehen. Angabe des Orchestrators zu Commit b01ea31 (PR #28, Branch fix/outlook-classic-csp):
+  - „Rust-Prüffälle (ubuntu-24.04)“: success
+  - „Rust-Prüffälle (windows-2022)“: success
+  - „Lieferkette (pnpm audit, cargo audit)“: success
+  - alle übrigen PR-Checks: success
+  Wirkung auf diesen Bericht: Auftragspunkt 2 (Build und Rust-Tests) wird nach Weisung des Orchestrators durch diese CI-Ergebnisse abgedeckt, nicht durch einen Sandbox-Lauf; der Sandbox-Lauf wurde auf Weisung nicht wiederholt (Platz schaffen ist nicht Teil des Auftrags). Auch die Frage, ob in der CI genau die zwei bekannten outlook_certificate::unix-Tests (certutil) ausfallen, ist von mir nicht geprüft: unbekannt. Der Lauf des Workflows „Auslieferung“ (C5) ist nicht Teil dieses Berichts: unbekannt.
+  Die offene Frage zum Plattenplatz entfällt damit für C3; die Plattenbelegung bleibt unverändert und fremder Herkunft.
