@@ -1414,10 +1414,21 @@ Sicherheitsunterstützung wählen und ihr Ende der Unterstützung im Entwicklerh
 aktualisiert die Datei laufend. Eine Integritätsprüfung per SRI ist deshalb praktisch nicht
 haltbar. Das Add-in ist also **nicht** vollständig offline, anders als der Rest von Takt.
 
+**Zweite Herkunft (REQ-017, Issue #27).** Beobachtet in Outlook Classic (Windows, win32): Dort lädt
+`office.js` über `outlook-win32-16.02.js` zusätzlich `https://ajax.aspnetcdn.com/ajax/3.5/MicrosoftAjax.js`
+nach. Die Herkunft ist in `office.js` fest vorgegeben; ohne Freigabe in `script-src` initialisiert
+`office.js` dort nicht. `office.js` kann das Skript je nach Host und Version auch in anderen Clients
+laden (OfficeDev/office-js#4131, #6430); Microsoft dokumentiert dazu keine verbindliche Liste
+(OfficeDev/office-js#1005). Welche Hosts es betrifft, ist unbekannt. Sie steht deshalb als zweite Microsoft-Herkunft in der Add-in-CSP (E-001-Ausnahme, jetzt
+zwei Herkünfte). **Restrisiko:** eine weitere externe Abhängigkeit; Verfügbarkeit und Zertifikat des CDN
+liegen außerhalb unserer Kontrolle (siehe OfficeDev/office-js#6430); SRI ist unmöglich, weil `office.js`
+das Skript selbst einfügt. Die Freigabe ist rein erweiternd und ändert keine andere Direktive; sie kann
+nichts blockieren, was bisher geladen wurde.
+
 **Gegenmittel.** Als Ausnahme dokumentieren, nicht verschweigen (documenter, T-004). Die
 Add-in-Seite lädt sonst **nichts** von außen: keine Schriftart aus einem CDN, kein Icon-Paket,
-keine Analysebibliothek. Die CSP der Add-in-Seite erlaubt genau diese eine Herkunft für Skripte
-und `connect-src` nur auf `http://127.0.0.1:PORT`. `AppDomains` im Add-in-Manifest ist eng
+keine Analysebibliothek. Die CSP der Add-in-Seite erlaubt genau diese beiden Microsoft-Herkünfte
+(`appsforoffice.microsoft.com`, `ajax.aspnetcdn.com`) für Skripte und `connect-src` nur auf `http://127.0.0.1:PORT`. `AppDomains` im Add-in-Manifest ist eng
 gesetzt.
 
 #### B-10.7 — Abhängigkeitsdisziplin im Abrechnungspfad
@@ -1848,7 +1859,7 @@ Beides ist bei einer lokalen Einbenutzeranwendung ohne Serverzeugen nicht erreic
 | RR-3 | Die Exportdatei ist nach der Übergabe außerhalb jeder Kontrolle | Der Empfänger ist ein Fremdsystem | Handbuch, Hinweis in S-07, Aufräumfunktion |
 | RR-4 | Das Exportprotokoll ist nicht fälschungssicher | Der Benutzer besitzt die SQLite-Datei; Manipulationssicherheit bräuchte einen externen Zeugen, den E-001 verbietet | Spur gegen Unfälle und gelegentlichen Missbrauch; dem Auftraggeber gegenüber ausgesprochen |
 | RR-5 | Zeitangaben sind manipulierbar | Lokale Uhr (B-12.4) | Monotone Messung, Plausibilitätsgrenzen |
-| RR-6 | Das Add-in lädt `office.js` von Microsoft | Von Microsoft vorgeschrieben (B-10.6) | Dokumentiert; sonst keine externen Ressourcen |
+| RR-6 | Das Add-in lädt `office.js` von Microsoft und je nach Host und Version zusätzlich `MicrosoftAjax.js` von `ajax.aspnetcdn.com` (beobachtet in Outlook Classic; weitere Hosts unbekannt) | Von Microsoft vorgeschrieben, ohne SRI (B-10.6, REQ-017) | Dokumentiert; sonst keine externen Ressourcen |
 | RR-7 | Ein Benutzer, der von Hand eine Netzfreigabe als Exportziel wählt, schickt Kundendaten ins Netz | Bewusste Entscheidung des Benutzers; es kann der gewollte Übergabeweg sein | Ausdrückliche Rückfrage statt Verbot (B-5.2) |
 | RR-8 | Eine kompromittierte Abhängigkeit läuft mit den Rechten des Benutzers | Gilt für jedes npm-Projekt | Skripte gesperrt, Versionen festgelegt, Abhängigkeitsdisziplin im Abrechnungspfad (B-10.x) |
 | RR-9 | Es gibt keine Rollen und keine Vier-Augen-Prüfung vor der Abrechnung | Einbenutzerprodukt nach Vorgabe | Sichtbarkeit statt Kontrolle (B-9.1) |
@@ -2202,7 +2213,7 @@ Gesucht und gefunden:
 | B-10.3 | **erledigt, besser als vorgeschlagen** | E-035 wählt `node:sqlite`. Das native Modul, der Vorabbau, der Download und die Prüfsumme entfallen vollständig |
 | B-10.4 | umgesetzt bis auf zwei Punkte | Fähigkeiten sind `core:default` und `core:window:allow-start-dragging` — **mehr nicht**; kein `fs`, kein `shell`, kein `http` für den Webview. CSP `default-src 'none'`, `script-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'none'`. Kein Aktualisierungsdienst, `withGlobalTauri: false`, `assetProtocol.enable: false`. **Offen:** `style-src 'unsafe-inline'` (Befund S-09) und `cargo audit`/`cargo deny` laufen nicht (Befund S-07) |
 | B-10.5 | umgesetzt | `verify-sidecar.mjs` prüft das Bündel; Node-Fassung und Ablauf sind festgeschrieben |
-| B-10.6 | umgesetzt | Add-in-CSP: `script-src 'self' https://appsforoffice.microsoft.com`, `connect-src` nur auf die beiden Loopback-Adressen und dieselbe Microsoft-Herkunft; `<AppDomains>` enthält genau `https://localhost:17844` |
+| B-10.6 | umgesetzt | Add-in-CSP: `script-src 'self' https://appsforoffice.microsoft.com https://ajax.aspnetcdn.com` (zweite Herkunft für `MicrosoftAjax.js`, beobachtet in Outlook Classic, weitere Hosts unbekannt, REQ-017; Regressionstest `apps/outlook-addin/test/csp/index-csp.test.ts`), `connect-src` nur auf die beiden Loopback-Adressen und dieselbe Microsoft-Herkunft; `<AppDomains>` enthält genau `https://localhost:17844` |
 | B-10.7 | **umgesetzt, vorbildlich** | `packages/domain` hat **null** Laufzeitabhängigkeiten. `packages/export` und `packages/storage` hängen ausschließlich an `@takt/domain`. Im Abrechnungspfad steht kein fremder Code |
 | B-11.1, B-11.2 | umgesetzt | 12.5 |
 | B-11.3 | unverändert | Weiterhin Sache des Auftraggebers |
