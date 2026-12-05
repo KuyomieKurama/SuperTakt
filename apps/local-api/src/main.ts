@@ -36,6 +36,7 @@ import {
   TASKPANE_PORT,
 } from './config.ts';
 import { createLogger } from './logger.ts';
+import { loadNativeAddon } from './native-addon.ts';
 import { prepareEncryptedData } from './access/data-startup.ts';
 import { DIR_MODE, appDataFolderNames, databaseFilePath, resolveAppDataDir, tokenFilePath } from './access/paths.ts';
 import { readStartupHandshake, watchParentLink } from './access/session-secret.ts';
@@ -141,6 +142,8 @@ export async function main(options: MainOptions = {}): Promise<void> {
     logger.lifecycle('info', `Start: ${phase}`, `startup phase=${phase} elapsed_ms=${Math.round(performance.now() - started)}`);
   };
   startupPhase('entry');
+  // REQ-026 (D1): In der SEA ist das Addon des Treibers eine Datei neben der Programmdatei. Vor jedem Öffnen der Datenbank.
+  loadNativeAddon();
 
   /**
    * B-7.2, S-03 aus T-023 — die `umask` des Sidecars, vor allem anderen.

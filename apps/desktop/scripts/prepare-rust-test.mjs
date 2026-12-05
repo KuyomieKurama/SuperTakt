@@ -52,6 +52,7 @@ const placeholders = [
   join(tauriDir, 'binaries', `takt-local-api-${targetTriple()}${executableSuffix}`),
   join(tauriDir, 'taskpane', 'index.html'),
   join(tauriDir, 'licenses', 'LICENSE.txt'),
+  join(tauriDir, 'native', 'better_sqlite3.node'),
 ];
 
 for (const path of placeholders) {

@@ -144,7 +144,10 @@
     //
     // `scripts/build-app.mjs` bricht ab, wenn der Ordner fehlt. Ein Paket,
     // das ohne die Lizenztexte weitergegeben wird, sieht vollstaendig aus.
-    "resources": ["taskpane/**/*", "licenses/**/*"],
+    // `native/` (REQ-026): das Addon des verschlüsselnden SQLite-Treibers. Der Sidecar lädt es aus
+    // `<Ordner der Programmdatei>/native/better_sqlite3.node` (`apps/local-api/src/native-addon.ts`) — wie das
+    // Aufgabenbereich-Bündel, also unter Windows (NSIS, `$INSTDIR`) im Ressourcenverzeichnis.
+    "resources": ["taskpane/**/*", "licenses/**/*", "native/**/*"],
 
     "windows": {
       "nsis": {
@@ -174,12 +177,14 @@
       "deb": {
         "depends": ["libnss3-tools", "openssl"],
         "files": {
-          "/usr/bin/taskpane": "taskpane"
+          "/usr/bin/taskpane": "taskpane",
+          "/usr/bin/native": "native"
         }
       },
       "appimage": {
         "files": {
-          "/usr/bin/taskpane": "taskpane"
+          "/usr/bin/taskpane": "taskpane",
+          "/usr/bin/native": "native"
         }
       }
     }
