@@ -25,7 +25,7 @@
  * das melden.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from '../src/sqlite/driver.ts';
 import { BUILTIN_TEMPLATE_ID, openMigratedDatabase } from './support/migrated-database.js';
 
 interface StoredField {

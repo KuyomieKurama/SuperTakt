@@ -3,11 +3,12 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Takt — ausgehende Ports und der austauschbare SQLite-Adapter (E-001, E-035).",
+  "description": "Takt — ausgehende Ports und der austauschbare SQLite-Adapter (E-001; Treiber: SQLite3 Multiple Ciphers, REQ-026 D1, löst E-035 ab).",
   "license": "MIT",
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./driver": "./src/sqlite/driver.ts",
     "./migrations/*": "./migrations/*",
     "./package.json": "./package.json"
   },
@@ -15,10 +16,12 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "migrations:embed": "node scripts/embed-migrations.mjs",
     "migrations:embed:check": "node scripts/embed-migrations.mjs --check",
+    "codes:generate": "node scripts/gen-result-codes.mjs",
     "test": "pnpm -w exec vitest run packages/storage"
   },
   "dependencies": {
-    "@takt/domain": "workspace:*"
+    "@takt/domain": "workspace:*",
+    "better-sqlite3-multiple-ciphers": "13.2.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.1",
