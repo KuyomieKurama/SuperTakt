@@ -10,14 +10,11 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-/// Ordnername unter `%LOCALAPPDATA%` (REQ-025). Der alte Name `Takt` steht in {@link LEGACY_APP_DATA_FOLDER_WINDOWS}
-/// und wird nur für die Übernahme gebraucht. Gegenstück: `APP_DATA_FOLDER` in `paths.ts`.
+/// Ordnername unter `%LOCALAPPDATA%` (REQ-025). Den alten Ordner `Takt` legt die Hülle nie an;
+/// ihn übernimmt und entfernt der Dienst (`packages/storage/src/folder/data-folder.ts`). Gegenstück: `APP_DATA_FOLDER` in `paths.ts`.
 pub const APP_DATA_FOLDER_WINDOWS: &str = "SuperTakt";
 /// Ordnername unter Linux und macOS (`$XDG_DATA_HOME/…`, `~/.local/share/…`).
 pub const APP_DATA_FOLDER_POSIX: &str = "supertakt";
-/// Der Ordner vor REQ-025. Wird von der Hülle nie angelegt, nur vom Dienst übernommen und entfernt.
-pub const LEGACY_APP_DATA_FOLDER_WINDOWS: &str = "Takt";
-pub const LEGACY_APP_DATA_FOLDER_POSIX: &str = "takt";
 
 /// Warum sich kein Verzeichnis bestimmen ließ.
 #[derive(Debug, PartialEq, Eq)]

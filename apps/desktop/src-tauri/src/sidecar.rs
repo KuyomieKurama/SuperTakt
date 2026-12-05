@@ -1,4 +1,6 @@
 //! Geheimnis und Betriebssystem-Benutzername gemeinsam als zwei Zeilen über stdin übertragen, niemals als Argumente.
+//! Seit REQ-026 folgen zwei Zeilen für den Datenschlüssel (`datakey.rs`): Schlüssel (oder Passwort/Wiederherstellungsschlüssel)
+//! und der Text einer neuen `keys.json` beziehungsweise `-`.
 //! Die Hülle beendet den Dienst ausdrücklich; bei einem Absturz muss zusätzlich das Ende der stdin-Verbindung den Dienst stoppen.
 
 use std::path::PathBuf;
@@ -7,6 +9,8 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
+
+use crate::datakey::{KeyLines, Lock};
 
 /// Name der Binärdatei aus `tauri.conf.json`, `bundle.externalBin`.
 const SIDECAR: &str = "takt-local-api";
@@ -46,6 +50,12 @@ pub struct Service {
     stopping: std::sync::atomic::AtomicBool,
     /// Wurde der Dienst beendet, weil er von sich aus ausgestiegen ist?
     exit: Mutex<Option<ExitReason>>,
+    /// Der Dienst wartet auf eine Eingabe des Benutzers (Passwort, Wiederherstellungsschlüssel). Solange das gilt, läuft er nicht.
+    lock: Mutex<Option<Lock>>,
+    /// Die Eingabe, mit der gerade ein Start läuft. Scheitert sie, kehrt sie als `lock` zurück — mit einem Satz dazu.
+    attempt: Mutex<Option<Lock>>,
+    /// Der Grund des Dienstes für Code 77, aus seiner Ausgabe gelesen (`data_protection reason=…`).
+    data_fail: Mutex<Option<String>>,
 }
 
 /// Warum der Dienst nicht mehr läuft — in einer Form, die die Oberfläche
@@ -84,6 +94,9 @@ impl Service {
             startup_log_dir: Mutex::new(None),
             stopping: std::sync::atomic::AtomicBool::new(false),
             exit: Mutex::new(None),
+            lock: Mutex::new(None),
+            attempt: Mutex::new(None),
+            data_fail: Mutex::new(None),
         })
     }
 
@@ -100,6 +113,40 @@ impl Service {
 
     pub fn exit_reason(&self) -> Option<ExitReason> {
         self.exit.lock().ok().and_then(|guard| guard.clone())
+    }
+
+    /// Der Dienst wartet auf eine Eingabe.
+    pub fn current_lock(&self) -> Option<Lock> {
+        self.lock.lock().ok().and_then(|guard| guard.clone())
+    }
+
+    pub fn set_lock(&self, lock: Lock) {
+        if let Ok(mut guard) = self.lock.lock() {
+            *guard = Some(lock);
+        }
+    }
+
+    /// Beginnt einen Versuch mit einer Eingabe: Der Wartezustand wandert in `attempt`.
+    pub fn begin_attempt(&self) -> Option<Lock> {
+        let lock = self.lock.lock().ok().and_then(|mut guard| guard.take());
+        if let (Some(lock), Ok(mut attempt)) = (lock.clone(), self.attempt.lock()) {
+            *attempt = Some(lock);
+        }
+        lock
+    }
+
+    /// Der Versuch ist gescheitert, ohne dass der Dienst gelaufen wäre (Startzeilen unzulässig o. Ä.).
+    pub fn restore_lock(&self, error: String) {
+        let lock = self.attempt.lock().ok().and_then(|mut guard| guard.take());
+        if let Some(mut lock) = lock {
+            lock.error = Some(error);
+            self.set_lock(lock);
+        }
+    }
+
+    /// Der Start ist abgebrochen, und es gibt keinen Dienst, der etwas melden könnte: sichtbar sperren.
+    pub fn fail(&self, message: String) {
+        self.note_exit(ExitReason { code: None, message, detail: None });
     }
 
     pub fn set_startup_log_dir(&self, dir: PathBuf) {
@@ -168,7 +215,7 @@ fn new_secret() -> Result<String, String> {
 /// nicht leer, höchstens 256 Zeichen, keine Steuerzeichen. Das Zeilenende ist
 /// dabei der eigentliche Punkt — ein Name mit `\n` darin würde das Protokoll
 /// dieser Röhre aufbrechen und dem Dienst eine dritte Zeile unterschieben.
-fn handshake_line(secret: &str, os_user: &str) -> Result<String, String> {
+fn handshake_line(secret: &str, os_user: &str, keys: &KeyLines) -> Result<String, String> {
     let user = os_user.trim();
 
     if user.is_empty() {
@@ -195,16 +242,16 @@ fn handshake_line(secret: &str, os_user: &str) -> Result<String, String> {
         );
     }
 
-    Ok(format!("{secret}\n{user}\n"))
+    Ok(format!("{secret}\n{user}\n{}\n{}\n", keys.key, keys.keys_file))
 }
 
 /// Startet den Sidecar und übergibt Startgeheimnis und Benutzernamen über `stdin`.
-pub fn start(app: &AppHandle, os_user: &str) -> Result<(), String> {
+pub fn start(app: &AppHandle, os_user: &str, keys: &KeyLines) -> Result<(), String> {
     let service = app.state::<Service>();
 
     // Erst prüfen, dann starten. Umgekehrt hinge ein Kindprozess fünf Sekunden
     // an einer Röhre, aus der nie etwas Gültiges kommt.
-    let line = handshake_line(&service.secret, os_user)?;
+    let line = handshake_line(&service.secret, os_user, keys)?;
     // Prozessstart und Beenden serialisieren, auch beim Schließen während der Vorbereitung.
     let mut child_slot = service.child.lock().map_err(|_| "Der Dienstzustand ist nicht verfügbar.")?;
     if service.stopping.load(std::sync::atomic::Ordering::SeqCst) {
@@ -245,6 +292,11 @@ pub fn start(app: &AppHandle, os_user: &str) -> Result<(), String> {
                     // Ausgabe bereits selbst; diese Zeile kostet nichts und
                     // fängt, was eine Meldung der Laufzeitumgebung mitschleppt.
                     let safe = text.replace(secret.as_str(), "<geschwärzt>");
+                    if let Some(reason) = data_fail_reason(&safe) {
+                        if let Ok(mut slot) = handle.state::<Service>().data_fail.lock() {
+                            *slot = Some(reason);
+                        }
+                    }
                     eprintln!("[dienst] {}", safe.trim_end());
                     // Sidecar output can contain customer data, so the persistent log records only that it arrived.
                     if let Some(dir) = startup_log_dir.as_deref() {
@@ -252,7 +304,25 @@ pub fn start(app: &AppHandle, os_user: &str) -> Result<(), String> {
                     }
                 }
                 CommandEvent::Terminated(payload) => {
-                    let (message, detail) = explain_exit(payload.code);
+                    let service = handle.state::<Service>();
+                    let data_fail = service.data_fail.lock().ok().and_then(|mut slot| slot.take());
+                    // Eine falsche Eingabe sperrt die Anwendung nicht: Die Eingabe kommt zurück, mit einem Satz dazu.
+                    if payload.code == Some(77) {
+                        if let Some(token) = data_fail.as_deref().filter(|token| is_input_failure(token)) {
+                            service.restore_lock(data_fail_sentence(token));
+                            if let Ok(mut guard) = service.child.lock() {
+                                *guard = None;
+                            }
+                            if let Some(dir) = startup_log_dir.as_deref() {
+                                crate::appdata::append_startup_log(dir, "[dienst] unlock rejected");
+                            }
+                            continue;
+                        }
+                    }
+                    let (message, detail) = match (payload.code, data_fail.as_deref()) {
+                        (Some(77), Some(token)) => (data_fail_sentence(token), None),
+                        (code, _) => explain_exit(code),
+                    };
                     let reason = ExitReason {
                         code: payload.code,
                         message,
@@ -278,6 +348,36 @@ pub fn start(app: &AppHandle, os_user: &str) -> Result<(), String> {
     });
 
     Ok(())
+}
+
+/// Der Grund aus der Ausgabe des Dienstes: `data_protection reason=<name>` (`apps/local-api/src/main.ts`).
+fn data_fail_reason(text: &str) -> Option<String> {
+    let start = text.find("data_protection reason=")? + "data_protection reason=".len();
+    let token: String = text[start..].chars().take_while(|c| c.is_ascii_lowercase() || *c == '_').collect();
+    if token.is_empty() { None } else { Some(token) }
+}
+
+/// Gründe, bei denen der Benutzer etwas anderes eingeben kann.
+fn is_input_failure(token: &str) -> bool {
+    matches!(token, "wrong_password" | "wrong_recovery_key" | "password_required")
+}
+
+/// Gegenstück zu `SENTENCES` in `apps/local-api/src/access/data-startup.ts` — dieselben Sätze, auch ohne Pfade.
+fn data_fail_sentence(token: &str) -> String {
+    match token {
+        "wrong_password" => "Das Passwort ist falsch.",
+        "wrong_recovery_key" => "Der Wiederherstellungsschlüssel passt nicht zu diesem Datenbestand (oder ist falsch abgetippt).",
+        "password_required" => "Der Datenbestand ist mit einem Passwort geschützt. Bitte das Passwort eingeben.",
+        "keys_unreadable" => "Die Schlüsseldatei des Datenbestands fehlt oder ist nicht lesbar. SuperTakt startet nicht, damit nichts überschrieben wird.",
+        "keys_newer_version" => "Der Datenbestand stammt aus einer neueren SuperTakt-Fassung. Bitte SuperTakt aktualisieren.",
+        "migration_blocked" => "Die Daten aus dem alten Ordner „Takt“ konnten nicht übernommen werden. Der alte Ordner ist unverändert, es wurde nichts gelöscht.",
+        "migration_conflict" => "Es gibt sowohl einen alten Ordner „Takt“ als auch einen Ordner „SuperTakt“ mit Daten. SuperTakt wählt nicht selbst; es wurde nichts verändert und nichts gelöscht.",
+        "migration_not_verified" => "Die Übernahme der Daten ließ sich nicht nachprüfen. Der alte Ordner „Takt“ ist unverändert, es wurde nichts gelöscht.",
+        "migration_source_changed" => "Der alte Ordner „Takt“ wurde während der Übernahme verändert (läuft noch eine zweite SuperTakt-Instanz?). Es wurde nichts gelöscht; bitte alle SuperTakt-Fenster schließen und erneut starten.",
+        "folder_unusable" => "Der Datenordner ließ sich nicht anlegen.",
+        _ => "SuperTakt konnte den Datenbestand nicht öffnen. Es wurde nichts verändert und nichts gelöscht.",
+    }
+    .to_string()
 }
 
 /// Die Beendigungscodes aus `apps/local-api/src/main.ts`, in Sätzen.
@@ -320,6 +420,10 @@ fn explain_exit(code: Option<i32>) -> (String, Option<String>) {
                     .to_string(),
             ),
         ),
+        Some(77) => (
+            "SuperTakt konnte den Datenbestand nicht öffnen. Es wurde nichts verändert und nichts gelöscht.".to_string(),
+            Some("Der Dienst hat mit Code 77 beendet (Datenschlüssel, Schlüsseldatei oder Übernahme des alten Ordners).".to_string()),
+        ),
         Some(0) => ("Der lokale Dienst wurde beendet.".to_string(), None),
         Some(_) | None => (
             "Der lokale Dienst von SuperTakt hat sich unerwartet beendet.".to_string(),
@@ -331,6 +435,33 @@ fn explain_exit(code: Option<i32>) -> (String, Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn keys() -> KeyLines {
+        KeyLines { key: "b".repeat(64), keys_file: "-".to_string() }
+    }
+
+    #[test]
+    fn grund_des_dienstes_wird_aus_der_ausgabe_gelesen() {
+        let line = r#"{"level":"error","message":"x","reason":"data_protection reason=wrong_password"}"#;
+        assert_eq!(data_fail_reason(line).as_deref(), Some("wrong_password"));
+        assert_eq!(data_fail_reason("nichts davon"), None);
+        assert!(is_input_failure("wrong_password") && is_input_failure("wrong_recovery_key"));
+        assert!(!is_input_failure("migration_conflict"));
+    }
+
+    #[test]
+    fn jeder_grund_hat_einen_satz_ohne_pfad() {
+        for token in [
+            "wrong_password", "wrong_recovery_key", "password_required", "keys_unreadable", "keys_newer_version",
+            "migration_blocked", "migration_conflict", "migration_not_verified", "migration_source_changed", "folder_unusable", "unbekannt",
+        ] {
+            let sentence = data_fail_sentence(token);
+            assert!(!sentence.is_empty());
+            assert!(!sentence.contains('\\') && !sentence.contains("C:"), "kein Pfad im Satz");
+        }
+        let (text, _) = explain_exit(Some(77));
+        assert!(text.contains("nichts verändert"));
+    }
 
     #[test]
     fn closing_before_spawn_permanently_stops_the_service() {
@@ -406,11 +537,13 @@ mod tests {
     }
 
     #[test]
-    fn startzeilen_sind_zwei_zeilen_in_dieser_reihenfolge() {
-        let line = handshake_line("a".repeat(64).as_str(), "mmueller").expect("gültig");
+    fn startzeilen_sind_vier_zeilen_in_dieser_reihenfolge() {
+        let line = handshake_line("a".repeat(64).as_str(), "mmueller", &keys()).expect("gültig");
         let mut parts = line.split('\n');
         assert_eq!(parts.next().unwrap().len(), 64);
         assert_eq!(parts.next().unwrap(), "mmueller");
+        assert_eq!(parts.next().unwrap(), "b".repeat(64));
+        assert_eq!(parts.next().unwrap(), "-");
         // Abschließendes Zeilenende: Der Leser wartet sonst auf den Rest.
         assert_eq!(parts.next().unwrap(), "");
         assert!(parts.next().is_none());
@@ -418,13 +551,13 @@ mod tests {
 
     #[test]
     fn benutzername_mit_domaene_geht_unveraendert_durch() {
-        let line = handshake_line(&"a".repeat(64), "KONTOSO\\mmueller").expect("gültig");
-        assert!(line.ends_with("KONTOSO\\mmueller\n"));
+        let line = handshake_line(&"a".repeat(64), "KONTOSO\\mmueller", &keys()).expect("gültig");
+        assert!(line.contains("\nKONTOSO\\mmueller\n"));
     }
 
     #[test]
     fn leerer_benutzername_startet_den_dienst_nicht() {
-        let error = handshake_line(&"a".repeat(64), "   ").unwrap_err();
+        let error = handshake_line(&"a".repeat(64), "   ", &keys()).unwrap_err();
         assert!(error.contains("nicht nachvollziehbar"));
     }
 
@@ -433,7 +566,7 @@ mod tests {
         // Der Fall, der das Protokoll dieser Röhre aufbräche: Der Dienst läse
         // `boese` als dritte Zeile — beziehungsweise gar nicht mehr das, was
         // die Hülle gemeint hat.
-        let error = handshake_line(&"a".repeat(64), "mm\nboese").unwrap_err();
+        let error = handshake_line(&"a".repeat(64), "mm\nboese", &keys()).unwrap_err();
         assert!(error.contains("Steuerzeichen"));
         // Und die Meldung gibt den Wert nicht wieder.
         assert!(!error.contains("boese"));
@@ -441,7 +574,7 @@ mod tests {
 
     #[test]
     fn zu_langer_name_wird_abgewiesen() {
-        let error = handshake_line(&"a".repeat(64), &"x".repeat(MAX_USER_LENGTH + 1)).unwrap_err();
+        let error = handshake_line(&"a".repeat(64), &"x".repeat(MAX_USER_LENGTH + 1), &keys()).unwrap_err();
         assert!(error.contains("länger"));
     }
 }
