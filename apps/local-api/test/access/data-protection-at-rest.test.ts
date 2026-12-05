@@ -136,6 +136,12 @@ describe('Handshake mit Datenschlüssel (D13)', () => {
     expect(created.ok && created.key.mode === 'password' && created.key.create).toBe(true);
   });
 
+  it('rk: trägt den Wiederherstellungsschlüssel', async () => {
+    const text = Buffer.from('ABCD-EFGH', 'utf8').toString('base64url');
+    const result = await handshake(`${SECRET}\nuser\nrk:${text}\n-\n`);
+    expect(result.ok && result.key.mode === 'recovery' && result.key.recoveryKey === 'ABCD-EFGH').toBe(true);
+  });
+
   it('fehlende oder unlesbare Schlüsselzeile endet im Fehler und nennt nichts davon', async () => {
     const missing = await handshake(`${SECRET}\nuser\n`);
     expect(missing).toEqual({ ok: false, reason: expect.stringMatching(/key_missing|timeout/) });
@@ -186,6 +192,35 @@ describe('Start: Schlüssel, Ordnerwechsel, Passwort (prepareEncryptedData)', ()
     });
     expect(right.ok).toBe(true);
     if (created.ok && right.ok) expect(right.keys.databaseKey().equals(created.keys.databaseKey())).toBe(true);
+  }, 60_000);
+
+  it('Wiederherstellungsschlüssel öffnet den Bestand, ein falscher nicht (neues Profil, D5)', async () => {
+    const dataDir = join(root, 'SuperTakt');
+    const created = await prepareEncryptedData({
+      dataDir,
+      key: { mode: 'password', password: 'richtiges-Passwort', create: true },
+      folderNames: names,
+      ensureDir,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const shown = created.keys.renewRecoveryKey().text;
+    expect(shown).not.toBeNull();
+    const ok = await prepareEncryptedData({
+      dataDir,
+      key: { mode: 'recovery', recoveryKey: shown },
+      folderNames: names,
+      ensureDir,
+    });
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(ok.keys.databaseKey().equals(created.keys.databaseKey())).toBe(true);
+    const wrong = await prepareEncryptedData({
+      dataDir,
+      key: { mode: 'recovery', recoveryKey: 'AAAA-AAAA' },
+      folderNames: names,
+      ensureDir,
+    });
+    expect(wrong).toMatchObject({ ok: false, reason: 'wrong_recovery_key' });
   }, 60_000);
 
   it('„anlegen“ überschreibt keine vorhandene Schlüsseldatei', async () => {

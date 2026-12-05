@@ -20,7 +20,9 @@ import {
   migrateDataFolder,
   inspectFolders,
   serializeKeysFile,
+  parseRecoveryKey,
   unwrapWithPassword,
+  unwrapWithRecoveryKey,
   wrapWithPassword,
   type KeysFile,
   type MigrationOptions,
@@ -35,6 +37,7 @@ export type DataStartFailure =
   | 'keys_newer_version'
   | 'wrong_password'
   | 'password_required'
+  | 'wrong_recovery_key'
   | 'migration_blocked'
   | 'migration_conflict'
   | 'migration_not_verified'
@@ -63,6 +66,8 @@ const SENTENCES: Record<DataStartFailure, string> = {
     'Die Schlüsseldatei des Datenbestands fehlt oder ist nicht lesbar. SuperTakt startet nicht, damit nichts überschrieben wird.',
   keys_newer_version: 'Der Datenbestand stammt aus einer neueren SuperTakt-Fassung. Bitte SuperTakt aktualisieren.',
   wrong_password: 'Das Passwort ist falsch.',
+  wrong_recovery_key:
+    'Der Wiederherstellungsschlüssel passt nicht zu diesem Datenbestand (oder ist falsch abgetippt).',
   password_required: 'Der Datenbestand ist mit einem Passwort geschützt. Bitte das Passwort eingeben.',
   migration_blocked:
     'Die Daten aus dem alten Ordner „Takt“ konnten nicht übernommen werden. Der alte Ordner ist unverändert, es wurde nichts gelöscht.',
@@ -96,6 +101,27 @@ async function resolveDataKey(
 > {
   const { key } = input;
   if (key.mode === 'data-key') return { ok: true, dataKey: key.dataKey, keysText: key.keysFileText };
+
+  if (key.mode === 'recovery') {
+    const parsed = parseRecoveryKey(key.recoveryKey);
+    if (!parsed.ok) return fail('wrong_recovery_key');
+    let file: KeysFile | null;
+    try {
+      file = readKeysFile(input.dataDir);
+    } catch (error) {
+      return fail(error instanceof KeysFileError && error.reason === 'unsupported_version' ? 'keys_newer_version' : 'keys_unreadable');
+    }
+    const recovery = file === null ? undefined : findWrap(file, 'recovery');
+    if (recovery === undefined) return fail('keys_unreadable');
+    try {
+      return { ok: true, dataKey: unwrapWithRecoveryKey(recovery, parsed.key), keysText: null };
+    } catch (error) {
+      if (error instanceof UnwrapError) return fail('wrong_recovery_key');
+      throw error;
+    } finally {
+      parsed.key.fill(0);
+    }
+  }
 
   if (key.create) {
     // Anlegen ist nur für den allerersten Start gedacht. Gibt es schon eine Schlüsseldatei, würde ein zweiter, fremder

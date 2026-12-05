@@ -62,13 +62,16 @@ import { MAX_WINDOWS_USER_CHARACTERS, hasForbiddenNameCharacter, userNameWithout
  *  - 64 Hexzeichen — die Hülle hält DK im Schlüsselspeicher (Windows: DPAPI) und gibt ihn mit. Vierte Zeile: Text einer
  *    neuen `keys.json` (einzeilig), wenn die Hülle DK eben erst angelegt hat und noch keine Datei existiert; sonst `-`.
  *  - `pw:<base64url>` — das Passwort des Benutzers; DK steckt in der Passworthülle der vorhandenen `keys.json`.
+ *  - `rk:<base64url>` — der Wiederherstellungsschlüssel (Anzeigetext, UTF-8): Schlüsselspeicher verloren (neues Profil).
+ *    Gilt für diesen Lauf; wer dauerhaft ohne ihn starten will, setzt danach ein Passwort.
  *  - `pwnew:<base64url>` — erster Start ohne Schlüsselspeicher (D3): der Dienst legt DK und die Passworthülle selbst an.
  *
  * Das Passwort geht wie das Startgeheimnis nur über `stdin` (nie Argument, nie Umgebung).
  */
 export type StartupKey =
   | { readonly mode: 'data-key'; readonly dataKey: Buffer; readonly keysFileText: string | null }
-  | { readonly mode: 'password'; readonly password: string; readonly create: boolean };
+  | { readonly mode: 'password'; readonly password: string; readonly create: boolean }
+  | { readonly mode: 'recovery'; readonly recoveryKey: string };
 
 export type StartupHandshake =
   | {
@@ -303,6 +306,12 @@ export function readStartupHandshake(input: Readable, timeoutMs: number): Promis
  */
 function parseKeyLines(keyLine: string, keysLine: string): StartupKey | null {
   const base64url = /^[A-Za-z0-9_-]+$/;
+  if (keyLine.startsWith('rk:')) {
+    const encoded = keyLine.slice(3);
+    if (!base64url.test(encoded) || encoded.length > 512) return null;
+    const recoveryKey = Buffer.from(encoded, 'base64url').toString('utf8');
+    return recoveryKey === '' ? null : { mode: 'recovery', recoveryKey };
+  }
   if (keyLine.startsWith('pw:') || keyLine.startsWith('pwnew:')) {
     const create = keyLine.startsWith('pwnew:');
     const encoded = keyLine.slice(create ? 6 : 3);
