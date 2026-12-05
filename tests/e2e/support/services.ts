@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { killChildTree } from './child-process';
 import { sleep, waitFor } from './wait-for';
 /**

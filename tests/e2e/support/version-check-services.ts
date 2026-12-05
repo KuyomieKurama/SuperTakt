@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { sleep, waitFor } from './wait-for';
 /**
  * Takt — Start/Stop/Neustart des lokalen Dienstes für die Versionsprüfung im

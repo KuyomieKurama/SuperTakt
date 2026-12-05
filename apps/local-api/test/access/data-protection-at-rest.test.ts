@@ -55,7 +55,7 @@ describe('Bildkopien und E-Mail-Dateien (D12)', () => {
     expect(onDisk.includes(Buffer.from('GEHEIMES-BILD-4711'))).toBe(false);
     expect(onDisk.includes(PNG.subarray(0, 8))).toBe(false);
     const read = await port.readImage(name);
-    expect(read.ok && read.data.equals(PNG)).toBe(true);
+    expect(read.ok && Buffer.from(read.data).equals(PNG)).toBe(true);
 
     // E-Mail-Datei
     const mail = Buffer.from('Von: kunde@example.org\r\n\r\nGEHEIME-MAIL-4711');
@@ -66,7 +66,7 @@ describe('Bildkopien und E-Mail-Dateien (D12)', () => {
     }
     if (stored.ok) {
       const back = await port.readEmailFile(stored.path);
-      expect(back.ok && back.data.equals(mail)).toBe(true);
+      expect(back.ok && Buffer.from(back.data).equals(mail)).toBe(true);
     }
   });
 
