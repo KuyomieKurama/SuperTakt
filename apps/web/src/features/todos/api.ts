@@ -219,6 +219,14 @@ export function getAttachmentImage(todoId: Id, attachmentId: Id): Promise<Attach
   );
 }
 
+/** REQ-026: Pfad einer lesbaren Kopie einer übernommenen E-Mail-Datei (die gespeicherte ist verschlüsselt). */
+export function openAttachmentCopy(todoId: Id, attachmentId: Id): Promise<{ readonly path: string }> {
+  return request<{ readonly path: string }>(
+    `/todos/${encodeURIComponent(todoId)}/attachments/${encodeURIComponent(attachmentId)}/open-copy`,
+    { method: "POST", body: {} },
+  );
+}
+
 export function getTodoNote(id: Id): Promise<TodoNote> {
   return request<TodoNote>(`/todos/${encodeURIComponent(id)}/note`);
 }

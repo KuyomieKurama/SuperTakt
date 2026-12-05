@@ -609,7 +609,9 @@ lesbar** — niemand kann sie wiederherstellen.
 
 **Was Verschlüsselung nicht leistet.** Beim Umstellen alter Daten überschreibt SuperTakt die Klartext-Reste nach bestem Bemühen.
 Auf SSDs und durch Schattenkopien kann Klartext trotzdem übrig bleiben. Schalten Sie deshalb **BitLocker** für das Laufwerk ein.
-Exportdateien für die Abrechnung bleiben unverschlüsselt. Der Datenordner heißt jetzt `SuperTakt` (früher `Takt`); der alte Ordner
+Exportdateien für die Abrechnung bleiben unverschlüsselt. Wenn Sie eine aus Outlook übernommene Dateianlage öffnen,
+erstellt SuperTakt eine lesbare temporäre Kopie, damit Ihre Standardanwendung sie öffnen kann; sie wird beim Beenden und
+beim nächsten Start entfernt. Der Datenordner heißt jetzt `SuperTakt` (früher `Takt`); der alte Ordner
 wird nach erfolgreicher Übernahme entfernt. Gelingt die Übernahme nicht, bleibt der alte Ordner unverändert und SuperTakt meldet das.
 
 Mehr dazu: [verschluesselung.md](verschluesselung.md).

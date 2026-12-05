@@ -891,9 +891,26 @@ export async function runScenario() {
       callNumber: 'C-4713-2026',
       tagIds: [],
       note: INTERNAL_NOTE,
+      attachments: { sender: 'proof@example.test', items: [{ kind: 'file', displayName: 'bericht.txt', contentBase64: Buffer.from('vertraulicher Anhang').toString('base64') }] },
     });
     const addinTodoId = addinTodo.body?.data?.todo?.id;
     if (addinTodoId !== undefined) {
+      const addinAttachments = await record(
+        'listTodoAttachments',
+        'GET',
+        '/todos/{todoId}/attachments',
+        `/todos/${addinTodoId}/attachments`,
+      );
+      const emailAttachmentId = addinAttachments.body?.data?.items?.find((item) => item.kind === 'file' && item.origin === 'email')?.id;
+      if (emailAttachmentId !== undefined) {
+        await record(
+          'openTodoAttachmentCopy',
+          'POST',
+          '/todos/{todoId}/attachments/{attachmentId}/open-copy',
+          `/todos/${addinTodoId}/attachments/${emailAttachmentId}/open-copy`,
+          {},
+        );
+      }
       // **Hier stand bis T-247 ein Anhang.** PR #16 hatte
       // `POST /addin/todos/{todoId}/attachments` gebaut, und dieser Durchlauf
       // fuhr sie zweimal an: einmal für die 201 und einmal für den zweiten

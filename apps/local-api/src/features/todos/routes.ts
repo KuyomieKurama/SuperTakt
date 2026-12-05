@@ -35,6 +35,7 @@ import {
 import {
   addAttachment,
   listAttachments,
+  openAttachmentCopy,
   readAttachmentImage,
   removeAttachment,
 } from './attachments.ts';
@@ -457,6 +458,19 @@ export function createTodoRoutes(context: AppContext): Hono<TaktEnv> {
    */
   routes.get('/:todoId/attachments/:attachmentId/image', async (c) => {
     const result = await readAttachmentImage(
+      context,
+      c.req.param('todoId') as TodoId,
+      c.req.param('attachmentId') as AttachmentId,
+    );
+    return result.ok ? data(c, result.value) : fail(c, result.error);
+  });
+
+  /**
+   * REQ-026 — eine lesbare Kopie einer übernommenen E-Mail-Datei, damit die Hülle sie in der Standardanwendung öffnen kann.
+   * POST, weil die Antwort eine Datei auf der Platte erzeugt.
+   */
+  routes.post('/:todoId/attachments/:attachmentId/open-copy', async (c) => {
+    const result = await openAttachmentCopy(
       context,
       c.req.param('todoId') as TodoId,
       c.req.param('attachmentId') as AttachmentId,

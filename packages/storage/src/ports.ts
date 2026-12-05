@@ -780,6 +780,24 @@ export interface AttachmentBlobPort {
   >;
 
   /**
+   * Legt eine **lesbare** Kopie einer E-Mail-Datei an, damit die Standardanwendung sie öffnen kann (REQ-026).
+   *
+   * Die gespeicherte Datei ist verschlüsselt; eine andere Anwendung kann sie so nicht lesen. Die Kopie liegt in einem eigenen
+   * Ordner (`open/`, `0700`), unter dem erzeugten Namen (kein Anzeigename, kein Absender) und wird beim Beenden und beim
+   * nächsten Start des Dienstes entfernt ({@link clearOpenCopies}). Das ist die bewusste Ausnahme von „nur verschlüsselt auf
+   * der Platte": Wer eine Datei in einer fremden Anwendung öffnet, braucht sie lesbar.
+   */
+  exportEmailFileForOpening(
+    target: string,
+  ): Promise<
+    | { readonly ok: true; readonly path: string }
+    | { readonly ok: false; readonly reason: EmailFileReadFailure | 'write_failed' }
+  >;
+
+  /** Entfernt alle lesbaren Kopien ({@link exportEmailFileForOpening}), nach bestem Bemühen (offene Dateien bleiben, bis sie frei sind). */
+  clearOpenCopies(): void;
+
+  /**
    * Schreibt eine E-Mail-Datei aus einem Datenarchiv zurück (A-19.34).
    *
    * Das Gegenstück zu {@link restoreImage}, und mit denselben zwei

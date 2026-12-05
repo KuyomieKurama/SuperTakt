@@ -817,6 +817,40 @@ paths:
         '403': { $ref: '#/components/responses/OriginRejected' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /todos/{todoId}/attachments/{attachmentId}/open-copy:
+    parameters:
+      - { $ref: '#/components/parameters/TodoId' }
+      - { $ref: '#/components/parameters/AttachmentId' }
+    post:
+      tags: [Anhänge]
+      operationId: openTodoAttachmentCopy
+      summary: Lesbare Kopie einer übernommenen E-Mail-Datei bereitstellen
+      description: |
+        Die übernommenen E-Mail-Dateien liegen verschlüsselt im Datenordner (REQ-026); eine andere Anwendung kann sie so nicht
+        lesen. Diese Route legt eine **lesbare Kopie** in `open/` des Datenordners an (Ordner `0700`, erzeugter Name) und nennt
+        den Pfad. Die Hülle öffnet ihn danach wie jeden Dateianhang. Der Dienst entfernt alle Kopien beim Beenden und beim
+        nächsten Start. Das ist die bewusste Ausnahme von „nur verschlüsselt auf der Platte“, benannt im Handbuch.
+
+        Nur für Dateianhänge **aus E-Mails**. Ein vom Benutzer eingetragener Pfad und jede andere Art Anhang ist `404`.
+      responses:
+        '200':
+          description: Der Pfad der lesbaren Kopie.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [path]
+                    properties:
+                      path: { type: string }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /todos/{todoId}/note:
     parameters: [{ $ref: '#/components/parameters/TodoId' }]
     get:

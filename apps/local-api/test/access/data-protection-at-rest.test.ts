@@ -3,7 +3,7 @@
  * Geprüft wird die Platte (Bytes lesen), nicht die API.
  */
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -68,6 +68,37 @@ describe('Bildkopien und E-Mail-Dateien (D12)', () => {
       const back = await port.readEmailFile(stored.path);
       expect(back.ok && Buffer.from(back.data).equals(mail)).toBe(true);
     }
+  });
+
+  it('eine E-Mail-Datei lässt sich lesbar zum Öffnen bereitstellen; die Kopien verschwinden beim Aufräumen', async () => {
+    const protector = new DataProtector(randomBytes(32));
+    const dir = join(root, 'SuperTakt');
+    mkdirSync(dir, { recursive: true });
+    const { logger } = recordLogs();
+    const port = createAttachmentBlobPort(dir, logger, protector);
+    const mail = Buffer.from('Von: kunde@example.org\r\n\r\nGEHEIME-MAIL-4711');
+    const stored = await port.storeEmailFile(mail, 'eml');
+    expect(stored.ok).toBe(true);
+    if (!stored.ok) return;
+
+    const copy = await port.exportEmailFileForOpening(stored.path);
+    expect(copy.ok).toBe(true);
+    if (!copy.ok) return;
+    expect(copy.path.startsWith(join(dir, 'open'))).toBe(true);
+    expect(readFileSync(copy.path).equals(mail)).toBe(true); // lesbar für die fremde Anwendung
+    // Das Original bleibt verschlüsselt.
+    for (const file of filesIn(join(dir, 'email-attachments'))) {
+      expect(readFileSync(file).includes(Buffer.from('GEHEIME-MAIL-4711'))).toBe(false);
+    }
+
+    // Ein Pfad außerhalb des Bestands wird nicht gelesen (kein Lesewerkzeug für fremde Dateien).
+    const foreign = join(root, 'fremd.txt');
+    writeFileSync(foreign, 'x');
+    expect(await port.exportEmailFileForOpening(foreign)).toEqual({ ok: false, reason: 'unknown_name' });
+
+    port.clearOpenCopies();
+    expect(existsSync(join(dir, 'open'))).toBe(false);
+    port.clearOpenCopies(); // zweimal ist kein Fehler
   });
 
   it('eine Klartextdatei oder ein anderer Schlüssel liest sich als nicht lesbar, nie als Inhalt', async () => {

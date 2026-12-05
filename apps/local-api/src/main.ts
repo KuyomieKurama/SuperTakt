@@ -367,6 +367,9 @@ export async function main(options: MainOptions = {}): Promise<void> {
 
   startupPhase('export_cleanup_ready');
 
+  // REQ-026: Lesbare Kopien zum Öffnen aus einem früheren Lauf (Absturz) entfernen, bevor etwas anderes geschieht.
+  context?.attachmentBlobs.clearOpenCopies();
+
   /*
    * Bildkopien ohne Eigentümer entfernen (A-A-18).
    *
@@ -699,6 +702,7 @@ export async function main(options: MainOptions = {}): Promise<void> {
      */
     versionCheck.stop();
     taskpane?.close();
+    context?.attachmentBlobs.clearOpenCopies();
     database?.close();
 
     /*

@@ -66,4 +66,8 @@ automatisiert. Die Pfadauflösung in TypeScript und Rust prüft dieselbe Fixtur 
 - Ein Prozess im Benutzerkonto, der den laufenden Dienst anspricht, bekommt die Daten weiterhin über die Schnittstelle (VG-3);
   verschlüsselt ist der **Ruhezustand**, nicht der Betrieb. Der Schlüssel liegt im Speicher des laufenden Dienstes.
 - Exportdateien bleiben unverschlüsselt (D9).
+- Öffnen Sie eine aus Outlook übernommene Dateianlage, erstellt SuperTakt eine **lesbare temporäre Kopie** im Unterordner
+  `open/` seines Datenordners (erzeugter Name, geschützter Ordner). Sie ist nötig, damit die fremde Standardanwendung die
+  Datei lesen kann. Der Dienst entfernt sie beim Beenden und beim nächsten Start nach bestem Bemühen; eine unter Windows
+  noch geöffnete Datei kann bis dahin liegenbleiben. Die gespeicherte Originaldatei bleibt verschlüsselt.
 - Altarchive (Fassungen 1–10, Klartext-JSON) bleiben einlesbar.
