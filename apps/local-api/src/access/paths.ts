@@ -24,6 +24,13 @@ import { join } from 'node:path';
 export const APP_DATA_FOLDER = Object.freeze({ windows: 'SuperTakt', posix: 'supertakt' });
 export const LEGACY_APP_DATA_FOLDER = Object.freeze({ windows: 'Takt', posix: 'takt' });
 
+/** Die Ordnernamen für die Übernahme Takt → SuperTakt auf dieser Plattform (REQ-025, D10/D11). */
+export function appDataFolderNames(platform: NodeJS.Platform): { readonly old: string; readonly current: string } {
+  return platform === 'win32'
+    ? { old: LEGACY_APP_DATA_FOLDER.windows, current: APP_DATA_FOLDER.windows }
+    : { old: LEGACY_APP_DATA_FOLDER.posix, current: APP_DATA_FOLDER.posix };
+}
+
 export type PathResolution =
   | { readonly ok: true; readonly dir: string }
   | { readonly ok: false; readonly reason: 'localappdata_missing' | 'home_missing' };

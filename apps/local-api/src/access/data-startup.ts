@@ -1,0 +1,186 @@
+/**
+ * SuperTakt — Start der verschlüsselten Daten (REQ-026): Datenschlüssel beschaffen, Ordner Takt → SuperTakt übernehmen,
+ * `keys.json` sicherstellen. Ohne laufenden Dienst prüfbar; `main.ts` ruft nur {@link prepareEncryptedData}.
+ *
+ * Reihenfolge, und warum:
+ *  1. Datenschlüssel DK bestimmen (Hülle liefert ihn, oder Passwort entsperrt/legt an).
+ *  2. Ordnerwechsel — **bevor** irgendetwas im neuen Ordner angelegt wird: ein vorhandener neuer Ordner ohne Datenbank
+ *     blockiert die Übernahme (D14).
+ *  3. Erst danach den Ordner anlegen und `keys.json` schreiben, falls es noch keine gibt (frische Einrichtung).
+ *
+ * Alle Ergebnisse tragen einen geschlossenen Schlüssel und einen Satz **ohne Pfad** (B-2.4).
+ */
+import { randomBytes } from 'node:crypto';
+import { dirname } from 'node:path';
+
+import {
+  KeysFileError,
+  UnwrapError,
+  findWrap,
+  migrateDataFolder,
+  inspectFolders,
+  serializeKeysFile,
+  unwrapWithPassword,
+  wrapWithPassword,
+  type KeysFile,
+  type MigrationOptions,
+  type MigrationOutcome,
+} from '@takt/storage';
+
+import { DataKeyService, ensureKeysFile, readKeysFile } from './data-key.ts';
+import type { StartupKey } from './session-secret.ts';
+
+export type DataStartFailure =
+  | 'keys_unreadable'
+  | 'keys_newer_version'
+  | 'wrong_password'
+  | 'password_required'
+  | 'migration_blocked'
+  | 'migration_conflict'
+  | 'migration_not_verified'
+  | 'migration_source_changed'
+  | 'folder_unusable';
+
+export interface DataStartFailed {
+  readonly ok: false;
+  readonly reason: DataStartFailure;
+  /** Ein Satz für den Benutzer, ohne Pfad und ohne Namen. */
+  readonly sentence: string;
+}
+
+export interface DataStartReady {
+  readonly ok: true;
+  readonly keys: DataKeyService;
+  readonly migration: MigrationOutcome;
+  /** `true`, wenn ein Rest des alten Ordners stehen blieb (Entfernen gescheitert oder Inhalt hat sich geändert). */
+  readonly oldFolderLeftover: boolean;
+}
+
+export type DataStartResult = DataStartReady | DataStartFailed;
+
+const SENTENCES: Record<DataStartFailure, string> = {
+  keys_unreadable:
+    'Die Schlüsseldatei des Datenbestands fehlt oder ist nicht lesbar. SuperTakt startet nicht, damit nichts überschrieben wird.',
+  keys_newer_version: 'Der Datenbestand stammt aus einer neueren SuperTakt-Fassung. Bitte SuperTakt aktualisieren.',
+  wrong_password: 'Das Passwort ist falsch.',
+  password_required: 'Der Datenbestand ist mit einem Passwort geschützt. Bitte das Passwort eingeben.',
+  migration_blocked:
+    'Die Daten aus dem alten Ordner „Takt“ konnten nicht übernommen werden. Der alte Ordner ist unverändert, es wurde nichts gelöscht.',
+  migration_conflict:
+    'Es gibt sowohl einen alten Ordner „Takt“ als auch einen Ordner „SuperTakt“ mit Daten. SuperTakt wählt nicht selbst; es wurde nichts verändert und nichts gelöscht.',
+  migration_not_verified:
+    'Die Übernahme der Daten ließ sich nicht nachprüfen. Der alte Ordner „Takt“ ist unverändert, es wurde nichts gelöscht.',
+  migration_source_changed:
+    'Der alte Ordner „Takt“ wurde während der Übernahme verändert (läuft noch eine zweite SuperTakt-Instanz?). Es wurde nichts gelöscht; bitte alle SuperTakt-Fenster schließen und erneut starten.',
+  folder_unusable: 'Der Datenordner ließ sich nicht anlegen.',
+};
+
+const fail = (reason: DataStartFailure): DataStartFailed => ({ ok: false, reason, sentence: SENTENCES[reason] });
+
+export interface PrepareInput {
+  /** Der neue Datenordner (`…/SuperTakt`). */
+  readonly dataDir: string;
+  readonly key: StartupKey;
+  /** Namen für die Übernahme (`Takt`→`SuperTakt` unter Windows, `takt`→`supertakt` sonst). */
+  readonly folderNames: { readonly old: string; readonly current: string };
+  readonly ensureDir: (dir: string) => Promise<void>;
+  /** Nur Tests: Haken der Abbruchmatrix durchreichen. */
+  readonly hook?: MigrationOptions['hook'];
+}
+
+async function resolveDataKey(
+  input: PrepareInput,
+): Promise<
+  | { readonly ok: true; readonly dataKey: Buffer; readonly keysText: string | null}
+  | DataStartFailed
+> {
+  const { key } = input;
+  if (key.mode === 'data-key') return { ok: true, dataKey: key.dataKey, keysText: key.keysFileText };
+
+  if (key.create) {
+    // Anlegen ist nur für den allerersten Start gedacht. Gibt es schon eine Schlüsseldatei, würde ein zweiter, fremder
+    // Datenschlüssel die vorhandene Datenbank unlesbar machen.
+    try {
+      if (readKeysFile(input.dataDir) !== null) return fail('keys_unreadable');
+    } catch {
+      return fail('keys_unreadable');
+    }
+    const dataKey = randomBytes(32);
+    const keys: KeysFile = { version: 1, wraps: [await wrapWithPassword(dataKey, key.password)], recoveryConfirmed: false };
+    return { ok: true, dataKey, keysText: serializeKeysFile(keys) };
+  }
+
+  let keys: KeysFile | null;
+  try {
+    keys = readKeysFile(input.dataDir);
+  } catch (error) {
+    return fail(error instanceof KeysFileError && error.reason === 'unsupported_version' ? 'keys_newer_version' : 'keys_unreadable');
+  }
+  if (keys === null) return fail('keys_unreadable');
+  const wrap = findWrap(keys, 'password');
+  if (wrap === undefined) return fail('keys_unreadable');
+  try {
+    return { ok: true, dataKey: await unwrapWithPassword(wrap, key.password), keysText: null };
+  } catch (error) {
+    if (error instanceof UnwrapError) return fail('wrong_password');
+    throw error;
+  }
+}
+
+export async function prepareEncryptedData(input: PrepareInput): Promise<DataStartResult> {
+  const resolved = await resolveDataKey(input);
+  if (!resolved.ok) return resolved;
+  const { dataKey, keysText } = resolved;
+
+  const root = dirname(input.dataDir);
+  try {
+    await input.ensureDir(root);
+  } catch {
+    return fail('folder_unusable');
+  }
+
+  const state = inspectFolders(root, input.folderNames);
+  let migration: MigrationOutcome = { result: 'nothing-to-do' };
+  if (state.old) {
+    if (keysText === null && !state.currentHasDb) {
+      // Übernahme ohne Text für die neue `keys.json`: nur möglich, wenn die Hülle sie nicht schon hat.
+      return fail('keys_unreadable');
+    }
+    migration = migrateDataFolder(root, {
+      names: input.folderNames,
+      ...(keysText === null ? {} : { keys: { dataKey, keysFileText: keysText } }),
+      ...(input.hook === undefined ? {} : { hook: input.hook }),
+    });
+    switch (migration.result) {
+      case 'blocked':
+        return fail('migration_blocked');
+      case 'conflict':
+        return fail('migration_conflict');
+      case 'new-not-verified':
+        return fail('migration_not_verified');
+      case 'aborted-source-changed':
+        return fail('migration_source_changed');
+      default:
+        break;
+    }
+  }
+
+  // Frische Einrichtung (kein alter Ordner) oder schon übernommen: Ordner anlegen, Schlüsseldatei sicherstellen.
+  try {
+    await input.ensureDir(input.dataDir);
+  } catch {
+    return fail('folder_unusable');
+  }
+  let keys: KeysFile;
+  try {
+    keys = ensureKeysFile(input.dataDir, keysText);
+  } catch (error) {
+    return fail(error instanceof KeysFileError && error.reason === 'unsupported_version' ? 'keys_newer_version' : 'keys_unreadable');
+  }
+
+  const oldFolderLeftover =
+    migration.result === 'old-removal-pending' ||
+    migration.result === 'old-changed-kept' ||
+    migration.result === 'migrated-old-retained';
+  return { ok: true, keys: new DataKeyService(input.dataDir, dataKey, keys), migration, oldFolderLeftover };
+}

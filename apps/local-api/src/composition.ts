@@ -13,6 +13,7 @@ import {
 import { createApp } from './app.ts';
 import { nodeSecretDigest, type SecretDigestPort } from './access/crypto.ts';
 import { createAttachmentBlobPort } from './access/attachment-store.ts';
+import type { DataKeyService } from './access/data-key.ts';
 import { createDirectoryInsightPort } from './access/export-directory.ts';
 import { createNoticeBoard, type NoticeBoard } from './access/notices.ts';
 import { EMPTY_THROTTLE } from './access/throttle.ts';
@@ -69,6 +70,11 @@ export interface CompositionOptions {
    * sich nicht lesen." über eine Datei, die tadellos ist.
    */
   readonly appDataDir?: string;
+  /**
+   * Datenschlüssel und Halter dazu (REQ-026). Gesetzt: Die Datenbank wird mit dem Schlüssel geöffnet (SQLCipher v4),
+   * Bildkopien, E-Mail-Dateien und Archive laufen über den Halter. Ohne Angabe: Klartext — nur für Prüfpfade und Tests.
+   */
+  readonly dataKeys?: DataKeyService;
   /** Zeitzone für die Tagesgruppierung des Exports (E-025). */
   readonly timeZone?: string;
   /**
@@ -145,6 +151,9 @@ export function compose(options: CompositionOptions): Composition {
       : openDatabase({
           location: options.databaseLocation,
           now: () => clockPort.now(),
+          ...(options.dataKeys === undefined || options.databaseLocation === ':memory:'
+            ? {}
+            : { encryption: { key: options.dataKeys.databaseKey() } }),
           ...(options.timeZone === undefined ? {} : { timeZone: options.timeZone }),
         });
 
@@ -163,7 +172,8 @@ export function compose(options: CompositionOptions): Composition {
           // Der Protokollschreiber ist derselbe wie überall. Er ist hier kein
           // Beiwerk: Ein Fehlschlag beim Entfernen einer Bildkopie hat keinen
           // anderen Empfänger (T-159, A-A-18).
-          attachmentBlobs: createAttachmentBlobPort(options.appDataDir ?? null, logger),
+          attachmentBlobs: createAttachmentBlobPort(options.appDataDir ?? null, logger, options.dataKeys?.protector ?? null),
+          ...(options.dataKeys === undefined ? {} : { dataKeys: options.dataKeys }),
           // Derselbe Protokollschreiber, den auch der Blob-Port bekommt. Er
           // steht im Zusammenhang für den einen Fall, den kein Adapter melden
           // kann: eine Entfernung, die **unterbleibt**, weil die

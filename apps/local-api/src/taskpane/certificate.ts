@@ -48,6 +48,8 @@ import {
 } from 'node:crypto';
 import { chmod, readFile, writeFile } from 'node:fs/promises';
 
+import type { DataProtector } from '@takt/storage';
+
 import {
   bitString,
   boolean,
@@ -222,8 +224,10 @@ export async function loadOrCreateCertificate(
   keyPath: string,
   certPath: string,
   nowDate: Date = new Date(),
+  /** REQ-026 D12: der private Schlüssel liegt nur verschlüsselt (Zweck `secret`); das Zertifikat ist öffentlich und bleibt lesbar. */
+  protector: DataProtector | null = null,
 ): Promise<LoadedCertificate> {
-  const existing = await readPair(keyPath, certPath);
+  const existing = await readPair(keyPath, certPath, protector);
 
   if (existing !== null) {
     const renewAt = new Date(nowDate.getTime() + RENEW_BEFORE_DAYS * 24 * 60 * 60 * 1000);
@@ -233,7 +237,7 @@ export async function loadOrCreateCertificate(
   }
 
   const created = createSelfSignedCertificate(nowDate);
-  await writePair(keyPath, certPath, created);
+  await writePair(keyPath, certPath, created, protector);
 
   return {
     ...created,
@@ -245,12 +249,13 @@ export async function loadOrCreateCertificate(
 async function readPair(
   keyPath: string,
   certPath: string,
+  protector: DataProtector | null,
 ): Promise<(CertificatePair & { validUntil: Date }) | null> {
   try {
-    const [keyPem, certPem] = await Promise.all([
-      readFile(keyPath, 'utf8'),
-      readFile(certPath, 'utf8'),
-    ]);
+    const [keyBytes, certPem] = await Promise.all([readFile(keyPath), readFile(certPath, 'utf8')]);
+    // Eine Schlüsseldatei im Klartext (aus einer Fassung vor der Verschlüsselung) wird hier nicht mehr gelesen: Sie ist
+    // unlesbar im Sinn dieser Funktion, und das Paar wird ersetzt. Die Übernahme beim Start verschlüsselt sie vorher.
+    const keyPem = protector === null ? keyBytes.toString('utf8') : protector.open('secret', keyBytes).toString('utf8');
 
     // Beide Teile werden geprüft, nicht nur gelesen: Ein Schlüssel, der nicht
     // zum Zertifikat gehört, ergäbe einen Dienst, der lauscht und bei jedem
@@ -264,11 +269,18 @@ async function readPair(
   }
 }
 
-async function writePair(keyPath: string, certPath: string, pair: CertificatePair): Promise<void> {
+async function writePair(
+  keyPath: string,
+  certPath: string,
+  pair: CertificatePair,
+  protector: DataProtector | null,
+): Promise<void> {
   // `mode` beim Schreiben **und** `chmod` danach: Die Angabe beim Anlegen wirkt
   // nur, wenn die Datei neu entsteht. Existiert sie schon, behielte sie sonst
   // ihre alten Rechte.
-  await writeFile(keyPath, pair.keyPem, { mode: FILE_MODE });
+  await writeFile(keyPath, protector === null ? pair.keyPem : protector.seal('secret', Buffer.from(pair.keyPem, 'utf8')), {
+    mode: FILE_MODE,
+  });
   await chmod(keyPath, FILE_MODE);
   await writeFile(certPath, pair.certPem, { mode: FILE_MODE });
   await chmod(certPath, FILE_MODE);

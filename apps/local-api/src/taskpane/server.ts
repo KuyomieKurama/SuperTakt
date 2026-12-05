@@ -41,7 +41,7 @@ import { stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { errorCodeOf } from '@takt/storage';
+import { errorCodeOf, type DataProtector } from '@takt/storage';
 
 import {
   BIND_ADDRESS,
@@ -55,6 +55,8 @@ import type { Logger } from '../logger.ts';
 
 export interface TaskpaneOptions {
   readonly appDataDir: string;
+  /** Halter des Datenschlüssels: der private Schlüssel des Zertifikats liegt nur verschlüsselt (REQ-026 D12). */
+  readonly protector?: DataProtector;
   readonly port: number;
   readonly logger: Logger;
   /** Wurzel der auszuliefernden Dateien. Ohne Angabe wird sie gesucht. */
@@ -175,6 +177,8 @@ export async function startTaskpaneServer(
   const certificate = await loadOrCreateCertificate(
     taskpaneKeyPath(options.appDataDir),
     taskpaneCertPath(options.appDataDir),
+    new Date(),
+    options.protector ?? null,
   );
 
   if (certificate.source !== 'loaded') {

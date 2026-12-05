@@ -36,7 +36,8 @@ import {
   TASKPANE_PORT,
 } from './config.ts';
 import { createLogger } from './logger.ts';
-import { DIR_MODE, databaseFilePath, resolveAppDataDir, tokenFilePath } from './access/paths.ts';
+import { prepareEncryptedData } from './access/data-startup.ts';
+import { DIR_MODE, appDataFolderNames, databaseFilePath, resolveAppDataDir, tokenFilePath } from './access/paths.ts';
 import { readStartupHandshake, watchParentLink } from './access/session-secret.ts';
 import { createFileTokenStore } from './access/token-store.ts';
 import { bringDatabaseUpToDate, describeStoreOpenFailure } from './startup.ts';
@@ -63,6 +64,11 @@ export const EXIT_CODES = Object.freeze({
   migration: 65,
   /** The API port is in use or cannot be bound. */
   bind: 74,
+  /**
+   * Der Datenschlüssel passt nicht, fehlt oder die Übernahme des alten Ordners ist nicht gelungen (REQ-026). Nichts wurde
+   * gelöscht. `sidecar.rs` macht daraus den Satz, den der Benutzer liest; der Dienst schreibt ihn zusätzlich ins Protokoll.
+   */
+  dataProtection: 77,
 });
 
 /**
@@ -202,12 +208,18 @@ export async function main(options: MainOptions = {}): Promise<void> {
     process.exit(EXIT_CODES.appData);
   }
 
-  // Das Verzeichnis mit engen Rechten anlegen, bevor irgendetwas darin
-  // entsteht (E-018, B-2.2 Punkt 3). `0700` ausdrücklich gesetzt und nicht dem
-  // `umask` überlassen — darin liegen Kundendatenbank, Token und Zertifikat.
-  try {
-    await ensureDirectory(paths.dir, DIR_MODE);
-  } catch (error) {
+  /*
+   * Datenschlüssel, Ordnerwechsel Takt → SuperTakt und Schlüsseldatei (REQ-026). **Vor** allem anderen im Ordner: Ein schon
+   * angelegter neuer Ordner ohne Datenbank würde die Übernahme blockieren (D14). Der Ordner entsteht darin mit engen
+   * Rechten (E-018, B-2.2 Punkt 3): `0700` ausdrücklich gesetzt und nicht dem `umask` überlassen — darin liegen Kundendatenbank,
+   * Token und Zertifikat.
+   */
+  const prepared = await prepareEncryptedData({
+    dataDir: paths.dir,
+    key: handshake.key,
+    folderNames: appDataFolderNames(process.platform),
+    ensureDir: (directory) => ensureDirectory(directory, DIR_MODE),
+  }).catch((error: unknown) => {
     // Path-free on purpose (B-2.4): only the runtime's error code goes into the line.
     const code = errorCodeOf(error);
     logger.lifecycle(
@@ -215,10 +227,22 @@ export async function main(options: MainOptions = {}): Promise<void> {
       'Das Anwendungsdatenverzeichnis ließ sich nicht anlegen.',
       `appdata_unusable${code === null ? '' : ` code=${code.toLowerCase()}`}`,
     );
-    process.exit(EXIT_CODES.appData);
+    return process.exit(EXIT_CODES.appData);
+  });
+  if (!prepared.ok) {
+    logger.lifecycle('error', prepared.sentence, `data_protection reason=${prepared.reason}`);
+    process.exit(EXIT_CODES.dataProtection);
   }
+  if (prepared.oldFolderLeftover) {
+    logger.lifecycle(
+      'warn',
+      'Die Daten wurden übernommen, der alte Ordner „Takt“ ließ sich nicht vollständig entfernen und bleibt für das nächste Mal.',
+      `old_folder_leftover result=${prepared.migration.result}`,
+    );
+  }
+  const dataKeys = prepared.keys;
 
-  const store = createFileTokenStore(tokenFilePath(paths.dir));
+  const store = createFileTokenStore(tokenFilePath(paths.dir), dataKeys.protector);
 
   /*
    * **Der Zusammenbau steht in einer Klammer, und das ist neu** (T-132).
@@ -246,6 +270,7 @@ export async function main(options: MainOptions = {}): Promise<void> {
       // Punkt 2, A-A-17) — derselbe Ort, dieselben Rechte, und beide kommen
       // aus derselben Auflösung und nicht aus einer Anfrage.
       appDataDir: paths.dir,
+      dataKeys,
       logger,
       // Ohne Angabe bleibt die feste Adresse aus `features/version/source.ts` die
       // einzige (A-V-1). `src/index.ts` gibt nichts an; wer hier etwas
@@ -575,6 +600,7 @@ export async function main(options: MainOptions = {}): Promise<void> {
   try {
     taskpane = await startTaskpaneServer({
       appDataDir: paths.dir,
+      protector: dataKeys.protector,
       port: taskpanePort,
       logger,
     });

@@ -29,7 +29,13 @@ import {
   serializeKeysFile,
   withWrap,
   wrapWithRecoveryKey,
+  type KeyWrap,
   type KeysFile,
+  MIN_PASSWORD_CODE_POINTS,
+  sameKey,
+  unwrapWithPassword,
+  withoutKinds,
+  wrapWithPassword,
 } from '@takt/storage';
 
 export const KEYS_FILE_NAME = 'keys.json';
@@ -153,6 +159,75 @@ export class DataKeyService {
     } finally {
       key.fill(0);
     }
+  }
+
+  /** Ist ein Passwort gesetzt (dann entsperrt der Schlüsselspeicher allein den Bestand nicht mehr)? */
+  hasPassword(): boolean {
+    return findWrap(this.#keys, 'password') !== undefined;
+  }
+
+  /** Gibt es einen Schlüsselspeicher, auf den man nach Entfernen des Passworts zurückfallen kann? (Unter Linux/macOS ohne: Passwortpflicht, D3.) */
+  keystoreAvailable(): boolean {
+    return (
+      findWrap(this.#keys, 'dpapi') !== undefined ||
+      findWrap(this.#keys, 'os-keystore') !== undefined ||
+      this.#keys.suspended !== undefined
+    );
+  }
+
+  /**
+   * Setzt ein Passwort (E3 „zusätzlich“): DK bekommt eine Passworthülle, die Schlüsselspeicher-Hüllen wandern verschlüsselt
+   * nach `suspended`. Ab dem nächsten Start fragt die Hülle nach dem Passwort. Gibt es schon eines, wird es ersetzt.
+   */
+  async setPassword(password: string): Promise<'ok' | 'too_short'> {
+    if ([...password.normalize('NFC')].length < MIN_PASSWORD_CODE_POINTS) return 'too_short';
+    const wrap = await wrapWithPassword(this.#dataKey, password);
+    const keystore = this.#keys.wraps.filter((w) => w.kind === 'dpapi' || w.kind === 'os-keystore');
+    const suspended =
+      keystore.length > 0
+        ? this.protector.seal('secret', Buffer.from(JSON.stringify(keystore), 'utf8')).toString('base64')
+        : this.#keys.suspended;
+    const next: KeysFile = {
+      ...withWrap(withoutKinds(this.#keys, 'dpapi', 'os-keystore'), wrap),
+      ...(suspended === undefined ? {} : { suspended }),
+    };
+    writeKeysFile(this.#dataDir, next);
+    this.#keys = next;
+    return 'ok';
+  }
+
+  /** Prüft ein Passwort gegen die Hülle, ohne etwas zu ändern. */
+  async checkPassword(password: string): Promise<boolean> {
+    const wrap = findWrap(this.#keys, 'password');
+    if (wrap === undefined) return false;
+    try {
+      const key = await unwrapWithPassword(wrap, password);
+      const same = sameKey(key, this.#dataKey);
+      key.fill(0);
+      return same;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Entfernt das Passwort und legt die Schlüsselspeicher-Hüllen zurück. Ohne gespeicherte Hüllen geht es nicht (D3). */
+  removePassword(): 'ok' | 'no_keystore' | 'no_password' {
+    if (!this.hasPassword()) return 'no_password';
+    if (this.#keys.suspended === undefined) return 'no_keystore';
+    let restored: KeyWrap[];
+    try {
+      const raw = JSON.parse(this.protector.open('secret', Buffer.from(this.#keys.suspended, 'base64')).toString('utf8')) as unknown;
+      restored = parseKeysFile(JSON.stringify({ version: 1, wraps: raw, recovery: { confirmed: false } })).wraps as KeyWrap[];
+    } catch {
+      return 'no_keystore';
+    }
+    let next: KeysFile = withoutKinds(this.#keys, 'password');
+    for (const wrap of restored) next = withWrap(next, wrap);
+    const { suspended: _unused, ...rest } = next;
+    void _unused;
+    writeKeysFile(this.#dataDir, rest);
+    this.#keys = rest;
+    return 'ok';
   }
 
   status(): RecoveryStatus {

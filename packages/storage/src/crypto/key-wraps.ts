@@ -104,6 +104,12 @@ export interface KeysFile {
   readonly wraps: readonly KeyWrap[];
   /** Wurde der Wiederherstellungsschlüssel als „abgelegt" bestätigt (D5)? */
   readonly recoveryConfirmed: boolean;
+  /**
+   * Die Schlüsselspeicher-Hüllen (`dpapi`/`os-keystore`), solange ein Passwort gesetzt ist: als JSON, mit DK verschlüsselt
+   * (Zweck `secret`, Base64). Ohne DK — also ohne Passwort oder Wiederherstellungsschlüssel — sind sie nicht lesbar; mit
+   * dem Passwort kann der Dienst sie beim Entfernen des Passworts zurücklegen, ohne die Hülle (DPAPI/Schlüsselbund) zu fragen.
+   */
+  readonly suspended?: string;
 }
 
 export type KeysFileFailure = 'unreadable' | 'unsupported_version' | 'malformed';
@@ -217,12 +223,24 @@ export function parseKeysFile(text: string): KeysFile {
   const recovery = file['recovery'];
   const confirmed =
     typeof recovery === 'object' && recovery !== null && (recovery as Record<string, unknown>)['confirmed'] === true;
-  return { version: KEYS_FILE_VERSION, wraps, recoveryConfirmed: confirmed };
+  const suspended = file['suspended'];
+  if (suspended !== undefined && !isBase64(suspended, 1, 16384)) throw new KeysFileError('malformed');
+  return {
+    version: KEYS_FILE_VERSION,
+    wraps,
+    recoveryConfirmed: confirmed,
+    ...(suspended === undefined ? {} : { suspended }),
+  };
 }
 
 export function serializeKeysFile(file: KeysFile): string {
   return `${JSON.stringify(
-    { version: file.version, wraps: file.wraps, recovery: { confirmed: file.recoveryConfirmed } },
+    {
+      version: file.version,
+      wraps: file.wraps,
+      recovery: { confirmed: file.recoveryConfirmed },
+      ...(file.suspended === undefined ? {} : { suspended: file.suspended }),
+    },
     null,
     1,
   )}\n`;

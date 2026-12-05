@@ -50,6 +50,7 @@ import type {
 import type { Result, TaktError, Timestamp, TimeEntryId } from '@takt/domain';
 
 import type { ExportFaultInjection } from './features/export/export.ts';
+import type { DataKeyService } from './access/data-key.ts';
 import type { Logger } from './logger.ts';
 
 /**
@@ -90,6 +91,11 @@ export interface AppContext {
    * einen für den anderen zu halten.
    */
   readonly attachmentBlobs: AttachmentBlobPort;
+  /**
+   * Der Verwalter des Datenschlüssels (REQ-026). Gesetzt im Betrieb; ohne ihn (Prüfpfade ohne Datenordner) liegt alles im
+   * Klartext und die Routen des Datenschutzes antworten mit `conflict`.
+   */
+  readonly dataKeys?: DataKeyService;
   /**
    * Der Windows-Benutzername (E-010, E-042).
    *
