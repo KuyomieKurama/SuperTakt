@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
-import { Button } from "../../shared/ui/Primitives";
+import { Button, InlineMessage } from "../../shared/ui/Primitives";
 import { useMutation } from "../../app/useAsync";
 import { useToasts } from "../../app/ToastContext";
 import { confirmRecoveryKey, type DataProtectionStatus } from "./api";
@@ -65,7 +65,7 @@ export function RecoveryKeyDialog({
             <Button iconStart="copy" onClick={copy}>{copied ? text.recoveryCopied : text.recoveryCopy}</Button>
             <Button iconStart="download" onClick={() => recoveryKey !== null && printKey(recoveryKey, text.recoveryDialogTitle)}>{text.recoveryPrint}</Button>
           </div>
-          {mutation.error === null ? null : <p role="alert" className="field__error">{mutation.error}</p>}
+          {mutation.error === null ? null : <InlineMessage tone="danger" title={mutation.error} />}
         </>
       }
       consequence={text.recoveryDialogConsequence}

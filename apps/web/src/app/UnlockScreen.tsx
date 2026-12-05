@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
 import type { ShellLock, UnlockKind } from "@takt/desktop/shell";
+import { errorMessage } from "../api/client";
 import { Button, Card, InlineMessage } from "../shared/ui/Primitives";
 import { appTexts } from "./texts";
 
@@ -60,7 +61,7 @@ export function UnlockScreen({ lock, onUnlock, onUnlocked, onQuit }: UnlockScree
         onUnlocked();
       })
       .catch((cause: unknown) => {
-        setLocalError(cause instanceof Error && cause.message !== "" ? cause.message : typeof cause === "string" ? cause : t.failed);
+        setLocalError(errorMessage(cause) || t.failed);
       })
       .finally(() => {
         setBusy(false);
@@ -112,11 +113,7 @@ export function UnlockScreen({ lock, onUnlock, onUnlocked, onQuit }: UnlockScree
               />
             </div>
           ) : null}
-          {error === null ? null : (
-            <div role="alert">
-              <InlineMessage tone="danger" title={error} />
-            </div>
-          )}
+          {error === null ? null : <InlineMessage tone="danger" title={error} />}
           <div className="boot__actions">
             <Button variant="primary" type="submit" disabled={busy}>
               {busy ? t.working : lock.create ? t.submitCreate : t.submit}

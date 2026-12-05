@@ -442,7 +442,7 @@ mod tests {
 
     #[test]
     fn grund_des_dienstes_wird_aus_der_ausgabe_gelesen() {
-        let line = r#"{"level":"error","message":"x","reason":"data_protection reason=wrong_password"}"#;
+        let line = "{\"level\":\"error\",\"message\":\"x\",\"reason\":\"data_protection reason=wrong_password\"}";
         assert_eq!(data_fail_reason(line).as_deref(), Some("wrong_password"));
         assert_eq!(data_fail_reason("nichts davon"), None);
         assert!(is_input_failure("wrong_password") && is_input_failure("wrong_recovery_key"));

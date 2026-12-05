@@ -586,7 +586,7 @@ mod tests {
     #[test]
     fn neuere_fassung_und_kaputte_datei_starten_nicht() {
         let dir = dir();
-        std::fs::write(dir.path().join(KEYS_FILE), r#"{"version":2,"wraps":[]}"#).unwrap();
+        std::fs::write(dir.path().join(KEYS_FILE), "{\"version\":2,\"wraps\":[]}").unwrap();
         let Plan::Failed(sentence) = plan_with(dir.path(), Some(&fake(false))) else { panic!() };
         assert!(sentence.contains("neueren"));
         std::fs::write(dir.path().join(KEYS_FILE), "kein json").unwrap();

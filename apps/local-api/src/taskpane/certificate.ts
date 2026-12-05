@@ -278,9 +278,9 @@ async function writePair(
   // `mode` beim Schreiben **und** `chmod` danach: Die Angabe beim Anlegen wirkt
   // nur, wenn die Datei neu entsteht. Existiert sie schon, behielte sie sonst
   // ihre alten Rechte.
-  await writeFile(keyPath, protector === null ? pair.keyPem : protector.seal('secret', Buffer.from(pair.keyPem, 'utf8')), {
-    mode: FILE_MODE,
-  });
+  // REQ-026 (D12): Der private Schlüssel liegt nur verschlüsselt auf der Platte (ohne Schlüsseldienst: Prüfpfade).
+  const keyBytes = protector === null ? pair.keyPem : protector.seal('secret', Buffer.from(pair.keyPem, 'utf8'));
+  await writeFile(keyPath, keyBytes, { mode: FILE_MODE });
   await chmod(keyPath, FILE_MODE);
   await writeFile(certPath, pair.certPem, { mode: FILE_MODE });
   await chmod(certPath, FILE_MODE);

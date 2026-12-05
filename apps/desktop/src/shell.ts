@@ -276,7 +276,12 @@ export async function shellState(): Promise<ShellState> {
  */
 export async function unlock(kind: UnlockKind, secret: string): Promise<void> {
   requireShell();
-  await invoke<null>('takt_unlock', { kind, secret });
+  try {
+    await invoke<null>('takt_unlock', { kind, secret });
+  } catch (cause) {
+    // Tauri meldet einen Fehler der Hülle als Zeichenkette (ein deutscher Satz, nie die Eingabe).
+    throw cause instanceof Error ? cause : new Error(String(cause));
+  }
 }
 
 /**
