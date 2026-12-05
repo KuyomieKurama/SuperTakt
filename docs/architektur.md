@@ -246,7 +246,7 @@ SQL steht.
 
 Seit T-021 steht er. Drei Eigenschaften, die man ihm ansehen soll:
 
-* **`node:sqlite` und keine Fremdbibliothek** (E-035). Der Sidecar wird als eigenständige
+* **`node:sqlite` und keine Fremdbibliothek** (E-035) — *abgelöst durch REQ-026: Der Adapter nutzt jetzt `better-sqlite3-multiple-ciphers` (Prebuild, kein Eigenbau), siehe [verschluesselung.md](verschluesselung.md). Der Abschnitt beschreibt die ursprüngliche Begründung.* Der Sidecar wird als eigenständige
   Binärdatei gebündelt (E-044); eine Bibliothek mit nativer Erweiterung müsste je Plattform
   mitgebaut werden. `node:sqlite` liegt in der Laufzeit, die ohnehin mitgeliefert wird — ein Teil
   weniger in der Lieferkette einer Anwendung, die Kundendaten hält.
@@ -292,8 +292,8 @@ src/features/<merkmal>/<merkmal>.ts   die Anwendungsfälle — Werte hinein, Wer
 src/features/<merkmal>/…              weitere Anwendungsfalldateien desselben Merkmals
 ```
 
-Acht Merkmale: `board`, `data-transfer`, `export`, `settings`, `structure`, `timer`, `todos`,
-`version`. Daneben liegen an der Wurzel von `src/` die drei Module, die **kein** Merkmal sind und
+Neun Merkmale: `board`, `data-protection`, `data-transfer`, `export`, `settings`, `structure`, `timer`,
+`todos`, `version`. Daneben liegen an der Wurzel von `src/` die drei Module, die **kein** Merkmal sind und
 von mehreren gebraucht werden — `context.ts` (der gemeinsame Zusammenhang), `pool-movement.ts`
 und `tag-names.ts` —, und die Adapterordner `access/`, `http/` und `taskpane/`. Bei ihnen trägt
 der Ordnername die Grenze zu Recht: Sie sind keine Fachlichkeit, sondern der Rand.
@@ -2210,7 +2210,7 @@ Prüfung 24).
 
 | Paket | Stand | Wofür |
 |---|---|---|
-| `node:sqlite` | eingebaut (E-035) | SQLite-Anbindung ohne natives Modul. Der Zugriff läuft über den Adapter in `packages/storage`; erweist sich das Modul als untragbar, wird der Adapter getauscht, nicht die Fachlogik |
+| `better-sqlite3-multiple-ciphers` 13.2.0 | installiert (löst `node:sqlite`, E-035, ab; REQ-026) | SQLite mit SQLCipher-v4-Verschlüsselung als Prebuild (`allowBuilds: false`, kein `node-gyp`). Der Zugriff läuft weiter über den Adapter in `packages/storage` ([verschluesselung.md](verschluesselung.md)) |
 | `hono` 4.13.4 | installiert | HTTP. Klein, ohne native Anteile, was die Sidecar-Bündelung entlastet |
 | `@hono/node-server` 2.1.1 | installiert | Node-Adapter für Hono. `createAdaptorServer` gibt den `http.Server` heraus, ohne selbst zu lauschen — nur so lässt sich `exclusive: true` setzen und die Bindeadresse nach dem Binden prüfen |
 | `zod` 4.4.3 | installiert | Prüfung am Rand. Nur im eingehenden Adapter, nie in der Domäne. Prüft heute die Tokendatei, künftig die Anfragerümpfe |

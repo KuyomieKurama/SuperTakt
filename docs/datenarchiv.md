@@ -4,6 +4,14 @@ Dieses Dokument beschreibt das öffentliche Sicherungsformat aus A-20 und die
 Zuordnung der beiden Fremdformate. Der Abrechnungsexport aus A-8 ist davon
 unabhängig.
 
+## Verschlüsselte Datei (seit REQ-026)
+
+Ausgegeben wird die Sicherung als JSON-Umschlag `{ "format": "supertakt-encrypted-archive", "version": 1, "sealed": "<Base64>" }`.
+`sealed` ist eine `TAKTENC`-Hülle (AES-256-GCM, Zweck `archive`, an den Datenschlüssel gebunden, mit Wiederherstellungshülle im
+Kopf, siehe [verschluesselung.md](verschluesselung.md)). Der Dienst öffnet sie mit dem eigenen Datenschlüssel; stammt sie aus einem
+anderen Bestand, braucht `POST /data-transfer/archive` das Feld `recoveryKey`. Unverschlüsselte Archive der Fassungen 1 bis 10
+(Klartext-JSON) bleiben einlesbar. Der JSON-Aufbau unten beschreibt den **Inhalt** der Hülle.
+
 ## Format `de.supertakt.data-archive`
 
 Die maßgeblichen Angaben stehen in

@@ -448,8 +448,8 @@ egal welche Vorlage man anlegt.
 ### Den Exportordner festlegen
 
 In den Einstellungen legt man fest, in welchen Ordner Takt seine Exportdateien schreibt. Vorgabe
-ist ein Ordner unterhalb des Anwendungsdatenverzeichnisses (`%LOCALAPPDATA%\Takt\` unter Windows,
-`~/.local/share/takt/` sonst), ausdrücklich nicht Desktop oder Dokumente, weil beide unter OneDrive
+ist ein Ordner unterhalb des Anwendungsdatenverzeichnisses (`%LOCALAPPDATA%\SuperTakt\` unter Windows,
+`~/.local/share/supertakt/` sonst), ausdrücklich nicht Desktop oder Dokumente, weil beide unter OneDrive
 umgeleitet sein können. Diese Vorgabe lässt sich jederzeit ändern.
 
 **Warum Takt vor manchen Orten warnt.** Vor jedem Export prüft Takt den eingestellten Ordner
@@ -594,6 +594,26 @@ Bereich „Dieser Arbeitsplatz", unter welchem Windows-Benutzernamen künftige E
 werden und wo Takt seine Datenbank auf diesem Rechner ablegt. Beide Werte kommen unmittelbar vom
 Dienst und lassen sich hier nur ansehen, nicht ändern.
 
+## Verschlüsselung Ihrer Daten
+
+SuperTakt speichert Datenbank, Sicherungen, Anhänge und Zugangsdaten **nur verschlüsselt** auf Ihrem Rechner. Unter Windows
+schützt das Windows-Konto den Schlüssel; zusätzlich können Sie unter „Einstellungen → Daten → Verschlüsselung der Daten“ ein
+**Passwort** setzen (mindestens 8 Zeichen). Mit Passwort fragt SuperTakt beim Start danach.
+
+**Wiederherstellungsschlüssel.** Beim ersten Start nach dem Einrichten oder der Umstellung zeigt SuperTakt einen
+Wiederherstellungsschlüssel. Schreiben Sie ihn auf oder drucken Sie ihn und bewahren Sie ihn **getrennt vom Rechner** auf. Er
+öffnet Ihre Daten, wenn das Passwort vergessen ist oder das Windows-Konto gewechselt wurde, und er öffnet Datensicherungen auf einem
+anderen Rechner (Feld „Wiederherstellungsschlüssel“ bei „Sicherung wiederherstellen“). Erst nach dem Haken „Ich habe den
+Schlüssel abgelegt“ gilt er als bestätigt. **Gehen Passwort, Windows-Konto und dieser Schlüssel verloren, sind die Daten nicht mehr
+lesbar** — niemand kann sie wiederherstellen.
+
+**Was Verschlüsselung nicht leistet.** Beim Umstellen alter Daten überschreibt SuperTakt die Klartext-Reste nach bestem Bemühen.
+Auf SSDs und durch Schattenkopien kann Klartext trotzdem übrig bleiben. Schalten Sie deshalb **BitLocker** für das Laufwerk ein.
+Exportdateien für die Abrechnung bleiben unverschlüsselt. Der Datenordner heißt jetzt `SuperTakt` (früher `Takt`); der alte Ordner
+wird nach erfolgreicher Übernahme entfernt. Gelingt die Übernahme nicht, bleibt der alte Ordner unverändert und SuperTakt meldet das.
+
+Mehr dazu: [verschluesselung.md](verschluesselung.md).
+
 ## Daten sichern, wiederherstellen und importieren
 
 Unter „Einstellungen → Daten“ liegen drei voneinander getrennte Wege:
@@ -602,7 +622,7 @@ Unter „Einstellungen → Daten“ liegen drei voneinander getrennte Wege:
   fachlichen Bestand einschließlich Vermerken, Bildkopien, Zeitbuchungen, Regeln,
   Exporteinstellungen und Protokollen. Die Datei trägt die Formatkennung
   `de.supertakt.data-archive` und eine Schemafassung, damit spätere Takt-Fassungen sie eindeutig
-  erkennen können. Zugangstoken werden nicht mitgesichert.
+  erkennen können. Die Datei ist verschlüsselt (JSON-Umschlag mit verschlüsseltem Inhalt); Zugangstoken werden nicht mitgesichert.
 - **Sicherung wiederherstellen** ersetzt den aktuellen Bestand vollständig. Takt verlangt vorher
   eine ausdrückliche Bestätigung. Für eine Migration oder Wiederherstellung sollte deshalb zuerst
   eine aktuelle Sicherung heruntergeladen werden.
