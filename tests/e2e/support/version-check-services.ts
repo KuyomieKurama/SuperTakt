@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { sleep, waitFor } from './wait-for';
 /**
  * Takt — Start/Stop/Neustart des lokalen Dienstes für die Versionsprüfung im
@@ -48,6 +49,13 @@ import { fileURLToPath } from 'node:url';
 import { SESSION_SECRET, TOKEN_HEADER, WEB_BASE_URL, WINDOWS_USER } from './session';
 import { isolatedAppDataEnv } from './app-data-isolation';
 
+/** REQ-026: dritte und vierte Zeile des Starts — Datenschlüssel und Text der neuen Schlüsseldatei (Prüfstand, kein Schlüsselspeicher). */
+function startupKeyLines(): string {
+  const keys = JSON.stringify({ version: 1, wraps: [{ kind: 'os-keystore', service: 'SuperTakt', account: 'test' }], recovery: { confirmed: false } });
+  return `${randomBytes(32).toString('hex')}\n${keys}\n`;
+}
+
+
 // `fileURLToPath` statt `.pathname` (T-246-1): `.pathname` lieferte unter
 // Windows `/C:/…`, verkettet über `${REPO_ROOT}apps/web` zu `C:\C:\…` und
 // ließ den Kindprozess nie starten (`spawn … ENOENT`).
@@ -91,7 +99,7 @@ export async function startVersionCheckService(
     child.stdout.on('data', (chunk: Buffer) => (log += chunk.toString('utf8')));
     child.stderr.on('data', (chunk: Buffer) => (log += chunk.toString('utf8')));
 
-    child.stdin.write(`${SESSION_SECRET}\n${WINDOWS_USER}\n`);
+    child.stdin.write(`${SESSION_SECRET}\n${WINDOWS_USER}\n${startupKeyLines()}`);
 
     const exitedEarly = new Promise<boolean>((resolve) => {
       child.once('exit', () => resolve(true));

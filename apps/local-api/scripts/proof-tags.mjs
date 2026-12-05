@@ -74,6 +74,13 @@ import { isolatedAppDataEnv } from './proof-appdata.mjs';
 import { migrationsVerzeichnis } from './source-resolve.mjs';
 import { DatabaseSync } from 'node:sqlite';
 
+/** REQ-026: dritte und vierte Zeile des Starts — Datenschlüssel und Text der neuen Schlüsseldatei (Prüfstand, kein Schlüsselspeicher). */
+function startupKeyLines() {
+  const keys = JSON.stringify({ version: 1, wraps: [{ kind: 'os-keystore', service: 'SuperTakt', account: 'test' }], recovery: { confirmed: false } });
+  return `${randomBytes(32).toString('hex')}\n${keys}\n`;
+}
+
+
 /**
  * Die Faltung der Domäne — **eingebunden, nicht abgeschrieben**.
  *
@@ -457,7 +464,7 @@ child.stdout.on('data', () => {
   /* verworfen */
 });
 
-child.stdin.write(`${secret}\nt.beispiel\n`);
+child.stdin.write(`${secret}\nt.beispiel\n${startupKeyLines()}`);
 
 async function waitForService() {
   for (let attempt = 0; attempt < 100; attempt += 1) {

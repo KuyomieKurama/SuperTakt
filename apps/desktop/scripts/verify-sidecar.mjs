@@ -22,6 +22,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/** REQ-026: dritte und vierte Zeile des Starts — Datenschlüssel und Text der neuen Schlüsseldatei (Prüfstand, kein Schlüsselspeicher). */
+function startupKeyLines() {
+  const keys = JSON.stringify({ version: 1, wraps: [{ kind: 'os-keystore', service: 'SuperTakt', account: 'test' }], recovery: { confirmed: false } });
+  return `${randomBytes(32).toString('hex')}\n${keys}\n`;
+}
+
+
 const here = dirname(fileURLToPath(import.meta.url));
 const appDir = resolve(here, '..');
 const repoRoot = resolve(appDir, '../..');
@@ -179,7 +186,7 @@ function startSidecar(binary, cwd, dataDir, secret, osUser = 'pruefer') {
     output += chunk;
   });
   if (secret !== null) {
-    child.stdin.write(osUser === null ? `${secret}\n` : `${secret}\n${osUser}\n`);
+    child.stdin.write(osUser === null ? `${secret}\n` : `${secret}\n${osUser}\n${startupKeyLines()}`);
   }
   return {
     child,

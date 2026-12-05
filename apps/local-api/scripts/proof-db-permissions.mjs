@@ -77,6 +77,13 @@ import { createAttachmentBlobPort } from '../src/access/attachment-store.ts';
 
 import { appDataDirIn, isolatedAppDataEnv } from './proof-appdata.mjs';
 
+/** REQ-026: dritte und vierte Zeile des Starts — Datenschlüssel und Text der neuen Schlüsseldatei (Prüfstand, kein Schlüsselspeicher). */
+function startupKeyLines() {
+  const keys = JSON.stringify({ version: 1, wraps: [{ kind: 'os-keystore', service: 'SuperTakt', account: 'test' }], recovery: { confirmed: false } });
+  return `${randomBytes(32).toString('hex')}\n${keys}\n`;
+}
+
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 /* The proof entry runs the same main() as src/index.ts, on TAKT_PROOF_PORT and without network (E-128). */
 const ENTRY = join(HERE, 'proof-access-entry.ts');
@@ -257,7 +264,7 @@ try {
     child.stderr.on('data', (chunk) => {
       stderr += chunk;
     });
-    child.stdin.write(`takt_${randomBytes(32).toString('base64url')}\nt.beispiel\n`);
+    child.stdin.write(`takt_${randomBytes(32).toString('base64url')}\nt.beispiel\n${startupKeyLines()}`);
 
     let appeared = false;
     for (let attempt = 0; attempt < 150; attempt += 1) {

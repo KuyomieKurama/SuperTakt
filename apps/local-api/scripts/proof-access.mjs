@@ -46,6 +46,13 @@ import {
   REQUEST_RECEIVE_TIMEOUT_MS,
 } from '../src/config.ts';
 
+/** REQ-026: dritte und vierte Zeile des Starts — Datenschlüssel und Text der neuen Schlüsseldatei (Prüfstand, kein Schlüsselspeicher). */
+function startupKeyLines() {
+  const keys = JSON.stringify({ version: 1, wraps: [{ kind: 'os-keystore', service: 'SuperTakt', account: 'test' }], recovery: { confirmed: false } });
+  return `${randomBytes(32).toString('hex')}\n${keys}\n`;
+}
+
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 /**
@@ -197,7 +204,7 @@ async function startService(
   // fällt hier auf und nicht erst auf dem Rechner des Benutzers.
   const secret = withSecret ? (secretValue ?? `takt_${randomBytes(32).toString('base64url')}`) : null;
   if (secret !== null) {
-    child.stdin.write(withUser ? `${secret}\n${user}\n` : `${secret}\n`);
+    child.stdin.write(withUser ? `${secret}\n${user}\n${startupKeyLines()}` : `${secret}\n`);
     // Die Hülle stirbt unmittelbar nach dem Start des Sidecars — die
     // schärfste Fassung von B-1.6 Punkt 3, siehe Abschnitt 0d.
     if (closeAfterHandshake) child.stdin.end();

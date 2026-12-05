@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { killChildTree } from './child-process';
 import { sleep, waitFor } from './wait-for';
 /**
@@ -89,6 +90,13 @@ import {
 } from './session';
 import { startGithubReleasesStub, type GithubReleasesStub } from './github-releases-stub';
 import { isolatedAppDataEnv } from './app-data-isolation';
+
+/** REQ-026: dritte und vierte Zeile des Starts — Datenschlüssel und Text der neuen Schlüsseldatei (Prüfstand, kein Schlüsselspeicher). */
+function startupKeyLines(): string {
+  const keys = JSON.stringify({ version: 1, wraps: [{ kind: 'os-keystore', service: 'SuperTakt', account: 'test' }], recovery: { confirmed: false } });
+  return `${randomBytes(32).toString('hex')}\n${keys}\n`;
+}
+
 
 // `fileURLToPath` statt `.pathname` (T-246-1): `.pathname` lieferte unter
 // Windows `/C:/…`, verkettet über `${REPO_ROOT}apps/web` zu `C:\C:\…` und
@@ -189,7 +197,7 @@ async function spawnLocalApi(): Promise<ChildProcessWithoutNullStreams> {
     // (readStartupHandshake, access/session-secret.ts). `stdin` bleibt offen —
     // schlösse es, würde der Dienst sich beenden (watchParentLink), genau wie
     // beim Verlust der Tauri-Hülle.
-    child.stdin.write(`${SESSION_SECRET}\n${WINDOWS_USER}\n`);
+    child.stdin.write(`${SESSION_SECRET}\n${WINDOWS_USER}\n${startupKeyLines()}`);
 
     const exitedEarly = new Promise<boolean>((resolve) => {
       child.once('exit', () => resolve(true));
