@@ -460,9 +460,13 @@ prüfen:
   die Speicherspitze je Anfrage steigt gemessen von 333 MB auf 934 MB, und ein Riegel im
   Anwendungsfall hilft nicht, weil der Rumpf vorher gelesen ist.
 
-- **Darstellung (A-21).** Die sichtbare Marke heißt SuperTakt; technische Kennungen und
-  Datenpfade behalten ihre Namen — `identifier` bleibt `de.takt.desktop`, `generator` im Archiv
-  bleibt `Takt`, die Kopfzeile bleibt `X-Takt-Token`. **Klassisch ist der Standard**, die alte
+- **Darstellung (A-21).** Die sichtbare Marke heißt SuperTakt; technische Kennungen
+  behalten ihre Namen — `identifier` bleibt `de.takt.desktop`, `generator` im Archiv
+  bleibt `Takt`, die Kopfzeile bleibt `X-Takt-Token`. **Ausnahme Datenordner (REQ-025/026,
+  2026-12-05, auf Wunsch des Meisters):** Der Datenordner heißt `SuperTakt`
+  (`%LOCALAPPDATA%\SuperTakt\`, sonst `~/.local/share/supertakt/`); der alte Ordner `Takt` wird
+  beim ersten Start einmalig verschlüsselt übernommen und erst nach nachgewiesen lesbarer
+  Übernahme entfernt (`docs/verschluesselung.md`). **Klassisch ist der Standard**, die alte
   Auswahl `clear` wird klassisch dargestellt. Farbmodus und Zeilendichte werden **getrennt**
   gespeichert; eine feste helle oder dunkle Palette wendet ihren Modus an, ohne die Vorliebe
   des Benutzers zu überschreiben. Alle Paletten liegen lokal; zur Laufzeit lädt nichts nach.
@@ -587,8 +591,8 @@ samt Bildkopien.
 
 Die aktuellen Befehle stehen im Wurzel-`package.json` und in den jeweiligen Paketen.
 `pnpm dev`, `pnpm desktop`, `pnpm check` und `pnpm test:e2e` sind eingerichtet.
-Die sichtbare Marke heißt seit A-21 SuperTakt; technische Kennungen und Datenpfade
-behalten aus Kompatibilitätsgründen ihre bisherigen Namen. Die Layoutänderungen
+Die sichtbare Marke heißt seit A-21 SuperTakt; technische Kennungen behalten aus
+Kompatibilitätsgründen ihre bisherigen Namen, der Datenordner heißt seit REQ-026 `SuperTakt`. Die Layoutänderungen
 sind in `docs/design/supertakt-layout.md` beschrieben.
 Das Tor heißt `pnpm check` und fährt in dieser Reihenfolge: `typecheck`, `boundaries`,
 `contrast`, `proof:all`, `verify:bundle`, `test:coverage`, `test:rust`, `build`, `audit`.

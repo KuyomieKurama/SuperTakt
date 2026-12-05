@@ -55,8 +55,10 @@ Farbtokens. Die Fachlogik und die Notiz-/Exporttrennung werden nicht verändert.
 
 Der Produktname ist von technischen Identitäten getrennt. Insbesondere bleiben
 `de.takt.desktop`, `@takt/*`, `X-Takt-Token`, `TAKT_*`, interne Menü-IDs,
-Sidecar-Namen und die bestehenden Datenpfade erhalten. Unter Windows verwenden
-Rust-Hülle und lokaler Dienst weiterhin `%LOCALAPPDATA%\Takt`.
+Sidecar-Namen erhalten. Der Datenordner heißt seit REQ-026 `SuperTakt`: Unter
+Windows verwenden Rust-Hülle und lokaler Dienst `%LOCALAPPDATA%\SuperTakt`; ein
+vorhandener Ordner `%LOCALAPPDATA%\Takt` wird einmalig verschlüsselt übernommen
+(`docs/verschluesselung.md`).
 Die Format- und Erzeugerkennungen bestehender Datenarchive ändern sich nicht.
 Migration 0016 ergänzt Gestaltung und Dichte mit den Standardwerten `clear`
 und `comfortable`. Neue Datenarchive tragen Schemafassung 3. Der Import von
