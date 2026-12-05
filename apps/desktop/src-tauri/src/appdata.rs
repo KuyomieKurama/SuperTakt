@@ -10,6 +10,15 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+/// Ordnername unter `%LOCALAPPDATA%` (REQ-025). Der alte Name `Takt` steht in {@link LEGACY_APP_DATA_FOLDER_WINDOWS}
+/// und wird nur für die Übernahme gebraucht. Gegenstück: `APP_DATA_FOLDER` in `paths.ts`.
+pub const APP_DATA_FOLDER_WINDOWS: &str = "SuperTakt";
+/// Ordnername unter Linux und macOS (`$XDG_DATA_HOME/…`, `~/.local/share/…`).
+pub const APP_DATA_FOLDER_POSIX: &str = "supertakt";
+/// Der Ordner vor REQ-025. Wird von der Hülle nie angelegt, nur vom Dienst übernommen und entfernt.
+pub const LEGACY_APP_DATA_FOLDER_WINDOWS: &str = "Takt";
+pub const LEGACY_APP_DATA_FOLDER_POSIX: &str = "takt";
+
 /// Warum sich kein Verzeichnis bestimmen ließ.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ResolveError {
@@ -53,17 +62,17 @@ pub fn resolve(environment: &Environment) -> Result<PathBuf, ResolveError> {
         // Genau eine Quelle. Fehlt sie, ist das ein Fehler und keine
         // Gelegenheit, ins Roaming-Profil auszuweichen.
         return match non_empty(environment, "LOCALAPPDATA") {
-            Some(local) => Ok(Path::new(local).join("Takt")),
+            Some(local) => Ok(Path::new(local).join(APP_DATA_FOLDER_WINDOWS)),
             None => Err(ResolveError::LocalAppDataMissing),
         };
     }
 
     if let Some(xdg) = non_empty(environment, "XDG_DATA_HOME") {
-        return Ok(Path::new(xdg).join("takt"));
+        return Ok(Path::new(xdg).join(APP_DATA_FOLDER_POSIX));
     }
 
     match environment.home.as_ref() {
-        Some(home) if !home.as_os_str().is_empty() => Ok(home.join(".local").join("share").join("takt")),
+        Some(home) if !home.as_os_str().is_empty() => Ok(home.join(".local").join("share").join(APP_DATA_FOLDER_POSIX)),
         _ => Err(ResolveError::HomeMissing),
     }
 }
@@ -385,6 +394,33 @@ fn drive_is_remote(dir: &Path) -> bool {
 mod tests {
     use super::*;
 
+    /// D16: dieselben Fälle wie `apps/local-api/test/access/appdata-paths.test.ts`. Beide Seiten lesen **eine** Datei.
+    #[test]
+    fn pfadfixtur_gilt_auch_fuer_die_huelle() {
+        let text = include_str!("../../../local-api/test/fixtures/appdata-paths.json");
+        let doc: serde_json::Value = serde_json::from_str(text).expect("Fixtur ist JSON");
+        let cases = doc["cases"].as_array().expect("cases");
+        assert!(cases.len() >= 6);
+        for case in cases {
+            let name = case["name"].as_str().unwrap();
+            let pairs: Vec<(String, String)> = case["env"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
+                .collect();
+            let refs: Vec<(&str, &str)> = pairs.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+            let resolved = resolve(&env(case["windows"].as_bool().unwrap(), &refs, case["home"].as_str()));
+            match case["expected"].as_str() {
+                None => assert!(resolved.is_err(), "{name}"),
+                Some(expected) => {
+                    let (base, folder) = expected.split_once('|').unwrap();
+                    assert_eq!(resolved.unwrap(), Path::new(base).join(folder), "{name}");
+                }
+            }
+        }
+    }
+
     fn env(windows: bool, pairs: &[(&str, &str)], home: Option<&str>) -> Environment {
         Environment {
             windows,
@@ -405,7 +441,7 @@ mod tests {
         ));
         assert_eq!(
             resolved.unwrap(),
-            Path::new("C:\\Users\\mm\\AppData\\Local").join("Takt")
+            Path::new("C:\\Users\\mm\\AppData\\Local").join("SuperTakt")
         );
     }
 
@@ -430,13 +466,13 @@ mod tests {
     #[test]
     fn unix_beachtet_xdg_data_home() {
         let resolved = resolve(&env(false, &[("XDG_DATA_HOME", "/tmp/daten")], Some("/home/mm")));
-        assert_eq!(resolved.unwrap(), Path::new("/tmp/daten/takt"));
+        assert_eq!(resolved.unwrap(), Path::new("/tmp/daten/supertakt"));
     }
 
     #[test]
     fn unix_faellt_auf_local_share_zurueck() {
         let resolved = resolve(&env(false, &[], Some("/home/mm")));
-        assert_eq!(resolved.unwrap(), Path::new("/home/mm/.local/share/takt"));
+        assert_eq!(resolved.unwrap(), Path::new("/home/mm/.local/share/supertakt"));
     }
 
     #[test]
@@ -452,18 +488,18 @@ mod tests {
         // Die Windows-Variable darf unter Unix nichts bewirken, auch wenn sie
         // gesetzt ist — sonst wandert der Pfad in einer Wine-Umgebung.
         let resolved = resolve(&env(false, &[("LOCALAPPDATA", "/irgendwo")], Some("/home/mm")));
-        assert_eq!(resolved.unwrap(), Path::new("/home/mm/.local/share/takt"));
+        assert_eq!(resolved.unwrap(), Path::new("/home/mm/.local/share/supertakt"));
     }
 
     #[test]
     fn synchronisierungsordner_wird_gemeldet() {
-        assert!(sync_warning(Path::new("/home/mm/OneDrive/takt")).is_some());
-        assert!(sync_warning(Path::new("/home/mm/.local/share/takt")).is_none());
+        assert!(sync_warning(Path::new("/home/mm/OneDrive/supertakt")).is_some());
+        assert!(sync_warning(Path::new("/home/mm/.local/share/supertakt")).is_none());
     }
 
     #[test]
     fn netzfreigabe_wird_gemeldet() {
-        assert!(sync_warning(Path::new("\\\\server\\profile\\takt")).is_some());
+        assert!(sync_warning(Path::new("\\\\server\\profile\\supertakt")).is_some());
     }
 
     /// T-020b — der Satz, den der Anwender zuerst liest, spricht keine Fachsprache.
@@ -474,7 +510,7 @@ mod tests {
     /// zurück nach vorn schiebt.
     #[test]
     fn die_warnung_spricht_klartext_und_der_zusatz_traegt_die_fachsprache() {
-        for pfad in ["/home/mm/OneDrive/takt", "\\\\server\\profile\\takt"] {
+        for pfad in ["/home/mm/OneDrive/supertakt", "\\\\server\\profile\\supertakt"] {
             let finding = sync_warning(Path::new(pfad)).expect("Befund erwartet");
 
             for begriff in ["WAL", "SQLite", "UNC", "DRIVE_REMOTE"] {
@@ -496,6 +532,6 @@ mod tests {
     /// aus derselben Quelle und darf nicht auseinanderlaufen.
     #[test]
     fn ohne_befund_gibt_es_weder_warnung_noch_zusatz() {
-        assert!(sync_warning(Path::new("/home/mm/.local/share/takt")).is_none());
+        assert!(sync_warning(Path::new("/home/mm/.local/share/supertakt")).is_none());
     }
 }

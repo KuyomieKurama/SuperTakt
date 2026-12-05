@@ -12,7 +12,7 @@
  *
  *   win32   `%LOCALAPPDATA%\Takt`   — `XDG_DATA_HOME` wird dort **nicht**
  *                                     gelesen, ausdrücklich nicht (R-13)
- *   sonst   `$XDG_DATA_HOME/takt`
+ *   sonst   `$XDG_DATA_HOME/supertakt`
  *
  * Unter Windows lief die Umlenkung damit ins Leere, und die Läufe trafen das
  * **echte** `%LOCALAPPDATA%\Takt` des angemeldeten Kontos: dieselbe Datenbank,
@@ -46,8 +46,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
  */
 export const APP_DATA = Object.freeze(
   process.platform === 'win32'
-    ? { variable: 'LOCALAPPDATA', folder: 'Takt' }
-    : { variable: 'XDG_DATA_HOME', folder: 'takt' },
+    ? { variable: 'LOCALAPPDATA', folder: 'SuperTakt' }
+    : { variable: 'XDG_DATA_HOME', folder: 'supertakt' },
 );
 
 /**
@@ -110,14 +110,14 @@ function isInside(parent, child) {
 export function realAppDataDir(env = process.env, platform = process.platform) {
   if (platform === 'win32') {
     const local = env['LOCALAPPDATA'];
-    return local === undefined || local.trim() === '' ? null : join(local, 'Takt');
+    return local === undefined || local.trim() === '' ? null : join(local, 'SuperTakt');
   }
   const xdg = env['XDG_DATA_HOME'];
   if (xdg !== undefined && xdg.trim() !== '') {
-    return join(xdg, 'takt');
+    return join(xdg, 'supertakt');
   }
   const home = homedir();
-  return home === null || home.trim() === '' ? null : join(home, '.local', 'share', 'takt');
+  return home === null || home.trim() === '' ? null : join(home, '.local', 'share', 'supertakt');
 }
 
 /**

@@ -1,0 +1,11 @@
+{
+  "_comment": "REQ-026 D16: ein Satz Fälle für die Pfadauflösung des Datenordners, gelesen von apps/local-api/test/access/appdata-paths.test.ts (TypeScript) und apps/desktop/src-tauri/src/appdata.rs (Rust). Ändert sich die Regel, ändert sich diese Datei, und beide Seiten fallen zusammen um.",
+  "cases": [
+    { "name": "Windows: LOCALAPPDATA/SuperTakt", "windows": true, "env": { "LOCALAPPDATA": "C:\\Users\\mm\\AppData\\Local" }, "home": null, "expected": "C:\\Users\\mm\\AppData\\Local|SuperTakt" },
+    { "name": "Windows: XDG_DATA_HOME gilt nicht", "windows": true, "env": { "LOCALAPPDATA": "C:\\Users\\mm\\AppData\\Local", "XDG_DATA_HOME": "D:\\x" }, "home": null, "expected": "C:\\Users\\mm\\AppData\\Local|SuperTakt" },
+    { "name": "Windows: ohne LOCALAPPDATA kein Ergebnis", "windows": true, "env": {}, "home": null, "expected": null },
+    { "name": "Linux: XDG_DATA_HOME/supertakt", "windows": false, "env": { "XDG_DATA_HOME": "/tmp/daten" }, "home": "/home/mm", "expected": "/tmp/daten|supertakt" },
+    { "name": "Linux/macOS: ~/.local/share/supertakt", "windows": false, "env": {}, "home": "/home/mm", "expected": "/home/mm/.local/share|supertakt" },
+    { "name": "ohne Benutzerverzeichnis kein Ergebnis", "windows": false, "env": {}, "home": null, "expected": null }
+  ]
+}
