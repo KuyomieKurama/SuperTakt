@@ -54,7 +54,7 @@ import type {
 } from "@takt/desktop/shell";
 import { hasForbiddenNameCharacter } from "@takt/domain";
 import type { ForeignText } from "../api/types";
-import type { IdleActivity } from "@takt/desktop/shell";
+import type { IdleActivity, ShellLock, UnlockKind } from "@takt/desktop/shell";
 import type { Connection } from "../api/client";
 import { ServiceNotReadyError, waitForService } from "./serviceStartup";
 import { foreignText, foreignTextFrom } from "../lib/foreign";
@@ -87,6 +87,8 @@ export type ConnectionState =
       readonly userName: UserNameFinding;
     }
   | { readonly kind: "no_shell" }
+  // REQ-026: Der Datenbestand wartet auf ein Passwort oder einen Wiederherstellungsschlüssel (Hülle: `lock`).
+  | { readonly kind: "locked"; readonly lock: ShellLock }
   // `message` comes from the shell or the startup wait (German); null means the UI fallback text.
   // `notReady`: set only when the service did not confirm readiness in time.
   | { readonly kind: "failed"; readonly message: string | null; readonly notReady?: true };
@@ -98,6 +100,7 @@ interface ShellModule {
   shellState(): Promise<ShellStateSnapshot>;
   osUser(): Promise<OsUser>;
   quit(): Promise<void>;
+  unlock(kind: UnlockKind, secret: string): Promise<void>;
   chooseExportDirectory(current: string | null): Promise<ExportDirectoryChoice>;
   installedVersion(): Promise<string>;
   outlookCertificate(): Promise<OutlookCertificateResult>;
@@ -168,6 +171,8 @@ export async function connect(): Promise<ConnectionState> {
       waitForService(handshake, readShellState),
       readUserNameFinding(),
     ]);
+    const lock = shellSnapshot?.lock ?? null;
+    if (lock !== null) return { kind: "locked", lock };
     return { kind: "ready", shell: shellSnapshot, userName };
   } catch (cause) {
     const nativeMessage = foreignTextFrom(cause);
@@ -270,6 +275,17 @@ export async function readShellState(): Promise<ShellStateSnapshot | null> {
  * sie wartet, wartet deshalb mit einer Frist — siehe `useQuitAttempt` in
  * `app/ShellStatus.tsx`.
  */
+/**
+ * Gibt dem Datenbestand eine Eingabe des Benutzers (Passwort, neues Passwort, Wiederherstellungsschlüssel).
+ * Danach ruft die Oberfläche `connect()` erneut: Stimmt die Eingabe, läuft der Dienst; stimmt sie nicht, steht
+ * `lock.error` mit einem Satz.
+ */
+export async function unlockService(kind: UnlockKind, secret: string): Promise<void> {
+  const shell = await loadShell();
+  if (shell === null || !shell.isShellAvailable()) throw new Error(appTexts().noShell.quit);
+  await shell.unlock(kind, secret);
+}
+
 export async function quitApplication(): Promise<void> {
   const shell = await loadShell();
   if (shell === null || !shell.isShellAvailable()) {

@@ -41,6 +41,31 @@ const de = {
   },
 
   // App frame and connection
+  unlock: {
+    title: "Datenbestand entsperren",
+    createTitle: "Passwort für den Datenbestand wählen",
+    createText:
+      "Auf diesem Rechner gibt es keinen Schlüsselspeicher, der den Schlüssel von SuperTakt schützen könnte. Deshalb schützt ein Passwort Ihre Daten. Wer die Daten ohne Passwort öffnen will, kann das nicht.",
+    createWarning:
+      "Merken Sie sich das Passwort gut. Ohne Passwort und ohne den Wiederherstellungsschlüssel, den SuperTakt Ihnen danach in den Einstellungen anzeigt, sind die Daten nicht mehr lesbar.",
+    passwordText: "Der Datenbestand ist mit einem Passwort geschützt.",
+    recoveryText:
+      "Haben Sie das Passwort vergessen oder ist dies ein neues Windows-Konto, geben Sie den Wiederherstellungsschlüssel ein, den Sie beim Einrichten abgelegt haben.",
+    password: "Passwort",
+    passwordRepeat: "Passwort wiederholen",
+    recoveryKey: "Wiederherstellungsschlüssel",
+    submit: "Entsperren",
+    submitCreate: "Passwort festlegen",
+    useRecovery: "Stattdessen Wiederherstellungsschlüssel eingeben",
+    usePassword: "Stattdessen Passwort eingeben",
+    quit: "SuperTakt beenden",
+    working: "Wird geprüft …",
+    tooShort: (minimum: number) => `Das Passwort braucht mindestens ${minimum} Zeichen.`,
+    mismatch: "Die beiden Eingaben sind nicht gleich.",
+    empty: "Bitte etwas eingeben.",
+    failed: "Die Eingabe konnte nicht übergeben werden.",
+  },
+
   connecting: "SuperTakt wird verbunden",
   connectingText: "SuperTakt verbindet sich mit dem lokalen Dienst …",
   connectFailedTitle: "SuperTakt konnte sich nicht verbinden",
@@ -217,6 +242,31 @@ const en: typeof de = {
     hitIn: (origins: string) => `Match in: ${origins}`,
     hitInNoteOnly: "Match in the internal note",
     origin: { title: "title", call_number: "call number", todo_note: "internal note" } satisfies Record<TodoMatchOrigin, string>,
+  },
+
+  unlock: {
+    title: "Unlock the data",
+    createTitle: "Choose a password for your data",
+    createText:
+      "This computer has no key store that could protect the SuperTakt key. A password protects your data instead. Nobody can open the data without it.",
+    createWarning:
+      "Remember the password well. Without the password and without the recovery key that SuperTakt shows you afterwards in the settings, the data can no longer be read.",
+    passwordText: "The data is protected by a password.",
+    recoveryText:
+      "If you forgot the password or this is a new Windows account, enter the recovery key you stored when you set things up.",
+    password: "Password",
+    passwordRepeat: "Repeat password",
+    recoveryKey: "Recovery key",
+    submit: "Unlock",
+    submitCreate: "Set password",
+    useRecovery: "Enter the recovery key instead",
+    usePassword: "Enter the password instead",
+    quit: "Quit SuperTakt",
+    working: "Checking …",
+    tooShort: (minimum: number) => `The password needs at least ${minimum} characters.`,
+    mismatch: "The two entries are not the same.",
+    empty: "Please enter something.",
+    failed: "The entry could not be handed over.",
   },
 
   connecting: "Connecting SuperTakt",

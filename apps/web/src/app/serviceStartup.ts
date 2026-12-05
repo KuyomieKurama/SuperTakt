@@ -42,6 +42,9 @@ export async function waitForService(
         return snapshot;
       }
 
+      // REQ-026: Der Dienst wartet auf ein Passwort oder einen Wiederherstellungsschlüssel. Warten hilft nicht.
+      if (snapshot?.lock !== undefined && snapshot.lock !== null) return snapshot;
+
       const controller = new AbortController();
       pendingRequest = controller;
       const healthTimer = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);

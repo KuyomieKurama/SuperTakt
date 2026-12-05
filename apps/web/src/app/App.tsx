@@ -11,7 +11,8 @@ import {
 import { Button, Card, EmptyState, InlineMessage, Spinner } from "../shared/ui/Primitives";
 import { ScreenBody } from "../shared/ui/ScreenBody";
 import { DashboardScreen } from "./DashboardScreen";
-import { connect, quitApplication, readShellState, type ConnectionState } from "./connection";
+import { connect, quitApplication, readShellState, unlockService, type ConnectionState } from "./connection";
+import { UnlockScreen } from "./UnlockScreen";
 import { GlobalSearch } from "./GlobalSearch";
 import { Navigation } from "./Navigation";
 import { PreferencesProvider } from "../features/settings/PreferencesContext";
@@ -174,6 +175,10 @@ function ConnectedApp({
 
   if (state.kind === "no_shell") {
     return <NoShellNotice />;
+  }
+
+  if (state.kind === "locked") {
+    return <UnlockScreen lock={state.lock} onUnlock={unlockService} onUnlocked={attempt} onQuit={quitApplication} />;
   }
 
   if (state.kind === "failed") {

@@ -238,4 +238,21 @@ describe("application connection integration", () => {
     expect(health).toHaveBeenCalledTimes(2);
     expect(serviceHandshake).not.toHaveBeenCalled();
   });
+
+  it("returns at once when the service waits for a password or recovery key (REQ-026)", async () => {
+    const locked: ShellStateSnapshot = {
+      ...healthy,
+      lock: { create: false, password: true, recovery: true, error: null, minPasswordChars: 8 },
+    };
+    readState.mockResolvedValue(locked);
+    await expect(waitForService(handshake, readState)).resolves.toBe(locked);
+    expect(health).not.toHaveBeenCalled();
+  });
+
+  it("connect() reports the lock instead of an unreachable service", async () => {
+    const lock = { create: true, password: false, recovery: false, error: null, minPasswordChars: 8 };
+    vi.mocked(shellState).mockResolvedValue({ ...healthy, lock });
+    await expect(connect()).resolves.toEqual({ kind: "locked", lock });
+    expect(health).not.toHaveBeenCalled();
+  });
 });
