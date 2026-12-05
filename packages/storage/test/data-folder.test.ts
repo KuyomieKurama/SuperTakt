@@ -147,6 +147,7 @@ describe('Ordnerwechsel Takt → SuperTakt', () => {
   it('Konflikt und Blockade lassen beide Ordner unverändert (D14)', () => {
     const fixture = makeFixture();
     mkdirSync(join(fixture.root, 'SuperTakt'));
+    writeFileSync(join(fixture.root, 'SuperTakt', 'fremd.txt'), 'nicht von uns');
     const paths = folderPaths(fixture.root);
     const blocked = migrateDataFolder(fixture.root, { keys: { dataKey: fixture.key, keysFileText } });
     expect(blocked.result).toBe('blocked');
@@ -167,6 +168,17 @@ describe('Ordnerwechsel Takt → SuperTakt', () => {
     expect(outcome.result).toBe('blocked');
     expect(digestOf(paths.old)).toBe(before);
     expect(existsSync(paths.stage)).toBe(false);
+  });
+
+  it('ein von der Hülle schon angelegter neuer Ordner mit nur Protokollen steht der Übernahme nicht im Weg', () => {
+    const fixture = makeFixture();
+    const paths = folderPaths(fixture.root);
+    mkdirSync(paths.current);
+    writeFileSync(join(paths.current, 'startup.log'), 'hülle war schon da\n');
+    const outcome = migrateDataFolder(fixture.root, { keys: { dataKey: fixture.key, keysFileText } });
+    expect(outcome).toEqual({ result: 'migrated' });
+    expect(readFileSync(join(paths.current, 'startup.log'), 'utf8')).toBe('hülle war schon da\n');
+    expect(existsSync(join(paths.current, 'takt.db'))).toBe(true);
   });
 
   it('ohne Datenschlüssel keine Übernahme', () => {

@@ -268,6 +268,12 @@ function copyTree(context: CopyContext, rel = ''): void {
       continue;
     }
 
+    if (rel === '' && KEEP_IN_STAGE.test(entry.name)) {
+      // Protokolle der Hülle: werden mitgenommen, aber nicht geprüft — die Hülle schreibt weiter hinein.
+      writeFileSync(to, bytes, { mode: 0o600 });
+      continue;
+    }
+
     const kind = classify(path);
     const purpose = purposeOf(kind);
     if (purpose === null) {
@@ -344,6 +350,24 @@ function filesUnder(dir: string, rel = ''): string[] {
   return found;
 }
 
+/** Der Ordner enthält nur Protokolle der Hülle (`startup.log`, `startup.log.1`) — nichts, was ein Bestand wäre. */
+function onlyShellLogs(dir: string): boolean {
+  try {
+    return readdirSync(dir).every((name) => KEEP_IN_STAGE.test(name));
+  } catch {
+    return false;
+  }
+}
+
+function adoptShellLogs(from: string, to: string): void {
+  for (const name of readdirSync(from)) {
+    const target = join(to, name);
+    copyFileSync(join(from, name), target);
+    rmSync(join(from, name), { force: true });
+  }
+  rmdirSync(from);
+}
+
 function clearStage(stage: string): void {
   for (const entry of readdirSync(stage)) {
     if (KEEP_IN_STAGE.test(entry)) continue;
@@ -365,7 +389,8 @@ export function migrateDataFolder(root: string, options: MigrationOptions = {}):
 
   if (!state.old && !state.current) return { result: 'nothing-to-do' };
 
-  if (state.current) {
+  const shellLogsOnly = state.current && !state.currentHasDb && state.old && onlyShellLogs(paths.current);
+  if (state.current && !shellLogsOnly) {
     if (!state.currentHasDb) {
       return state.old
         ? { result: 'blocked', reason: 'Der neue Ordner existiert ohne Datenbank, der alte Ordner ebenfalls; nichts wurde angefasst.' }
@@ -460,7 +485,9 @@ export function migrateDataFolder(root: string, options: MigrationOptions = {}):
     fsyncFile(join(paths.stage, 'takt.db'));
     hook('before-commit');
 
-    // 5. Festschreiben: ein Umbenennen.
+    // 5. Festschreiben: ein Umbenennen. Hat die Hülle schon einen Ordner mit ihren Protokollen angelegt, wandern die
+    //    Protokolle ins Staging und der leere Ordner weicht (ein Umbenennen auf einen vorhandenen Ordner scheitert unter Windows).
+    if (shellLogsOnly) adoptShellLogs(paths.current, paths.stage);
     renameRetry(paths.stage, paths.current);
     hook('committed');
 

@@ -56,11 +56,31 @@ import type { Readable } from 'node:stream';
 
 import { MAX_WINDOWS_USER_CHARACTERS, hasForbiddenNameCharacter, userNameWithoutDomain } from '@takt/domain';
 
+/**
+ * Wie der Dienst an den Datenschlüssel (DK) kommt (REQ-026 D13). Dritte Zeile des Handschlags:
+ *
+ *  - 64 Hexzeichen — die Hülle hält DK im Schlüsselspeicher (Windows: DPAPI) und gibt ihn mit. Vierte Zeile: Text einer
+ *    neuen `keys.json` (einzeilig), wenn die Hülle DK eben erst angelegt hat und noch keine Datei existiert; sonst `-`.
+ *  - `pw:<base64url>` — das Passwort des Benutzers; DK steckt in der Passworthülle der vorhandenen `keys.json`.
+ *  - `pwnew:<base64url>` — erster Start ohne Schlüsselspeicher (D3): der Dienst legt DK und die Passworthülle selbst an.
+ *
+ * Das Passwort geht wie das Startgeheimnis nur über `stdin` (nie Argument, nie Umgebung).
+ */
+export type StartupKey =
+  | { readonly mode: 'data-key'; readonly dataKey: Buffer; readonly keysFileText: string | null }
+  | { readonly mode: 'password'; readonly password: string; readonly create: boolean };
+
 export type StartupHandshake =
-  | { readonly ok: true; readonly secret: string; readonly windowsUser: string }
+  | {
+      readonly ok: true;
+      readonly secret: string;
+      readonly windowsUser: string;
+      /** Dritte und vierte Zeile (REQ-026 D13): wie der Dienst an den Datenschlüssel kommt. */
+      readonly key: StartupKey;
+    }
   | {
       readonly ok: false;
-      readonly reason: 'missing' | 'timeout' | 'too_short' | 'user_missing' | 'user_invalid';
+      readonly reason: 'missing' | 'timeout' | 'too_short' | 'user_missing' | 'user_invalid' | 'key_missing' | 'key_invalid';
     };
 
 /** Kürzer als das nimmt der Dienst nicht an. */
@@ -74,7 +94,10 @@ const MIN_SECRET_LENGTH = 32;
 const MAX_USER_LENGTH = MAX_WINDOWS_USER_CHARACTERS;
 
 /** Gesamtgrenze über beide Zeilen. Verhindert unbegrenztes Puffern. */
-const MAX_HANDSHAKE_BYTES = 8192;
+const MAX_HANDSHAKE_BYTES = 16384;
+
+/** Obergrenze des Textes der Schlüsseldatei in der vierten Zeile. */
+const MAX_KEYS_LINE_CHARACTERS = 8192;
 
 /**
  * Der Benutzername geht in die Abrechnung, also wird er geprüft und nicht
@@ -147,6 +170,8 @@ export function readStartupHandshake(input: Readable, timeoutMs: number): Promis
     // Zeitgrenze ab, ist die Diagnose „zweite Zeile fehlt" und nicht „von Hand
     // gestartet" — der Unterschied entscheidet, wo der Benutzer sucht.
     let secretSeen = false;
+    // Ab hier ist der Name angenommen; es fehlen nur noch die beiden Zeilen des Schlüssels (REQ-026).
+    let userAccepted = false;
 
     const finish = (result: StartupHandshake): void => {
       if (settled) {
@@ -176,7 +201,7 @@ export function readStartupHandshake(input: Readable, timeoutMs: number): Promis
     };
 
     const timer = setTimeout(
-      () => finish({ ok: false, reason: secretSeen ? 'user_missing' : 'timeout' }),
+      () => finish({ ok: false, reason: userAccepted ? 'key_missing' : secretSeen ? 'user_missing' : 'timeout' }),
       timeoutMs,
     );
     // Der Zeitgeber darf den Prozess nicht am Beenden hindern.
@@ -228,11 +253,32 @@ export function readStartupHandshake(input: Readable, timeoutMs: number): Promis
       }
 
       // A-28.4: the export carries the name without domain. The shell may already send it bare.
-      finish({ ok: true, secret, windowsUser: userNameWithoutDomain(windowsUser) });
+      userAccepted = true;
+
+      // Dritte und vierte Zeile: Datenschlüssel und (nur beim ersten Anlegen) Text der `keys.json`. Beide sind **Pflicht**
+      // als Zeile — `-` heißt „nicht vorhanden“. Eine fehlende Zeile ist kein Klartextbetrieb, sondern ein Fehler der Hülle.
+      const third = buffer.indexOf('\n', second + 1);
+      if (third === -1) {
+        if (buffer.length > MAX_HANDSHAKE_BYTES) finish({ ok: false, reason: 'key_missing' });
+        return;
+      }
+      const fourth = buffer.indexOf('\n', third + 1);
+      if (fourth === -1) {
+        if (buffer.length > MAX_HANDSHAKE_BYTES) finish({ ok: false, reason: 'key_missing' });
+        return;
+      }
+      const keyLine = buffer.slice(second + 1, third).trim();
+      const keysLine = buffer.slice(third + 1, fourth).trim();
+      const key = parseKeyLines(keyLine, keysLine);
+      if (key === null) {
+        finish({ ok: false, reason: 'key_invalid' });
+        return;
+      }
+      finish({ ok: true, secret, windowsUser: userNameWithoutDomain(windowsUser), key });
     };
 
     const onEnd = (): void =>
-      finish({ ok: false, reason: secretSeen ? 'user_missing' : 'missing' });
+      finish({ ok: false, reason: userAccepted ? 'key_missing' : secretSeen ? 'user_missing' : 'missing' });
 
     input.setEncoding('utf8');
     input.on('data', onData);
@@ -255,6 +301,20 @@ export function readStartupHandshake(input: Readable, timeoutMs: number): Promis
  * schon vorbei ist. Zusammen mit dem `pause()` im Handschlag ist das Fenster
  * geschlossen: Das eine verhindert den Verlust, das andere fängt ihn ab.
  */
+function parseKeyLines(keyLine: string, keysLine: string): StartupKey | null {
+  const base64url = /^[A-Za-z0-9_-]+$/;
+  if (keyLine.startsWith('pw:') || keyLine.startsWith('pwnew:')) {
+    const create = keyLine.startsWith('pwnew:');
+    const encoded = keyLine.slice(create ? 6 : 3);
+    if (!base64url.test(encoded)) return null;
+    const password = Buffer.from(encoded, 'base64url').toString('utf8');
+    return password === '' ? null : { mode: 'password', password, create };
+  }
+  if (!/^[0-9a-f]{64}$/.test(keyLine)) return null;
+  if (keysLine !== '-' && (keysLine.length > MAX_KEYS_LINE_CHARACTERS || !keysLine.startsWith('{'))) return null;
+  return { mode: 'data-key', dataKey: Buffer.from(keyLine, 'hex'), keysFileText: keysLine === '-' ? null : keysLine };
+}
+
 export function watchParentLink(input: Readable, onLost: () => void): void {
   // **Einmal melden, nicht dreimal.** `end`, `close` und `error` treten
   // nacheinander auf derselben Röhre auf — beim gewöhnlichen Ende sogar `end`

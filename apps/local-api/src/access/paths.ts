@@ -1,7 +1,7 @@
 /**
  * Takt — Ablageort der Anwendungsdaten (E-018, B-7.1, R-13).
  *
- * `%LOCALAPPDATA%\Takt\` unter Windows, `~/.local/share/takt/` sonst.
+ * `%LOCALAPPDATA%\SuperTakt\` unter Windows, `~/.local/share/supertakt/` sonst (bis REQ-026: `Takt`/`takt`).
  *
  * **Ausdrücklich nicht `%APPDATA%`.** Ein Roaming-Profil kopiert dieses
  * Verzeichnis beim Abmelden auf einen Dateiserver. Zwei Schäden gleichzeitig:
@@ -14,6 +14,15 @@
  */
 
 import { join } from 'node:path';
+
+/**
+ * Namen des Datenordners (REQ-025 W2, REQ-026 D11). `SuperTakt` unter Windows, `supertakt` sonst; der Ordner der
+ * Fassungen davor hieß `Takt` bzw. `takt` und wird beim Start übernommen (packages/storage, `migrateDataFolder`).
+ * Dieselben Namen stehen in `apps/desktop/src-tauri/src/appdata.rs`; beide Seiten prüfen sie gegen
+ * `test/fixtures/appdata-paths.json` (D16).
+ */
+export const APP_DATA_FOLDER = Object.freeze({ windows: 'SuperTakt', posix: 'supertakt' });
+export const LEGACY_APP_DATA_FOLDER = Object.freeze({ windows: 'Takt', posix: 'takt' });
 
 export type PathResolution =
   | { readonly ok: true; readonly dir: string }
@@ -38,18 +47,18 @@ export function resolveAppDataDir(environment: PathEnvironment): PathResolution 
     if (local === undefined || local.trim() === '') {
       return { ok: false, reason: 'localappdata_missing' };
     }
-    return { ok: true, dir: join(local, 'Takt') };
+    return { ok: true, dir: join(local, APP_DATA_FOLDER.windows) };
   }
 
   const xdg = environment.env['XDG_DATA_HOME'];
   if (xdg !== undefined && xdg.trim() !== '') {
-    return { ok: true, dir: join(xdg, 'takt') };
+    return { ok: true, dir: join(xdg, APP_DATA_FOLDER.posix) };
   }
 
   if (environment.homedir === null || environment.homedir.trim() === '') {
     return { ok: false, reason: 'home_missing' };
   }
-  return { ok: true, dir: join(environment.homedir, '.local', 'share', 'takt') };
+  return { ok: true, dir: join(environment.homedir, '.local', 'share', APP_DATA_FOLDER.posix) };
 }
 
 /**
