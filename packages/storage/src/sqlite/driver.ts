@@ -40,6 +40,9 @@ import BetterSqlite3 from 'better-sqlite3-multiple-ciphers';
 
 import resultCodes from './sqlite-result-codes.json' with { type: 'json' };
 
+/** Eine Verbindung, wie sie die Übernahme- und Prüfwerkzeuge brauchen (Rohform, ohne `node:sqlite`-Anpassung). */
+export type { RawStatement };
+
 export type DriverValue = string | number | bigint | null | Uint8Array;
 
 /** Die Zeilenform, die `packages/storage` von `node:sqlite` gewohnt ist. */
@@ -51,6 +54,8 @@ interface RawStatement {
   get(...params: unknown[]): Record<string, unknown> | undefined;
   run(...params: unknown[]): { changes: number; lastInsertRowid: number | bigint };
   safeIntegers(enable?: boolean): RawStatement;
+  raw(enable?: boolean): RawStatement;
+  iterate(...params: unknown[]): IterableIterator<unknown>;
 }
 
 /** Was der Treiber an einer Verbindung bietet — nur, was dieses Paket braucht. */
@@ -201,8 +206,18 @@ export function applyKey(db: RawDatabase, { key }: DatabaseKey): void {
  * und die Datenbank erreicht nie einen Datenträger. Im Betrieb ist die echte
  * Datenbank immer eine Datei.
  */
-export function openRawDatabase(location: string, encryption: DatabaseKey | null): RawDatabase {
-  const db = guard(() => new Driver(location, nativeBinding === undefined ? {} : { nativeBinding }));
+export function openRawDatabase(
+  location: string,
+  encryption: DatabaseKey | null,
+  options: { readonly busyTimeoutMs?: number } = {},
+): RawDatabase {
+  const db = guard(
+    () =>
+      new Driver(location, {
+        ...(nativeBinding === undefined ? {} : { nativeBinding }),
+        ...(options.busyTimeoutMs === undefined ? {} : { timeout: options.busyTimeoutMs }),
+      }),
+  );
   try {
     const onDisk = location !== ':memory:' && location !== '';
     if (encryption !== null && onDisk) applyKey(db, encryption);
