@@ -40,6 +40,7 @@ export {
 export type { DatabaseSnapshot, EncryptCopyFailure, EncryptCopyOptions, EncryptCopyResult } from './sqlite/encrypt-copy.ts';
 export { DATA_KEY_BYTES, openRawDatabase, useNativeBinding } from './sqlite/driver.ts';
 export type { DatabaseKey, RawDatabase } from './sqlite/driver.ts';
+export * from './folder/data-folder.ts';
 
 export { createIdSource, uuidv7 } from './sqlite/ids.ts';
 export type { IdSource } from './sqlite/ids.ts';
