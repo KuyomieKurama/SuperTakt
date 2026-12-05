@@ -109,11 +109,46 @@ export function exportDataArchive(): Promise<unknown> {
   return request<unknown>("/data-transfer/archive");
 }
 
-export function importDataArchive(archive: unknown): Promise<DataImportSummary> {
+export function importDataArchive(archive: unknown, recoveryKey?: string): Promise<DataImportSummary> {
   return request<DataImportSummary>("/data-transfer/archive", {
     method: "POST",
-    body: { archive },
+    body: recoveryKey === undefined || recoveryKey.trim() === "" ? { archive } : { archive, recoveryKey: recoveryKey.trim() },
   });
+}
+
+/* Datenschutz: Verschlüsselung im Ruhezustand (REQ-026)                */
+
+export interface DataProtectionStatus {
+  readonly encrypted: boolean;
+  readonly passwordSet: boolean;
+  readonly keystoreAvailable: boolean;
+  readonly recoveryPresent: boolean;
+  readonly recoveryConfirmed: boolean;
+  readonly recoveryPending: boolean;
+}
+
+export function getDataProtection(): Promise<DataProtectionStatus> {
+  return request<DataProtectionStatus>("/data-protection");
+}
+
+export function showRecoveryKey(): Promise<{ readonly recoveryKey: string }> {
+  return request<{ readonly recoveryKey: string }>("/data-protection/recovery-key");
+}
+
+export function renewRecoveryKey(): Promise<{ readonly recoveryKey: string }> {
+  return request<{ readonly recoveryKey: string }>("/data-protection/recovery-key/renew", { method: "POST", body: {} });
+}
+
+export function confirmRecoveryKey(): Promise<DataProtectionStatus> {
+  return request<DataProtectionStatus>("/data-protection/recovery-key/confirm", { method: "POST", body: {} });
+}
+
+export function setDataPassword(password: string): Promise<DataProtectionStatus> {
+  return request<DataProtectionStatus>("/data-protection/password", { method: "PUT", body: { password } });
+}
+
+export function removeDataPassword(password: string): Promise<DataProtectionStatus> {
+  return request<DataProtectionStatus>("/data-protection/password/remove", { method: "POST", body: { password } });
 }
 
 export function importTodoistFiles(

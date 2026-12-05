@@ -46,13 +46,13 @@ import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
-import { SESSION_SECRET, TOKEN_HEADER, WEB_BASE_URL, WINDOWS_USER } from './session';
+import { SESSION_SECRET, TOKEN_HEADER, WEB_BASE_URL, WINDOWS_USER, E2E_DATA_KEY_HEX } from './session';
 import { isolatedAppDataEnv } from './app-data-isolation';
 
 /** REQ-026: dritte und vierte Zeile des Starts — Datenschlüssel und Text der neuen Schlüsseldatei (Prüfstand, kein Schlüsselspeicher). */
 function startupKeyLines(): string {
   const keys = JSON.stringify({ version: 1, wraps: [{ kind: 'os-keystore', service: 'SuperTakt', account: 'test' }], recovery: { confirmed: false } });
-  return `${randomBytes(32).toString('hex')}\n${keys}\n`;
+  return `${E2E_DATA_KEY_HEX}\n${keys}\n`;
 }
 
 

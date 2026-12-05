@@ -169,6 +169,11 @@ tags:
     description: Anwendungseinstellungen, Standard-Tags (A-9, E-011).
   - name: Daten
     description: Vollständige Datensicherung und Migration aus Fremdsystemen (A-20.*).
+  - name: Datenschutz
+    description: |
+      Verschlüsselung der Daten im Ruhezustand (REQ-026): Zustand, Wiederherstellungsschlüssel, Passwort. Der
+      Datenschlüssel selbst verlässt den Dienst nie; ausgegeben wird allein der Wiederherstellungsschlüssel, und nur
+      solange er neu und unbestätigt ist.
   - name: Versionsprüfung
     description: |
       Die **einzige** Verbindung, die Takt nach außen kennt (A-18, E-064,
@@ -4365,6 +4370,156 @@ paths:
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
   # ---------------------------------------------------------------------------
+  /data-protection:
+    get:
+      tags: [Datenschutz]
+      operationId: getDataProtection
+      summary: Zustand der Verschlüsselung im Ruhezustand
+      responses:
+        '200':
+          description: Zustand. Nie ein Schlüssel.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/DataProtectionStatus' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+
+  /data-protection/recovery-key:
+    get:
+      tags: [Datenschutz]
+      operationId: showRecoveryKey
+      summary: Den neuen Wiederherstellungsschlüssel anzeigen
+      description: |
+        Legt ihn an, wenn es noch keinen gibt, und gibt ihn aus, solange er nicht bestätigt ist. Nach der
+        Bestätigung wird er nicht noch einmal angezeigt (`409`); ein neuer lässt sich erzeugen.
+      responses:
+        '200':
+          description: Der Schlüssel zum Ablegen.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/RecoveryKeyShown' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /data-protection/recovery-key/renew:
+    post:
+      tags: [Datenschutz]
+      operationId: renewRecoveryKey
+      summary: Einen neuen Wiederherstellungsschlüssel erzeugen
+      description: Der bisherige Schlüssel ist danach ungültig. Der neue muss abgelegt und bestätigt werden.
+      responses:
+        '200':
+          description: Der neue Schlüssel.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/RecoveryKeyShown' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /data-protection/recovery-key/confirm:
+    post:
+      tags: [Datenschutz]
+      operationId: confirmRecoveryKey
+      summary: Bestätigen, dass der Wiederherstellungsschlüssel abgelegt ist
+      responses:
+        '200':
+          description: Zustand nach der Bestätigung.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/DataProtectionStatus' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /data-protection/password:
+    put:
+      tags: [Datenschutz]
+      operationId: setDataPassword
+      summary: Ein Passwort zusätzlich zum Schlüsselspeicher setzen
+      description: Mindestens 8 Zeichen. Ersetzt ein vorhandenes Passwort.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, minLength: 1, maxLength: 256 }
+      responses:
+        '200':
+          description: Zustand.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/DataProtectionStatus' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /data-protection/password/remove:
+    post:
+      tags: [Datenschutz]
+      operationId: removeDataPassword
+      summary: Das Passwort wieder entfernen
+      description: Nur mit dem aktuellen Passwort, und nur wo es einen Schlüsselspeicher gibt (sonst bleibt es Pflicht, `409`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, minLength: 1, maxLength: 256 }
+      responses:
+        '200':
+          description: Zustand.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/DataProtectionStatus' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  # ---------------------------------------------------------------------------
   /data-transfer/archive:
     get:
       tags: [Daten]
@@ -4381,14 +4536,19 @@ paths:
         `warnings` — mit beiden Zahlen.
       responses:
         '200':
-          description: Vollständiges Archiv.
+          description: |
+            Vollständiges Archiv. Mit eingerichteter Verschlüsselung (jeder Betrieb mit Datenordner) als
+            `EncryptedDataArchive`: Die Datei trägt nur die Hülle, nie den Klartext (REQ-026, D6).
           content:
             application/json:
               schema:
                 type: object
                 required: [data]
                 properties:
-                  data: { $ref: '#/components/schemas/DataArchive' }
+                  data:
+                    oneOf:
+                      - { $ref: '#/components/schemas/DataArchive' }
+                      - { $ref: '#/components/schemas/EncryptedDataArchive' }
         '400': { $ref: '#/components/responses/TokenInUrl' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/OriginRejected' }
@@ -4431,7 +4591,14 @@ paths:
               type: object
               required: [archive]
               properties:
-                archive: {}
+                archive:
+                  description: Ein `DataArchive` (Klartext, Fassungen 1 bis 13) oder ein `EncryptedDataArchive`.
+                recoveryKey:
+                  type: string
+                  maxLength: 512
+                  description: |
+                    Nur für eine verschlüsselte Sicherung aus einem **anderen** Datenbestand: der
+                    Wiederherstellungsschlüssel dieses Bestands. Wird für diesen einen Vorgang benutzt und nicht abgelegt.
       responses:
         '200':
           description: Bestand wiederhergestellt.
@@ -4880,6 +5047,33 @@ components:
             Der von SuperTakt erzeugte Name, nicht der Pfad und nicht der
             Anzeigename aus der E-Mail (A-A-78).
         base64: { type: string, description: Dateibytes in Base64-Kodierung — höchstens 25 MiB dekodiert. }
+
+    EncryptedDataArchive:
+      type: object
+      required: [format, version, sealed]
+      properties:
+        format: { type: string, const: supertakt-encrypted-archive }
+        version: { type: integer, const: 1 }
+        sealed:
+          type: string
+          description: Base64 der Hülle (`TAKTENC`, AES-256-GCM, an den Datenschlüssel gebunden).
+
+    DataProtectionStatus:
+      type: object
+      required: [encrypted, passwordSet, keystoreAvailable, recoveryPresent, recoveryConfirmed, recoveryPending]
+      properties:
+        encrypted: { type: boolean }
+        passwordSet: { type: boolean }
+        keystoreAvailable: { type: boolean }
+        recoveryPresent: { type: boolean }
+        recoveryConfirmed: { type: boolean }
+        recoveryPending: { type: boolean }
+
+    RecoveryKeyShown:
+      type: object
+      required: [recoveryKey]
+      properties:
+        recoveryKey: { type: string, description: 'Zum Aufschreiben, in Vierergruppen. Nicht protokollieren.' }
 
     DataArchive:
       type: object

@@ -29,3 +29,6 @@ export const WINDOWS_USER = 't.beispiel';
 /** Arbeitsverzeichnisse dieses Testlaufs — fest, nicht zufällig, für Wiederholbarkeit. */
 export const E2E_DATA_DIR = join(tmpdir(), 'takt-e2e-data');
 export const E2E_EXPORT_DIR = join(tmpdir(), 'takt-e2e-export');
+
+/** REQ-026: Datenschlüssel der Prüfumgebung (nur Testdaten). Fest, weil der Dienst mehrfach auf demselben Ordner startet und `db.ts` die Datenbank direkt öffnet. */
+export const E2E_DATA_KEY_HEX = '5441b3e1c0d94f7aa2e86b1d3c7f09e45b8a6d2f1e0c93b7a4d58e6f2a1b0c9d';

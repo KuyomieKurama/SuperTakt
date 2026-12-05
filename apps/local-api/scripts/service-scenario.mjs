@@ -57,7 +57,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { randomBytes } from 'node:crypto';
 import { compose } from '../src/composition.ts';
+import { DataKeyService } from '../src/access/data-key.ts';
 import { API_BASE_PATH } from '../src/config.ts';
 import { captureTimerRecovery } from '../src/features/timer/timer.ts';
 
@@ -241,6 +243,12 @@ export async function runScenario() {
      * ohnehin nicht.
      */
     appDataDir: directory,
+    // REQ-026: ein Schlüsseldienst mit Schlüsselspeicher-Hülle, damit die Datenschutz-Routen ihre Erfolgsfälle zeigen.
+    dataKeys: new DataKeyService(directory, randomBytes(32), {
+      version: 1,
+      wraps: [{ kind: 'os-keystore', service: 'SuperTakt', account: 'szenario' }],
+      recoveryConfirmed: false,
+    }),
     // Die Protokollzeilen dieses Laufs gehören nicht in die Ausgabe des
     // Nachweispfads; sie sind hier kein Befund, sondern Rauschen.
     logger: { request: () => {}, lifecycle: () => {} },
@@ -1156,6 +1164,13 @@ export async function runScenario() {
     await record('importDataArchive', 'POST', '/data-transfer/archive', '/data-transfer/archive', {
       archive: archive.body.data,
     });
+    // Verschlüsselung im Ruhezustand (REQ-026): Zustand, Wiederherstellungsschlüssel, Passwort.
+    await record('getDataProtection', 'GET', '/data-protection', '/data-protection');
+    await record('showRecoveryKey', 'GET', '/data-protection/recovery-key', '/data-protection/recovery-key');
+    await record('confirmRecoveryKey', 'POST', '/data-protection/recovery-key/confirm', '/data-protection/recovery-key/confirm', {});
+    await record('renewRecoveryKey', 'POST', '/data-protection/recovery-key/renew', '/data-protection/recovery-key/renew', {});
+    await record('setDataPassword', 'PUT', '/data-protection/password', '/data-protection/password', { password: 'Szenario-Passwort-1' });
+    await record('removeDataPassword', 'POST', '/data-protection/password/remove', '/data-protection/password/remove', { password: 'Szenario-Passwort-1' });
     await record('importTodoist', 'POST', '/data-transfer/todoist', '/data-transfer/todoist', {
       files: [{
         name: 'Migration.csv',

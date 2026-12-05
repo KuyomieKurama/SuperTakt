@@ -21,6 +21,7 @@ import { REQUEST_SCHEMAS as EXPORT_SCHEMAS } from '../src/features/export/routes
 import { REQUEST_SCHEMAS as SETTINGS_SCHEMAS } from '../src/features/settings/routes.ts';
 import { REQUEST_SCHEMAS as ADDIN_SCHEMAS } from '../src/routes/addin/schema.ts';
 import { REQUEST_SCHEMAS as DATA_TRANSFER_SCHEMAS } from '../src/features/data-transfer/routes.ts';
+import { REQUEST_SCHEMAS as DATA_PROTECTION_SCHEMAS } from '../src/features/data-protection/routes.ts';
 import {
   FORBIDDEN_NAME_CHARACTERS,
   POOL_RULE_AXIS_IDS,
@@ -334,6 +335,7 @@ const REQUEST_SCHEMAS = {
   ...EXPORT_SCHEMAS,
   ...SETTINGS_SCHEMAS,
   ...DATA_TRANSFER_SCHEMAS,
+  ...DATA_PROTECTION_SCHEMAS,
   // Seit T-149 führt auch die Add-in-Tür ihre eigene Aufstellung. Bis dahin
   // standen hier zwei Einzelimporte mit dem Vermerk „liegen in fremder Hoheit
   // und führen kein `REQUEST_SCHEMAS`" — er stimmte seit jener Aufgabe nicht
@@ -667,18 +669,24 @@ check(
 const noteBearing = records
   .filter((record) => (record.text ?? '').includes(INTERNAL_NOTE))
   .map((record) => record.operationId);
+/*
+ * REQ-026 (D6): Die Datensicherung wird verschlüsselt ausgegeben. Der Vermerk steht deshalb nur noch in den beiden
+ * Vermerksantworten; im Archiv steht er nur in der Hülle, nicht lesbar. Dass das Archiv den Vermerk trägt, belegt der
+ * Rundlauf (importDataArchive im selben Durchlauf, Test `archive-seal.test.ts`).
+ */
+const archiveRecord = records.find((record) => record.operationId === 'exportDataArchive');
 check(
-  'der Durchlauf trägt den Vermerk genau in Notizantworten und Datensicherung (A-A-52)',
-  noteBearing.length === 3 &&
+  'der Durchlauf trägt den Vermerk genau in den beiden Notizantworten, die Datensicherung nur verschlüsselt (A-A-52, REQ-026)',
+  noteBearing.length === 2 &&
     noteBearing.includes('getTodoNote') &&
     noteBearing.includes('putTodoNote') &&
-    noteBearing.includes('exportDataArchive'),
-  `${noteBearing.length}: ${noteBearing.join(', ')}`,
+    archiveRecord?.body?.data?.format === 'supertakt-encrypted-archive',
+  `${noteBearing.length}: ${noteBearing.join(', ')}; Archiv: ${archiveRecord?.body?.data?.format}`,
 );
 check(
-  'der interne Vermerk steht nur in Vermerksroute und vollständiger Datensicherung (A-7.2)',
-  noteBearing.every((id) => id === 'getTodoNote' || id === 'putTodoNote' || id === 'exportDataArchive'),
-  noteBearing.filter((id) => id !== 'getTodoNote' && id !== 'putTodoNote' && id !== 'exportDataArchive').join(', '),
+  'der interne Vermerk steht nur in der Vermerksroute (A-7.2); die vollständige Datensicherung trägt ihn verschlüsselt',
+  noteBearing.every((id) => id === 'getTodoNote' || id === 'putTodoNote'),
+  noteBearing.filter((id) => id !== 'getTodoNote' && id !== 'putTodoNote').join(', '),
 );
 
 /*

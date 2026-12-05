@@ -77,10 +77,13 @@ import { createAttachmentBlobPort } from '../src/access/attachment-store.ts';
 
 import { appDataDirIn, isolatedAppDataEnv } from './proof-appdata.mjs';
 
+/** Ein Schlüssel je Lauf des Prüfskripts: Neustarts auf demselben Ordner brauchen denselben Schlüssel. */
+const DATA_KEY_HEX = randomBytes(32).toString('hex');
+
 /** REQ-026: dritte und vierte Zeile des Starts — Datenschlüssel und Text der neuen Schlüsseldatei (Prüfstand, kein Schlüsselspeicher). */
 function startupKeyLines() {
   const keys = JSON.stringify({ version: 1, wraps: [{ kind: 'os-keystore', service: 'SuperTakt', account: 'test' }], recovery: { confirmed: false } });
-  return `${randomBytes(32).toString('hex')}\n${keys}\n`;
+  return `${DATA_KEY_HEX}\n${keys}\n`;
 }
 
 

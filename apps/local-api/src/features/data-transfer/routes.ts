@@ -9,6 +9,7 @@ import { data, fail, failValidation } from '../../http/problem.ts';
 import type { AppContext } from '../../context.ts';
 import { exportDataArchive, importDataArchive } from './data-transfer.ts';
 import { importSuperProductivity, importTodoist } from './foreign.ts';
+import { openArchive, sealArchive } from './archive-seal.ts';
 
 const todoistSchema = z.object({
   files: z.array(z.object({
@@ -16,7 +17,7 @@ const todoistSchema = z.object({
     content: z.string().max(16 * 1024 * 1024),
   })).min(1).max(200),
 });
-const archiveSchema = z.object({ archive: z.unknown() });
+const archiveSchema = z.object({ archive: z.unknown(), recoveryKey: z.string().max(512).optional() });
 const superProductivitySchema = z.object({ backup: z.unknown(), excludeTransferred: z.boolean().default(true), callPattern: z.string().max(512).optional() });
 
 export const REQUEST_SCHEMAS = Object.freeze({
@@ -36,12 +37,14 @@ function issues(error: z.ZodError): readonly { field: string; message: string; c
 export function createDataTransferRoutes(context: AppContext): Hono<TaktEnv> {
   const routes = new Hono<TaktEnv>();
 
-  routes.get('/archive', async (c) => data(c, await exportDataArchive(context)));
+  routes.get('/archive', async (c) => data(c, sealArchive(context, await exportDataArchive(context))));
 
   routes.post('/archive', async (c) => {
     const parsed = archiveSchema.safeParse(await readJson(c.req.raw));
     if (!parsed.success) return failValidation(c, issues(parsed.error));
-    const result = await importDataArchive(context, parsed.data.archive);
+    const opened = openArchive(context, parsed.data.archive, parsed.data.recoveryKey);
+    if (!opened.ok) return fail(c, opened.error);
+    const result = await importDataArchive(context, opened.archive);
     return result.ok ? data(c, result.value) : fail(c, result.error);
   });
 

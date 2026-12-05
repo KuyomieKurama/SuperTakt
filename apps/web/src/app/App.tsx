@@ -13,6 +13,7 @@ import { ScreenBody } from "../shared/ui/ScreenBody";
 import { DashboardScreen } from "./DashboardScreen";
 import { connect, quitApplication, readShellState, unlockService, type ConnectionState } from "./connection";
 import { UnlockScreen } from "./UnlockScreen";
+import { RecoveryKeyPrompt } from "../features/settings/RecoveryKeyPrompt";
 import { GlobalSearch } from "./GlobalSearch";
 import { Navigation } from "./Navigation";
 import { PreferencesProvider } from "../features/settings/PreferencesContext";
@@ -213,6 +214,7 @@ function ConnectedApp({
           */}
           <PreferencesProvider>
             <TimerProvider>
+              <RecoveryKeyPrompt />
               <Workspace
                 route={route}
                 revisit={revisit}

@@ -62,6 +62,7 @@ export function DataTransferSettings() {
     try { localStorage.setItem('supertakt.import.callPattern', value); } catch { /* Remains editable for this import. */ }
   };
   const [pendingArchive, setPendingArchive] = useState<unknown | null>(null);
+  const [restoreKey, setRestoreKey] = useState("");
   const [result, setResult] = useState<DataImportSummary | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
 
@@ -92,8 +93,9 @@ export function DataTransferSettings() {
   const restoreArchive = (): void => {
     if (pendingArchive === null) return;
     void mutation.run(async () => {
-      const summary = await importDataArchive(pendingArchive);
+      const summary = await importDataArchive(pendingArchive, restoreKey);
       setPendingArchive(null);
+      setRestoreKey("");
       refreshAfterImport(summary);
     });
   };
@@ -118,6 +120,14 @@ export function DataTransferSettings() {
     <>
       <Card title={text.backupTitle} actions={<InfoHint label={`${text.infoHint}: ${text.backupTitle}`}>{text.backupLead}</InfoHint>}>
         <p className="field__hint">{text.backupHint}</p>
+        <TextField
+          label={text.restoreRecoveryKey}
+          value={restoreKey}
+          onChange={setRestoreKey}
+          maxLength={512}
+          disabled={mutation.busy}
+          hint={text.restoreRecoveryKeyHint}
+        />
         <div className="data-transfer__actions">
           <Button variant="primary" iconStart="download" loading={mutation.busy} onClick={exportArchive}>{text.downloadBackup}</Button>
           <Button iconStart="folder-open" disabled={mutation.busy} onClick={() => archiveInput.current?.click()}>{text.restoreBackup}</Button>

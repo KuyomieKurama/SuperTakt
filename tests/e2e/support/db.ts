@@ -38,13 +38,15 @@
  * Kopie dort und nicht ein Import.
  */
 
-import { DatabaseSync } from "node:sqlite";
+// REQ-026: Die Datenbank liegt verschlüsselt; direkter Zugriff braucht denselben Treiber und Schlüssel wie der Dienst.
+import { DatabaseSync } from "../../../packages/storage/src/sqlite/driver.ts";
 import { join } from "node:path";
 
-import { E2E_DATA_DIR } from "./session";
+import { E2E_DATA_DIR, E2E_DATA_KEY_HEX } from "./session";
 import { appDataDirIn } from "./app-data-isolation";
 
 const DB_PATH = join(appDataDirIn(E2E_DATA_DIR), "takt.db");
+const DB_KEY = Buffer.from(E2E_DATA_KEY_HEX, "hex");
 
 /**
  * Überschreibt den Titel eines vorhandenen Todos unmittelbar in der
@@ -58,7 +60,7 @@ const DB_PATH = join(appDataDirIn(E2E_DATA_DIR), "takt.db");
  * Zeichenklassenprüfung.
  */
 export function overwriteTodoTitleDirectly(todoId: string, title: string): void {
-  const db = new DatabaseSync(DB_PATH);
+  const db = new DatabaseSync(DB_PATH, { key: DB_KEY });
   try {
     db.exec("PRAGMA busy_timeout = 5000;");
     const result = db.prepare("UPDATE todo SET title = ? WHERE id = ?").run(title, todoId);
@@ -86,7 +88,7 @@ export function overwriteTodoTitleDirectly(todoId: string, title: string): void 
  * hier lässt absichtlich genau die Waise zurück, die A-A-18 entfernen soll.
  */
 export function deleteAttachmentRowDirectly(attachmentId: string): void {
-  const db = new DatabaseSync(DB_PATH);
+  const db = new DatabaseSync(DB_PATH, { key: DB_KEY });
   try {
     db.exec("PRAGMA busy_timeout = 5000;");
     const result = db.prepare("DELETE FROM todo_attachment WHERE id = ?").run(attachmentId);
@@ -141,7 +143,7 @@ export function deleteAttachmentRowDirectly(attachmentId: string): void {
  * Migration.
  */
 export function overwriteAttachmentTargetDirectly(attachmentId: string, target: string): void {
-  const db = new DatabaseSync(DB_PATH);
+  const db = new DatabaseSync(DB_PATH, { key: DB_KEY });
   try {
     db.exec("PRAGMA busy_timeout = 5000;");
     const result = db.prepare("UPDATE todo_attachment SET target = ? WHERE id = ?").run(target, attachmentId);

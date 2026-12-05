@@ -21,8 +21,8 @@ import {
 const passwordSchema = z.object({ password: z.string().min(1).max(256) });
 
 export const REQUEST_SCHEMAS = Object.freeze({
-  setPassword: passwordSchema,
-  removePassword: passwordSchema,
+  setDataPassword: passwordSchema,
+  removeDataPassword: passwordSchema,
 });
 
 export function createDataProtectionRoutes(context: AppContext): Hono<TaktEnv> {

@@ -29,7 +29,8 @@ import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { readdirSync, statSync } from 'node:fs';
 
 import { migrationsVerzeichnis, paketQuelle, paketVerzeichnis, scheitern } from './source-resolve.mjs';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from '@takt/storage/driver';
+import { DataProtector } from '@takt/storage';
 import { appDataDirIn, isolatedAppDataEnv } from './proof-appdata.mjs';
 
 /*
@@ -46,10 +47,13 @@ import {
   REQUEST_RECEIVE_TIMEOUT_MS,
 } from '../src/config.ts';
 
+/** Ein Schlüssel je Lauf des Prüfskripts: Neustarts auf demselben Ordner brauchen denselben Schlüssel. */
+const DATA_KEY_HEX = randomBytes(32).toString('hex');
+
 /** REQ-026: dritte und vierte Zeile des Starts — Datenschlüssel und Text der neuen Schlüsseldatei (Prüfstand, kein Schlüsselspeicher). */
 function startupKeyLines() {
   const keys = JSON.stringify({ version: 1, wraps: [{ kind: 'os-keystore', service: 'SuperTakt', account: 'test' }], recovery: { confirmed: false } });
-  return `${randomBytes(32).toString('hex')}\n${keys}\n`;
+  return `${DATA_KEY_HEX}\n${keys}\n`;
 }
 
 
@@ -527,7 +531,7 @@ try {
       try {
         const appDir = appDataDirIn(eigener);
         await mkdir(appDir, { recursive: true, mode: 0o700 });
-        const db = new DatabaseSync(join(appDir, 'takt.db'));
+        const db = new DatabaseSync(join(appDir, 'takt.db'), { key: Buffer.from(DATA_KEY_HEX, 'hex') });
         db.exec(
           'CREATE TABLE schema_migration (version INTEGER NOT NULL PRIMARY KEY, name TEXT NOT NULL, ' +
             'checksum TEXT NOT NULL, applied_at TEXT NOT NULL);',
@@ -1145,10 +1149,13 @@ try {
       check(`Datei 0600 (ist ${(fileStat.mode & 0o777).toString(8)})`, (fileStat.mode & 0o777) === 0o600);
     }
 
-    const content = await readFile(file, 'utf8');
+    // REQ-026 (D12): Die Datei liegt nur verschlüsselt auf der Platte; gelesen wird sie mit dem Datenschlüssel des Laufs.
+    const raw = await readFile(file);
+    const digest = createHash('sha256').update(addinToken, 'utf8').digest('hex');
+    check('Auf der Platte steht weder Abdruck noch Feldname, die Datei ist kein Text', !raw.includes('fingerprint') && !raw.includes(digest) && raw.subarray(0, 8).toString('latin1') === 'TAKTENC\0');
+    const content = new DataProtector(Buffer.from(DATA_KEY_HEX, 'hex')).open('secret', raw).toString('utf8');
     check('In der Datei steht kein Token, nur der Abdruck', !SECRET_SHAPE.test(content));
     check('Der Abdruck ist ein SHA-256 in Hex', /"fingerprint": "[0-9a-f]{64}"/.test(content));
-    const digest = createHash('sha256').update(addinToken, 'utf8').digest('hex');
     check('Der Abdruck gehört zum ausgegebenen Token', content.includes(digest));
   }
 

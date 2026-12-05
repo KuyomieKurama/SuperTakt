@@ -193,6 +193,7 @@ import { REQUEST_SCHEMAS as TIME_SCHEMAS } from '../src/features/timer/routes.ts
 import { REQUEST_SCHEMAS as EXPORT_SCHEMAS } from '../src/features/export/routes.ts';
 import { REQUEST_SCHEMAS as SETTINGS_SCHEMAS } from '../src/features/settings/routes.ts';
 import { REQUEST_SCHEMAS as DATA_TRANSFER_SCHEMAS } from '../src/features/data-transfer/routes.ts';
+import { REQUEST_SCHEMAS as DATA_PROTECTION_SCHEMAS } from '../src/features/data-protection/routes.ts';
 /*
  * Die Eingabeschemata der Add-in-Tür (T-132, O-M; seit T-149 als gemeinsame
  * Aufstellung direkt neben den Routen). Der Nachweis liest dieselbe Registry
@@ -432,6 +433,7 @@ const REQUEST_SCHEMAS = {
   ...EXPORT_SCHEMAS,
   ...SETTINGS_SCHEMAS,
   ...DATA_TRANSFER_SCHEMAS,
+  ...DATA_PROTECTION_SCHEMAS,
 };
 
 let passed = 0;
