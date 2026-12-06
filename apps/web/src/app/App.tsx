@@ -13,6 +13,7 @@ import { ScreenBody } from "../shared/ui/ScreenBody";
 import { DashboardScreen } from "./DashboardScreen";
 import { answerQuitRequest, connect, quitApplication, readShellState, requestAbout, requestSettings, subscribeQuitRequests, subscribeShellEvent, unlockService, type ConnectionState } from "./connection";
 import { WindowBar } from "./WindowBar";
+import { editFailureText, windowFailureText, type EditCommand, type WindowFailure } from "./windowBarLogic";
 import { DialogSurface } from "../shared/ui/DialogSurface";
 import { useToasts } from "./ToastContext";
 import { UnlockScreen } from "./UnlockScreen";
@@ -188,25 +189,40 @@ function ConnectedApp({
 
   const texts = appTexts();
 
+  /*
+    Das Fenster hat keinen Systemrahmen (REQ-029, `decorations: false`). Die eigene Leiste steht deshalb in jedem
+    Zustand — auch im Sperrbild, das bei verschlüsseltem Bestand der erste Bildschirm ist: Ohne sie gäbe es dort
+    keine Ziehfläche, kein Minimieren und kein Schließen. Einstellungen und „Über“ wirken erst mit der
+    Arbeitsfläche und sind davor gesperrt (mit Grund).
+  */
+  const inFrame = (content: ReactNode) => (
+    <ToastProvider>
+      <div className="shell-frame">
+        <AppWindowBar onSettings={null} onAbout={null} />
+        {content}
+      </div>
+    </ToastProvider>
+  );
+
   if (state.kind === "connecting") {
-    return (
+    return inFrame(
       <div className="boot">
         <Spinner size={22} label={texts.connecting} />
         <p className="boot__text">{texts.connectingText}</p>
-      </div>
+      </div>,
     );
   }
 
   if (state.kind === "no_shell") {
-    return <NoShellNotice />;
+    return inFrame(<NoShellNotice />);
   }
 
   if (state.kind === "locked") {
-    return <UnlockScreen lock={state.lock} onUnlock={unlockService} onUnlocked={attempt} onQuit={quitApplication} />;
+    return inFrame(<UnlockScreen lock={state.lock} onUnlock={unlockService} onUnlocked={attempt} onQuit={quitApplication} />);
   }
 
   if (state.kind === "failed") {
-    return (
+    return inFrame(
       <div className="boot">
         <Card title={texts.connectFailedTitle}>
           {/* The title names the cause the body explains; they no longer contradict (A-28.5). */}
@@ -220,7 +236,7 @@ function ConnectedApp({
             </Button>
           </div>
         </Card>
-      </div>
+      </div>,
     );
   }
 
@@ -250,6 +266,16 @@ function ConnectedApp({
       </RefreshProvider>
     </ToastProvider>
   );
+}
+
+/** Die Leiste mit der Rückmeldung über die Toasts der Anwendung. */
+function AppWindowBar({ onSettings, onAbout }: { readonly onSettings: (() => void) | null; readonly onAbout: (() => void) | null }) {
+  const toasts = useToasts();
+  const onWindowFailure = useCallback((failure: WindowFailure) => { toasts.failure(windowFailureText(failure)); }, [toasts]);
+  const onEditFailure = useCallback((command: EditCommand) => {
+    toasts.failure(editFailureText(command, typeof navigator !== "undefined" && /mac/i.test(navigator.platform)));
+  }, [toasts]);
+  return <WindowBar onSettings={onSettings} onAbout={onAbout} onWindowFailure={onWindowFailure} onEditFailure={onEditFailure} />;
 }
 
 function NoShellNotice() {
@@ -287,7 +313,6 @@ function Workspace({
 }) {
   const { version, bump } = useRefresh();
   const updates = useUpdateNotice();
-  const toasts = useToasts();
   const [aboutOpen, setAboutOpen] = useState(false);
 
   /* Die nativen macOS-Menüpunkte und die eigene Leiste treffen dieselben UI-Ereignisse. */
@@ -304,13 +329,8 @@ function Workspace({
     return () => { disposed = true; settingsOff?.(); aboutOff?.(); };
   }, []);
 
-  const windowFailure = useCallback((action: "minimized" | "maximized" | "restored" | "closed") => {
-    const text = action === "minimized" ? "Fenster konnte nicht minimiert werden."
-      : action === "maximized" ? "Fenster konnte nicht maximiert werden."
-        : action === "restored" ? "Fenster konnte nicht wiederhergestellt werden."
-          : "Fenster konnte nicht geschlossen werden.";
-    toasts.failure(text);
-  }, [toasts]);
+  const openSettings = useCallback(() => { void requestSettings().catch(() => { window.location.hash = href("settings"); }); }, []);
+  const openAbout = useCallback(() => { void requestAbout().catch(() => setAboutOpen(true)); }, []);
 
   // Texts formatted while loading (dates, sentences) would stay in the old language; reload them.
   const language = useLanguage();
@@ -348,11 +368,7 @@ function Workspace({
         {texts.skipToContent}
       </a>
 
-      <WindowBar
-        onSettings={() => { void requestSettings().catch(() => { window.location.hash = href("settings"); }); }}
-        onAbout={() => { void requestAbout().catch(() => setAboutOpen(true)); }}
-        onWindowFailure={windowFailure}
-      />
+      <AppWindowBar onSettings={openSettings} onAbout={openAbout} />
 
       {shell === null ? null : (
         <ShellStatus state={shell} userName={userName} onQuit={quitApplication} />

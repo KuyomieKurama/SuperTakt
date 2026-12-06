@@ -70,7 +70,7 @@ test.describe('O-DY — der Menü-Auslöser hält den Fokus nach dem Schließen 
       await gotoTodos(page, { q: title });
       const trigger = rowMenuTrigger(page, title);
       await trigger.click();
-      await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
+      await page.getByRole('menu').getByRole('menuitem', { name: 'Bearbeiten' }).click();
 
       const dialog = page.getByRole('dialog', { name: 'Todo bearbeiten' });
       await expect(dialog).toBeVisible();
@@ -163,7 +163,7 @@ test.describe('O-DY — der Menü-Auslöser hält den Fokus nach dem Schließen 
       await gotoTodos(page, { q: title });
       const trigger = rowMenuTrigger(page, title);
       await trigger.click();
-      await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
+      await page.getByRole('menu').getByRole('menuitem', { name: 'Bearbeiten' }).click();
 
       const dialog = page.getByRole('dialog', { name: 'Todo bearbeiten' });
       await expect(dialog).toBeVisible();

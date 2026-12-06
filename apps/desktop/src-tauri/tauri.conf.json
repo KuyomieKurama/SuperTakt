@@ -18,7 +18,7 @@
         "minWidth": 960,
         "minHeight": 640,
         "resizable": true,
-        // REQ-029: Windows/Linux zeichnen Titel, Menü und Fensterknöpfe selbst.
+        // REQ-029 (M2): auf allen Systemen zeichnet SuperTakt Titel, Menü und Fensterknöpfe selbst (auch macOS: eigene Knöpfe, keine Ampeln).
         "decorations": false,
         "center": true,
         "dragDropEnabled": false,

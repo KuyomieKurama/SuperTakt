@@ -83,6 +83,14 @@ export interface ShellShimState {
   readonly directory: ShellShimDirectory | null;
   readonly problems: readonly string[];
   readonly service_exit: ShellShimServiceExit | null;
+  /** REQ-026: Der Bestand wartet auf eine Eingabe; `connect()` liefert dann das Sperrbild. */
+  readonly lock?: {
+    readonly create: boolean;
+    readonly password: boolean;
+    readonly recovery: boolean;
+    readonly error: string | null;
+    readonly min_password_chars: number;
+  } | null;
 }
 
 export interface ShellShimArgs {
@@ -143,6 +151,16 @@ export interface ShellShimArgs {
   readonly attachmentLinkRejections?: Readonly<Record<string, string>>;
   /** Wie {@link ShellShimArgs.attachmentLinkRejections}, für `takt_open_attachment_file`. */
   readonly attachmentFileRejections?: Readonly<Record<string, string>>;
+  /**
+   * REQ-029: Bildet zusätzlich die Fenster- und Ereignisbefehle nach, die die eigene Fensterleiste braucht
+   * (`plugin:window|…`, `plugin:event|…`). Aus: Der Bestand bleibt unverändert (`transformCallback` weist ab).
+   *
+   * Aufzeichnung: `window.__taktWindowCalls__` (Befehlsnamen in Reihenfolge). `window.__taktShimEmit__(event, payload)`
+   * liefert ein Ereignis an die Hörer (etwa `tauri://blur`, `takt://einstellungen-oeffnen`). `windowFailures`
+   * nennt Befehle (`minimize`, `toggle_maximize`, `close`), die die Nachbildung abweist.
+   */
+  readonly windowShim?: boolean;
+  readonly windowFailures?: readonly string[];
 }
 
 /**
@@ -177,6 +195,10 @@ declare global {
     __taktOpenAttachmentLinkCalls__?: RecordedOpenAttachmentLinkCall[];
     /** Seit T-150: jeder Aufruf von `takt_open_attachment_file`. */
     __taktOpenAttachmentFileCalls__?: RecordedOpenAttachmentFileCall[];
+    /** Seit REQ-029 (`windowShim`): jeder `plugin:window|…`-Befehl, in Reihenfolge. */
+    __taktWindowCalls__?: string[];
+    /** Seit REQ-029 (`windowShim`): liefert ein Ereignis an die Hörer der Nachbildung. */
+    __taktShimEmit__?: (event: string, payload?: unknown) => void;
   }
 }
 
@@ -262,7 +284,41 @@ export function installShellShim(args: ShellShimArgs): void {
     },
   };
 
+  // REQ-029: Fenster- und Ereignisbefehle, nur auf Wunsch (`windowShim`).
+  const callbacks = new Map<number, (event: unknown) => void>();
+  const listeners: { readonly event: string; readonly handler: number; readonly id: number }[] = [];
+  let nextId = 1;
+  let maximized = false;
+  const windowCalls: string[] = [];
+  const windowShim = args.windowShim === true;
+  if (windowShim) {
+    (globalThis as Record<string, unknown>)["__taktWindowCalls__"] = windowCalls;
+    const emit = (event: string, payload?: unknown): void => {
+      for (const listener of listeners) {
+        if (listener.event === event) callbacks.get(listener.handler)?.({ event, id: listener.id, payload: payload ?? null });
+      }
+    };
+    (globalThis as Record<string, unknown>)["__taktShimEmit__"] = emit;
+    (globalThis as Record<string, unknown>)["__TAURI_EVENT_PLUGIN_INTERNALS__"] = { unregisterListener: () => undefined };
+    const windowCommand = (name: string) => (): unknown => {
+      windowCalls.push(name);
+      if (args.windowFailures?.includes(name) === true) throw new Error(`E2E-Testfall: ${name} abgewiesen`);
+      if (name === "toggle_maximize") maximized = !maximized;
+      if (name === "is_maximized") return maximized;
+      return null;
+    };
+    for (const name of ["minimize", "toggle_maximize", "close", "is_maximized"]) commands[`plugin:window|${name}`] = windowCommand(name);
+    commands["plugin:event|listen"] = (invokeArgs) => {
+      const id = nextId++;
+      listeners.push({ event: String(invokeArgs["event"]), handler: Number(invokeArgs["handler"]), id });
+      return id;
+    };
+    commands["plugin:event|unlisten"] = () => null;
+    commands["plugin:event|emit"] = (invokeArgs) => { emit(String(invokeArgs["event"]), invokeArgs["payload"]); return null; };
+  }
+
   (globalThis as Record<string, unknown>)["__TAURI_INTERNALS__"] = {
+    ...(windowShim ? { metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } } } : {}),
     invoke: async (cmd: string, invokeArgs?: Record<string, unknown>) => {
       const handler = commands[cmd];
       if (handler === undefined) {
@@ -272,7 +328,12 @@ export function installShellShim(args: ShellShimArgs): void {
     },
     // `transformCallback` wird von `@tauri-apps/api/core`s `Channel`-Klasse
     // gebraucht; keiner der oben genutzten Befehle sendet einen Kanal.
-    transformCallback: () => {
+    transformCallback: (callback?: (event: unknown) => void) => {
+      if (windowShim && callback !== undefined) {
+        const id = nextId++;
+        callbacks.set(id, callback);
+        return id;
+      }
       throw new Error("Diese Nachbildung der Hülle unterstützt keine Kanäle (Channel).");
     },
   };

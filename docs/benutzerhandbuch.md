@@ -34,16 +34,26 @@ steht weiter unten unter „Suchen und filtern".
 
 ## Fenster- und Anwendungsmenü
 
-Die oberste Leiste ist auf Windows und Linux in SuperTakt selbst gezeichnet. Links stehen Marke
-und die Menüs **SuperTakt**, **Bearbeiten** und **Hilfe**; rechts liegen **Minimieren**,
-**Maximieren/Wiederherstellen** und **Schließen**. Schließen verhält sich wie das Fensterkreuz und
-führt daher stets den geordneten Beenden-Weg der Anwendung aus.
+Die oberste Leiste ist auf allen Systemen in SuperTakt selbst gezeichnet (auch auf macOS, dort
+ohne die farbigen Ampelknöpfe). Links stehen Marke und die Menüs **SuperTakt**, **Bearbeiten** und
+**Hilfe**; rechts liegen **Minimieren**, **Maximieren/Wiederherstellen** und **Schließen**.
+Schließen und `Strg+Q` verhalten sich wie das Fensterkreuz früher und führen daher stets den
+geordneten Beenden-Weg der Anwendung aus (mit der Rückfrage zu einem laufenden Timer). Die Leiste
+steht auch auf dem Entsperr- und dem Fehlerbild; dort sind „Einstellungen …“ und „Über SuperTakt“
+gesperrt (mit Begründung), bis SuperTakt gestartet ist.
 
-Mit `Alt` oder `F10` erhält die Menüleiste den Fokus. Die Pfeiltasten wechseln Menüs und Einträge,
-`Pos1`/`Ende` springen im geöffneten Menü, `Eingabe` oder Leertaste führt aus und `Escape` schließt
-das Menü. Die sichtbaren Kürzel gelten direkt: etwa `Strg+,` für Einstellungen und `Strg+Q` zum
-Beenden; auf macOS sind es die entsprechenden `⌘`-Kürzel. macOS behält zusätzlich seine globale
-System-Menüleiste, damit die dort erwarteten Standardkürzel verfügbar bleiben.
+Mit `Alt` (allein gedrückt und losgelassen) oder `F10` erhält die Menüleiste den Fokus; derselbe
+Tastendruck oder `Escape` gibt ihn an die vorherige Stelle zurück. `←`/`→` wechseln das Menü
+(auch bei geöffnetem Menü), `↑`/`↓` die Einträge, `Pos1`/`Ende` springen im geöffneten Menü,
+`Eingabe` oder Leertaste führt aus und `Escape` schließt das Menü. Die sichtbaren Kürzel gelten
+direkt: `Strg+,` öffnet die Einstellungen, `Strg+Q` beendet; auf macOS sind es `⌘,` und `⌘Q` über
+die dort zusätzlich vorhandene System-Menüleiste.
+
+**Bearbeiten** wirkt auf das Textfeld, in dem man zuletzt war. Gibt es keines, keine Auswahl oder
+ist es schreibgeschützt, sind die betroffenen Einträge gesperrt und nennen den Grund. Die
+Feldkürzel (`Strg+Z`, `Strg+X`, `Strg+C`, `Strg+V`, `Strg+A`) funktionieren im Feld unverändert.
+Kann das Fenster die Zwischenablage nicht lesen, ist „Einfügen“ im Menü gesperrt; `Strg+V` im
+Feld geht weiterhin.
 
 ## Das Dashboard
 

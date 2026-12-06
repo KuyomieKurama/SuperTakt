@@ -103,7 +103,7 @@ async function openEditDialog(page: import('@playwright/test').Page, todo: Todo)
   const row = page.locator('.todo-row', { hasText: todo.title });
   await expect(row).toBeVisible();
   await row.getByRole('button', { name: `Menü für „${todo.title}“` }).click();
-  await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Bearbeiten' }).click();
   const dialog = page.getByRole('dialog', { name: 'Todo bearbeiten' });
   await expect(dialog).toBeVisible();
   return dialog;

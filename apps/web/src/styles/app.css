@@ -221,14 +221,26 @@
   color: var(--text-secondary);
   cursor: pointer;
 }
-.windowbar__control:hover:not(:disabled) { background-color: var(--bg-hover); color: var(--text-primary); }
-.windowbar__control:active:not(:disabled) { background-color: var(--bg-active); }
-.windowbar__control:disabled { color: var(--text-disabled); cursor: wait; }
-.windowbar__control--close:hover:not(:disabled) { background-color: var(--danger-bg); color: var(--text-on-solid); }
-.windowbar__control--close:active:not(:disabled) { background-color: var(--danger-bg-active); }
+.windowbar__control:hover:not([aria-disabled="true"]) { background-color: var(--bg-hover); color: var(--text-primary); }
+.windowbar__control:active:not([aria-disabled="true"]) { background-color: var(--bg-active); }
+.windowbar__control[aria-disabled="true"] { color: var(--text-disabled); cursor: wait; }
+.windowbar__control--close:hover:not([aria-disabled="true"]) { background-color: var(--danger-bg); color: var(--text-on-solid); }
+.windowbar__control--close:active:not([aria-disabled="true"]) { background-color: var(--danger-bg-active); }
 
-/* Overlay erhält die macOS-Ampeln. Die Sicherheitszone ist absichtlich leer. */
-.windowbar--mac { padding-inline-start: 4.5rem; }
+/* Inaktives Fenster: gleiche Fläche, nur die Zeichen der Fensterknöpfe wechseln auf text-muted (keine Opazität). */
+.windowbar--inactive .windowbar__control { color: var(--text-muted); }
+
+/* Zustände vor und nach der Arbeitsfläche (Verbinden, Sperrbild, Fehler): Leiste oben, darunter das Startbild. */
+.shell-frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background-color: var(--bg-canvas);
+}
+.shell-frame > .windowbar { flex: none; }
+.shell-frame > .boot { flex: 1 1 auto; min-height: 0; overflow: auto; }
 
 @media (prefers-reduced-motion: reduce) { .windowbar__menu { animation: none; } }
 
@@ -5074,8 +5086,9 @@ body:has(.scrim) .toast {
 @media (max-width: 52rem) {
   .app {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto auto minmax(0, 1fr);
+    grid-template-rows: var(--windowbar-height) auto auto auto auto minmax(0, 1fr);
     grid-template-areas:
+      "title"
       "notice"
       "update"
       "side"
