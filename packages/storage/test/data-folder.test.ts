@@ -216,6 +216,51 @@ describe('Ordnerwechsel Takt → SuperTakt', () => {
     expect(finishDataFolderMigration(fixture.paths, fixture.key)).toEqual({ result: 'nothing-to-do' });
   });
 
+  it('REQ-028: Arbeit im neuen Ordner (Schreiben, Schema-Änderung) sperrt weder Neustarts noch den Abschluss; der alte Ordner fällt erst nach unveränderter Prüfung', () => {
+    const fixture = makeFixture();
+    const options = { keys: { dataKey: fixture.key, keysFileText }, removeOld: false } as const;
+    expect(migrateDataFolder(fixture.paths, options)).toEqual({ result: 'migrated-old-retained' });
+
+    // Die App arbeitet im neuen Ordner: eine Zeile mehr, eine neue Tabelle (wie Migration 0032), andere user_version.
+    const live = openRawDatabase(join(fixture.paths.current, 'takt.db'), { key: fixture.key });
+    live.exec("INSERT INTO todo (title) VALUES ('nach dem Umzug')");
+    live.exec('CREATE TABLE backup_setting (id INTEGER PRIMARY KEY)');
+    live.exec('PRAGMA user_version = 4');
+    live.close();
+
+    // Zwei Neustarts, auch mit Standardvorgabe (removeOld): der Abschluss darf erst wirken, wenn er ausdrücklich verlangt wird.
+    expect(migrateDataFolder(fixture.paths, options)).toEqual({ result: 'migrated-old-retained' });
+    expect(migrateDataFolder(fixture.paths, options)).toEqual({ result: 'migrated-old-retained' });
+    expect(digestOf(fixture.paths.old)).toBe(fixture.oldDigest);
+
+    expect(finishDataFolderMigration(fixture.paths, fixture.key).result).toBe('migrated');
+    expect(existsSync(fixture.paths.old)).toBe(false);
+    const check = openRawDatabase(join(fixture.paths.current, 'takt.db'), { key: fixture.key });
+    expect(check.prepare('SELECT count(*) AS n FROM todo').get()).toEqual({ n: 51 });
+    check.close();
+  });
+
+  it('REQ-028: wurde der alte Ordner verändert, bleibt er auch nach Arbeit im neuen Ordner stehen (Sicherheitsregel)', () => {
+    const fixture = makeFixture();
+    expect(migrateDataFolder(fixture.paths, { keys: { dataKey: fixture.key, keysFileText }, removeOld: false }).result).toBe('migrated-old-retained');
+    const live = openRawDatabase(join(fixture.paths.current, 'takt.db'), { key: fixture.key });
+    live.exec("INSERT INTO todo (title) VALUES ('nach dem Umzug')");
+    live.close();
+    writeFileSync(join(fixture.paths.old, 'addin-token.json'), '{"token":"jemand hat geschrieben"}');
+    const outcome = finishDataFolderMigration(fixture.paths, fixture.key);
+    expect(outcome.result).toBe('old-changed-kept');
+    expect(existsSync(join(fixture.paths.old, 'takt.db'))).toBe(true);
+  });
+
+  it('REQ-028: der laufende neue Ordner wird auf Lesbarkeit geprüft — kein Schlüssel oder keine Datenbank heißt: nichts löschen', () => {
+    const fixture = makeFixture();
+    expect(migrateDataFolder(fixture.paths, { keys: { dataKey: fixture.key, keysFileText }, removeOld: false }).result).toBe('migrated-old-retained');
+    expect(migrateDataFolder(fixture.paths, { keys: { dataKey: randomBytes(32), keysFileText } }).result).toBe('new-not-verified');
+    rmSync(join(fixture.paths.current, 'takt.db'));
+    expect(finishDataFolderMigration(fixture.paths, fixture.key)).toEqual({ result: 'nothing-to-do' });
+    expect(digestOf(fixture.paths.old)).toBe(fixture.oldDigest);
+  });
+
   it('wird der alte Ordner nach dem Festschreiben verändert, bleibt er stehen', () => {
     const fixture = makeFixture();
     const paths = fixture.paths;

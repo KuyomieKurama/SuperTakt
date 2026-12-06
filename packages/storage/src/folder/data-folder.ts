@@ -387,6 +387,31 @@ function verifyFolder(dir: string, key: Uint8Array, record: Pick<MigrationRecord
   return failed;
 }
 
+/**
+ * Prüfung des **laufenden** neuen Ordners, nach dem Umzugsmoment (Wiederaufnahme beim nächsten Start, aufgeschobener
+ * Abschluss). Der Ordner wird seit dem Umzug benutzt: Zeilen kommen und gehen, die Schema-Migration ändert den Schema-Hash,
+ * Geheimnisse und Anhänge ändern sich. Ein Vergleich mit dem Übernahmeprotokoll (Zeilenzahl, Inhaltshash, Schema) würde
+ * deshalb jede Arbeit als Fehler lesen und den Start sperren. Das Protokoll im Ordner beweist, dass die Übernahme am
+ * Umzugsmoment geprüft gelang. Hier genügt: die Datenbank ist da, mit dem Schlüssel lesbar, in sich heil und kein Klartext.
+ */
+function verifyLive(dir: string, key: Uint8Array): string[] {
+  const file = join(dir, 'takt.db');
+  if (!existsSync(file)) return ['takt.db: fehlt'];
+  const failed: string[] = [];
+  try {
+    const db = openWithKey(file, key);
+    try {
+      if (db.pragma('integrity_check', { simple: true }) !== 'ok') failed.push('takt.db: integrity_check');
+    } finally {
+      db.close();
+    }
+  } catch {
+    failed.push('takt.db: nicht mit dem Schlüssel lesbar');
+  }
+  if (isPlaintextSqlite(file)) failed.push('takt.db: Klartextkopf');
+  return failed;
+}
+
 /** Alle Dateien der Datenteile des alten Ordners (ohne Marke und ohne Programmdateien). */
 function dataFilesUnder(dir: string, rel = ''): string[] {
   const found: string[] = [];
@@ -453,7 +478,8 @@ export function migrateDataFolder(paths: FolderPaths, options: MigrationOptions 
     if (options.keys === undefined) {
       return { result: 'blocked', reason: 'Zum Prüfen des neuen Ordners fehlt der Datenschlüssel; nichts wurde angefasst.' };
     }
-    return finishOld(paths, state.record, options.keys.dataKey, options.removeOld ?? true, hook);
+    // Wiederaufnahme nach dem Umzugsmoment: der neue Ordner ist inzwischen in Gebrauch (siehe verifyLive).
+    return finishOld(paths, state.record, options.keys.dataKey, options.removeOld ?? true, hook, 'live');
   }
 
   // ---- U1 ----------------------------------------------------------------------------------------------------------
@@ -539,7 +565,7 @@ export function migrateDataFolder(paths: FolderPaths, options: MigrationOptions 
     renameRetry(paths.stage, paths.current);
     hook('committed');
 
-    return finishOld(paths, record, dataKey, options.removeOld ?? true, hook);
+    return finishOld(paths, record, dataKey, options.removeOld ?? true, hook, 'moment');
   } catch (error) {
     // Hooks der Abbruchmatrix und echte Fehler gleich behandeln: der alte Ordner ist unberührt. Das Staging bleibt
     // stehen und wird beim nächsten Lauf geleert; es enthält verschlüsselte Daten, nie Klartext (.plain ist gelöscht).
@@ -563,8 +589,10 @@ function finishOld(
   dataKey: Uint8Array,
   removeOld: boolean,
   hook: (point: MigrationPoint) => void,
+  /** `moment`: unmittelbar nach dem Festschreiben, volle Prüfung gegen das Protokoll. `live`: der Ordner ist schon in Gebrauch. */
+  mode: 'moment' | 'live',
 ): MigrationOutcome {
-  const failedChecks = verifyFolder(paths.current, dataKey, record);
+  const failedChecks = mode === 'moment' ? verifyFolder(paths.current, dataKey, record) : verifyLive(paths.current, dataKey);
   if (failedChecks.length > 0) return { result: 'new-not-verified', failed: failedChecks };
   if (!removeOld) return { result: 'migrated-old-retained' };
 
@@ -628,7 +656,7 @@ function finishOld(
  * Letzter Schritt der Übernahme, nachgereicht: den alten Ordner entfernen, nachdem `migrateDataFolder` mit
  * `removeOld: false` gelaufen ist (REQ-028: erst nach einer geprüften Sicherung). Tut nur etwas, wenn der neue Ordner
  * eine Datenbank und ein Übernahmeprotokoll hat und der alte noch Datendateien trägt; sonst ist nichts zu tun, und es
- * wird **nichts** angelegt, geschrieben oder gelöscht. Die Prüfungen sind dieselben wie in `finishOld`.
+ * wird **nichts** angelegt, geschrieben oder gelöscht. Der neue Ordner ist dann schon in Gebrauch und wird nur auf Lesbarkeit geprüft (`verifyLive`); der alte Ordner wird weiterhin gegen `record.source` auf Unverändertheit geprüft, bevor etwas gelöscht wird.
  */
 export function finishDataFolderMigration(
   paths: FolderPaths,
@@ -637,7 +665,7 @@ export function finishDataFolderMigration(
 ): MigrationOutcome {
   const state = inspectFolders(paths);
   if (!state.current || !state.currentHasDb || state.record === null || !state.oldHasData) return { result: 'nothing-to-do' };
-  return finishOld(paths, state.record, dataKey, true, hook);
+  return finishOld(paths, state.record, dataKey, true, hook, 'live');
 }
 
 export function removeFolderIfEmptyStage(stage: string): void {

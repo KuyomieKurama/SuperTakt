@@ -10,7 +10,7 @@ import { Readable } from 'node:stream';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { DataProtector, ensureDirectory, serializeKeysFile, type KeysFile } from '@takt/storage';
+import { DataProtector, ensureDirectory, openRawDatabase, serializeKeysFile, type KeysFile } from '@takt/storage';
 
 import { createAttachmentBlobPort } from '../../src/access/attachment-store.ts';
 import { prepareEncryptedData } from '../../src/access/data-startup.ts';
@@ -321,6 +321,52 @@ describe('Start: Schlüssel, Ordnerwechsel, Passwort (prepareEncryptedData)', ()
     expect(second.ok && second.finishOldFolder?.().result).toBe('migrated');
     expect(readdirSync(root)).not.toContain('Takt');
     expect(readFileSync(join(dataDir(), 'takt.db')).includes(Buffer.from('GEHEIM'))).toBe(false);
+  });
+
+  it('REQ-028: nach Arbeit und Schema-Änderung im neuen Ordner startet SuperTakt weiter (zwei Neustarts, alter Ordner erhalten), der Abschluss gelingt', async () => {
+    const { DatabaseSync } = await import('node:sqlite');
+    const old = join(root, 'Takt');
+    mkdirSync(old, { recursive: true });
+    const plain = new DatabaseSync(join(old, 'takt.db'));
+    plain.exec("CREATE TABLE t(x TEXT); INSERT INTO t VALUES('GEHEIMER-KUNDE-4711');");
+    plain.close();
+    const before = readFileSync(join(old, 'takt.db'));
+
+    const dk = randomBytes(32);
+    const input = {
+      dataDir: dataDir(),
+      key: { mode: 'data-key', dataKey: dk, keysFileText: KEYS_TEXT },
+      legacyDir: legacyDir(),
+      ensureDir,
+      deferOldRemoval: true,
+    } as const;
+    const first = await prepareEncryptedData(input);
+    expect(first.ok && first.migration.result).toBe('migrated-old-retained');
+
+    // Die App arbeitet: Zeile schreiben, Schema ändern (wie Migration 0032), Schema-Version anheben.
+    const live = openRawDatabase(join(dataDir(), 'takt.db'), { key: dk });
+    live.exec("INSERT INTO t VALUES('nach dem Umzug'); CREATE TABLE backup_setting(id INTEGER PRIMARY KEY); PRAGMA user_version = 32;");
+    live.close();
+
+    // Erster und zweiter Neustart ohne Abschluss (Sicherung scheiterte): kein migration_not_verified, nichts verloren.
+    for (let restart = 0; restart < 2; restart += 1) {
+      const again = await prepareEncryptedData(input);
+      expect(again.ok).toBe(true);
+      expect(again.ok && again.migration.result).toBe('migrated-old-retained');
+      expect(readFileSync(join(old, 'takt.db')).equals(before)).toBe(true);
+    }
+
+    // Dritter Start gelingt die Sicherung: Abschluss entfernt den alten Ordner, die Arbeit im neuen bleibt.
+    const third = await prepareEncryptedData(input);
+    expect(third.ok && third.finishOldFolder?.().result).toBe('migrated');
+    expect(readdirSync(root)).not.toContain('Takt');
+    const after = openRawDatabase(join(dataDir(), 'takt.db'), { key: dk });
+    expect(after.prepare('SELECT count(*) AS n FROM t').get()).toEqual({ n: 2 });
+    after.close();
+
+    // Und der Start danach ist unauffällig.
+    const last = await prepareEncryptedData({ ...input, deferOldRemoval: false });
+    expect(last.ok).toBe(true);
   });
 
   it('REQ-028: ohne alten Ordner gibt es nichts abzuschließen, und der Datenordner bekommt dadurch nichts dazu', async () => {

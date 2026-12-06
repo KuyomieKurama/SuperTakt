@@ -68,6 +68,11 @@ Beim ersten Start mit altem Ordner, der **Datendateien** enthält:
    werden weder kopiert noch verändert noch entfernt** — der alte Ordner bleibt dann stehen, und die Vorfassung lässt sich über
    Windows („Apps & Features“) sauber deinstallieren. Der Dienst meldet das als gewöhnlichen Ausgang (`migrated-program-kept`),
    nicht als Rest.
+   Wird der alte Ordner erst nach einer geprüften Sicherung entfernt (REQ-028, `deferOldRemoval`), kann er über Neustarts stehen
+   bleiben. Die volle Prüfung gegen `migration.json` (Zeilenzahl, Inhaltshash, Schema) gilt nur **am Umzugsmoment**. Danach ist der
+   neue Ordner in Gebrauch (Zeilen, Schema-Migrationen, geänderte Geheimnisse); Wiederaufnahme und Abschluss prüfen ihn nur noch auf
+   Lesbarkeit (Datenbank da, mit dem Schlüssel lesbar, `integrity_check`, kein Klartext). Entfernt wird der alte Ordner weiterhin nur,
+   wenn sein Inhalt gegen `record.source` unverändert ist. Die Arbeit im neuen Ordner führt nie zu `migration_not_verified`.
 4. **Konflikt oder Blockade** (z. B. beide Ordner mit Daten): Abbruch mit verständlicher Meldung, **beide Ordner unverändert**,
    die Daten bleiben im alten Ordner nutzbar (D14).
 
