@@ -176,6 +176,11 @@ impl Service {
     ///
     /// Wird beim Schließen des Fensters **und** beim Verlassen der
     /// Ereignisschleife gerufen; welcher zuerst kommt, hängt an der Plattform.
+    /// Läuft der Dienst gerade (es gibt etwas zu sichern und zu beenden)?
+    pub fn is_running(&self) -> bool {
+        self.child.lock().map(|guard| guard.is_some()).unwrap_or(false)
+    }
+
     pub fn stop(&self) {
         let taken = self.child.lock().ok().and_then(|mut guard| {
             self.stopping.store(true, std::sync::atomic::Ordering::SeqCst);

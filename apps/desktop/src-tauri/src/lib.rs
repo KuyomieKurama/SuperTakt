@@ -8,10 +8,11 @@ mod identity;
 mod idle;
 mod menu;
 mod outlook_certificate;
+mod quit;
 mod release;
 mod sidecar;
 
-use tauri::{Manager, RunEvent, WindowEvent};
+use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
 use appdata::DirectoryReport;
 use identity::OsUser;
@@ -138,6 +139,19 @@ fn takt_quit(app: tauri::AppHandle) {
     app.exit(0);
 }
 
+/// Die Oberfläche hat `takt://beenden-angefordert` gesehen und führt das Beenden aus (Beenden-Sicherung, dann `takt_quit`).
+/// Ab jetzt bremst die Hülle nicht mehr (siehe `quit.rs`).
+#[tauri::command]
+fn takt_quit_ack(app: tauri::AppHandle) {
+    app.state::<quit::QuitCoordinator>().acknowledge(std::time::Instant::now());
+}
+
+/// Die Oberfläche bricht das Beenden ab (etwa weil der Benutzer eine Rückfrage verneint). Das nächste Kreuz beginnt von vorn.
+#[tauri::command]
+fn takt_quit_cancel(app: tauri::AppHandle) {
+    app.state::<quit::QuitCoordinator>().cancel();
+}
+
 pub fn run() {
     let mut builder = tauri::Builder::default();
 
@@ -165,6 +179,7 @@ pub fn run() {
             eprintln!("[start] phase=setup elapsed_ms=0");
             let service = Service::new().map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
             app.manage(service);
+            app.manage(quit::QuitCoordinator::default());
             app.manage(idle::IdleMonitor::start_with_app(app.handle().clone()));
             menu::install(app.handle())?;
             let handle = app.handle().clone();
@@ -259,6 +274,8 @@ pub fn run() {
             takt_shell_state,
             takt_unlock,
             takt_quit,
+            takt_quit_ack,
+            takt_quit_cancel,
             idle::takt_idle_activity,
             outlook_certificate::takt_outlook_certificate,
             outlook_certificate::takt_trust_outlook_certificate,
@@ -276,24 +293,19 @@ pub fn run() {
             attachment::takt_open_attachment_link,
             attachment::takt_open_attachment_file
         ])
-        .on_window_event(|window, event| {
-            // Auch beim harten Schließen — der Benutzer klickt auf das Kreuz,
-            // ohne irgendetwas zu bestätigen.
-            //
-            // **Hier gehört E-036 hin, und hier steht es noch nicht.** Beim
-            // geordneten Beenden soll Takt fragen, ob ein laufender Timer
-            // gestoppt werden soll. Dafür müsste dieser Zweig
-            // `api.prevent_close()` rufen, `takt://beenden-angefordert` senden
-            // und darauf warten, dass die Oberfläche über `takt_quit`
-            // antwortet.
-            //
-            // Solange die Oberfläche darauf nicht hört, wäre das eine
-            // Anwendung, die sich nicht schließen lässt — und das ist der
-            // schlechtere Fehler. Der Umbau ist eine Zeile und gehört in die
-            // Aufgabe, die den Timer in die Oberfläche bringt.
-            if matches!(event, WindowEvent::Destroyed | WindowEvent::CloseRequested { .. }) {
+        .on_window_event(|window, event| match event {
+            // Das Fensterkreuz geht denselben Weg wie das Menü „SuperTakt beenden“ (REQ-028 A2): Die Oberfläche macht die
+            // Beenden-Sicherung und beendet über `takt_quit`. Die Hülle wartet nie unbegrenzt darauf — `quit::begin`.
+            WindowEvent::CloseRequested { api, .. } => {
+                if quit::begin(window.app_handle()) {
+                    api.prevent_close();
+                }
+            }
+            // Zweiter Halt: Das Fenster ist weg, der Dienst darf nicht überleben.
+            WindowEvent::Destroyed => {
                 window.app_handle().state::<Service>().stop();
             }
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("SuperTakt ließ sich nicht aufbauen");

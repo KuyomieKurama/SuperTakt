@@ -2,6 +2,9 @@
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::quit;
+use crate::sidecar::Service;
+
 pub fn install(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let quit = MenuItemBuilder::with_id("takt.beenden", "SuperTakt beenden")
         .accelerator("CmdOrCtrl+Q")
@@ -38,10 +41,13 @@ pub fn install(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 
     app.on_menu_event(|app, event| match event.id().as_ref() {
         "takt.beenden" => {
-            // Über dasselbe Ereignis wie das Fensterkreuz: Die Oberfläche
-            // bekommt Gelegenheit, einen laufenden Timer zu erfragen (E-036),
-            // und beendet danach über `takt_quit`.
-            let _ = app.emit("takt://beenden-angefordert", ());
+            // Derselbe Weg wie das Fensterkreuz (`quit::begin`): Die Oberfläche bekommt Gelegenheit, einen laufenden Timer
+            // zu erfragen (E-036) und die Beenden-Sicherung zu machen, und beendet danach über `takt_quit`. Schweigt sie,
+            // bremst die Hülle selbst. Gibt es nichts zu sichern, endet die Anwendung sofort.
+            if !quit::begin(app) {
+                app.state::<Service>().stop();
+                app.exit(0);
+            }
         }
         "takt.einstellungen" => {
             let _ = app.emit("takt://einstellungen-oeffnen", ());

@@ -3,6 +3,7 @@
  * Rust-Befehle und Antworttypen müssen mit dieser Schnittstelle übereinstimmen. */
 
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { parseIdleActivity, type IdleActivity } from './idleActivity';
 export type { IdleActivity, IdlePeriod } from './idleActivity';
 
@@ -298,6 +299,31 @@ export async function unlock(kind: UnlockKind, secret: string): Promise<void> {
 export async function quit(): Promise<void> {
   requireShell();
   await invoke<null>('takt_quit');
+}
+
+/**
+ * Die Hülle fordert das geordnete Beenden an: Fensterkreuz oder Menü „SuperTakt beenden“ (`SHELL_EVENTS.quitRequested`).
+ *
+ * Der Aufrufer bekommt die Anforderung, bestätigt sie **sofort** mit {@link quitAcknowledge} und führt dann seine Schritte
+ * aus (Beenden-Sicherung, zeitlich begrenzt; danach `quit()`). Bestätigt er nicht innerhalb weniger Sekunden, stoppt die Hülle
+ * den Dienst und beendet selbst (`src-tauri/src/quit.rs`). Rückgabe: Funktion zum Abmelden.
+ */
+export async function onQuitRequested(handler: () => void): Promise<() => void> {
+  requireShell();
+  const unlisten = await listen<null>(SHELL_EVENTS.quitRequested, () => handler());
+  return unlisten;
+}
+
+/** Bestätigt der Hülle, dass die Oberfläche die Beenden-Anforderung führt; danach bremst die Hülle nicht mehr. */
+export async function quitAcknowledge(): Promise<void> {
+  requireShell();
+  await invoke<null>('takt_quit_ack');
+}
+
+/** Bricht das geordnete Beenden ab (etwa weil der Benutzer eine Rückfrage verneint hat). Das nächste Kreuz beginnt von vorn. */
+export async function quitCancel(): Promise<void> {
+  requireShell();
+  await invoke<null>('takt_quit_cancel');
 }
 
 /**

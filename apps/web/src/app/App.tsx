@@ -11,7 +11,7 @@ import {
 import { Button, Card, EmptyState, InlineMessage, Spinner } from "../shared/ui/Primitives";
 import { ScreenBody } from "../shared/ui/ScreenBody";
 import { DashboardScreen } from "./DashboardScreen";
-import { connect, quitApplication, readShellState, unlockService, type ConnectionState } from "./connection";
+import { answerQuitRequest, connect, quitApplication, readShellState, subscribeQuitRequests, unlockService, type ConnectionState } from "./connection";
 import { UnlockScreen } from "./UnlockScreen";
 import { RecoveryKeyPrompt } from "../features/settings/RecoveryKeyPrompt";
 import { GlobalSearch } from "./GlobalSearch";
@@ -145,6 +145,26 @@ function ConnectedApp({
   }, []);
 
   useEffect(attempt, [attempt]);
+
+  /*
+    Fensterkreuz und Menü „SuperTakt beenden“ melden der Oberfläche das Beenden (REQ-028 A2). Sie geht denselben Weg wie
+    der Knopf: Beenden-Sicherung (zeitlich begrenzt), dann Beenden. Das Abonnement gilt in jedem Zustand — auch im
+    Sperrbild; wo kein Dienst läuft, schließt die Hülle ohnehin sofort. Schweigt die Oberfläche, bremst die Hülle selbst.
+  */
+  useEffect(() => {
+    let unsubscribe: (() => void) | null = null;
+    let disposed = false;
+    void subscribeQuitRequests(() => void answerQuitRequest())
+      .then((off) => {
+        if (disposed) off();
+        else unsubscribe = off;
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
+  }, []);
 
   /**
    * Die Hülle meldet das Ende des Dienstes über ein Ereignis; das Abonnement

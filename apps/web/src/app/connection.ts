@@ -101,6 +101,9 @@ interface ShellModule {
   shellState(): Promise<ShellStateSnapshot>;
   osUser(): Promise<OsUser>;
   quit(): Promise<void>;
+  onQuitRequested(handler: () => void): Promise<() => void>;
+  quitAcknowledge(): Promise<void>;
+  quitCancel(): Promise<void>;
   unlock(kind: UnlockKind, secret: string): Promise<void>;
   chooseExportDirectory(current: string | null): Promise<ExportDirectoryChoice>;
   installedVersion(): Promise<string>;
@@ -308,6 +311,41 @@ export async function quitApplication(): Promise<void> {
     // Sicherung nicht gelungen: Der Status in den Einstellungen zeigt es beim nächsten Start.
   }
   await shell.quit();
+}
+
+/**
+ * Die Hülle fordert das Beenden an — Fensterkreuz oder Menü „SuperTakt beenden“ (REQ-028 A2). Meldet `handler`, sobald das
+ * geschieht; ohne Hülle gibt es nichts zu hören. Rückgabe: Funktion zum Abmelden.
+ */
+export async function subscribeQuitRequests(handler: () => void): Promise<() => void> {
+  const shell = await loadShell();
+  if (shell === null || !shell.isShellAvailable()) return () => undefined;
+  return shell.onQuitRequested(handler);
+}
+
+let answeringQuitRequest = false;
+
+/**
+ * Die Antwort auf {@link subscribeQuitRequests}: bestätigen (sofort, sonst bremst die Hülle nach wenigen Sekunden), dann
+ * denselben Weg gehen wie der Knopf „SuperTakt beenden“ — Beenden-Sicherung, zeitlich begrenzt, danach `takt_quit`. Scheitert
+ * das Beenden, wird die Anforderung zurückgenommen, damit das nächste Kreuz von vorn beginnt. Eine zweite Anforderung,
+ * während die erste läuft, wird nicht doppelt ausgeführt.
+ */
+export async function answerQuitRequest(): Promise<void> {
+  if (answeringQuitRequest) return;
+  answeringQuitRequest = true;
+  try {
+    const shell = await loadShell();
+    if (shell === null || !shell.isShellAvailable()) return;
+    try {
+      await shell.quitAcknowledge().catch(() => undefined);
+      await quitApplication();
+    } catch {
+      await shell.quitCancel().catch(() => undefined);
+    }
+  } finally {
+    answeringQuitRequest = false;
+  }
 }
 
 /* Versionsprüfung (Abschnitt 18)                                       */
