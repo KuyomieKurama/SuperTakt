@@ -544,6 +544,24 @@ describe('Windows: Programm- und Datenordner getrennt (REQ-027)', () => {
     expect(existsSync(join(fixture.paths.current, 'notiz.txt'))).toBe(false);
   });
 
+  it('REQ-028 Q3: der Ordner „Sicherungen“ gehört nicht zu den Datendateien — weder übernommen noch entfernt noch beim zweiten Lauf angefasst', () => {
+    expect(classifyOldEntry('Sicherungen', true)).toBe('other');
+    const fixture = makeWindowsFixture();
+    mkdirSync(join(fixture.paths.old, 'Sicherungen'));
+    writeFileSync(join(fixture.paths.old, 'Sicherungen', 'SuperTakt-Sicherung-20261206T100000Z.json'), 'alt');
+    const outcome = migrateDataFolder(fixture.paths, options(fixture));
+    expect(outcome.result).toBe('migrated-program-kept');
+    expect('kept' in outcome ? outcome.kept : []).toContain('Sicherungen');
+    expect(readFileSync(join(fixture.paths.old, 'Sicherungen', 'SuperTakt-Sicherung-20261206T100000Z.json'), 'utf8')).toBe('alt');
+    expect(existsSync(join(fixture.paths.current, 'Sicherungen'))).toBe(false);
+
+    // Später legt der Dienst dort Sicherungen ab; ein weiterer Lauf lässt sie, wie sie sind.
+    mkdirSync(join(fixture.paths.current, 'Sicherungen'));
+    writeFileSync(join(fixture.paths.current, 'Sicherungen', 'SuperTakt-Sicherung-20261207T100000Z.json'), 'neu');
+    expect(migrateDataFolder(fixture.paths, options(fixture)).result).toMatch(/^(done|migrated-program-kept)$/);
+    expect(readFileSync(join(fixture.paths.current, 'Sicherungen', 'SuperTakt-Sicherung-20261207T100000Z.json'), 'utf8')).toBe('neu');
+  });
+
   it('Schutzregeln bleiben: Daten mit fremdem Inhalt blockieren, zwei Datenbanken ohne Protokoll sind ein Konflikt — Takt unverändert', () => {
     const fixture = makeWindowsFixture();
     mkdirSync(fixture.paths.current);

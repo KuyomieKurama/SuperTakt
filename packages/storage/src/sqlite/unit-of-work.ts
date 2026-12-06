@@ -23,6 +23,7 @@ import { createIdleTimerPort } from './repo-idle.ts';
 import { createAttachmentPort } from './repo-attachments.ts';
 import { createTodoNotePort, createTodoPort, type PoolResolver } from './repo-todos.ts';
 import { createDataArchivePort } from './repo-data-archive.ts';
+import { createBackupSettingPort } from './repo-backup.ts';
 import type { Page, Pagination } from '../ports.ts';
 import type { Todo } from '@takt/domain';
 
@@ -109,6 +110,7 @@ export function createUnitOfWork(conn: SqlConnection, options: UnitOptions = {})
     settings: createAppSettingsPort(conn),
     defaultTags: createDefaultTagPort(conn),
     dataArchive: createDataArchivePort(conn),
+    backupSettings: createBackupSettingPort(conn),
   };
 }
 

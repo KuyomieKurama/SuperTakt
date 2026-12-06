@@ -18,7 +18,7 @@
  * ist der SHA-256 darüber; jede Abweichung wäre eine andere Prüfsumme und damit
  * ein Bestand, den die gebündelte Fassung nicht mehr annimmt.
  *
- * 62 Datei(en).
+ * 64 Datei(en).
  */
 
 export const EMBEDDED_MIGRATION_FILES: Readonly<Record<string, string>> = Object.freeze({
@@ -84,4 +84,6 @@ export const EMBEDDED_MIGRATION_FILES: Readonly<Record<string, string>> = Object
   "0030_motion_intensity.up.sql": "-- Globale Bewegungsstärke der Oberfläche. „subtle\" bewahrt die bisherige,\n-- zurückhaltende Bewegungsdauer für jeden bestehenden Bestand.\nALTER TABLE app_setting ADD COLUMN motion_intensity TEXT NOT NULL DEFAULT 'subtle'\n  CHECK (motion_intensity IN ('reduced', 'subtle', 'expressive'));\n",
   "0031_todo_no_evidence.down.sql": "-- The no-evidence mark is discarded when downgrading. Back up the database before this migration.\nALTER TABLE todo DROP COLUMN no_evidence;",
   "0031_todo_no_evidence.up.sql": "ALTER TABLE todo ADD COLUMN no_evidence INTEGER NOT NULL DEFAULT 0 CHECK (no_evidence IN (0, 1));",
+  "0032_backup_setting.down.sql": "-- Einstellungen und Stand der Sicherungen gehen verloren; die Sicherungsdateien selbst bleiben liegen.\nDROP TABLE backup_setting;\n",
+  "0032_backup_setting.up.sql": "-- REQ-028: Einstellungen und Stand der wiederkehrenden Sicherungen. Bewusst eine eigene Tabelle und nicht\n-- `app_setting`: Sie gehört dem Rechner (Zielordner, letzter Lauf) und darf beim Einspielen eines Archivs\n-- nicht mit dem Archivinhalt überschrieben werden.\nCREATE TABLE backup_setting (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  keep_daily INTEGER NOT NULL DEFAULT 7 CHECK (keep_daily BETWEEN 1 AND 365),\n  keep_weekly INTEGER NOT NULL DEFAULT 4 CHECK (keep_weekly BETWEEN 0 AND 520),\n  keep_monthly INTEGER NOT NULL DEFAULT 12 CHECK (keep_monthly BETWEEN 0 AND 240),\n  warn_after_days INTEGER NOT NULL DEFAULT 3 CHECK (warn_after_days BETWEEN 1 AND 365),\n  extra_directory TEXT,\n  local_verified_at TEXT,\n  local_error TEXT,\n  extra_verified_at TEXT,\n  extra_error TEXT\n);\nINSERT INTO backup_setting (id) VALUES (1);\n",
 });

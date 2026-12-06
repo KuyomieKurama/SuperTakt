@@ -41,6 +41,7 @@ export type { DatabaseSnapshot, EncryptCopyFailure, EncryptCopyOptions, EncryptC
 export { DATA_KEY_BYTES, openRawDatabase, useNativeBinding } from './sqlite/driver.ts';
 export type { DatabaseKey, RawDatabase } from './sqlite/driver.ts';
 export * from './folder/data-folder.ts';
+export { BACKUP_TEMP_SUFFIX, createBackupFilesPort } from './folder/backup-files.ts';
 
 export { createIdSource, uuidv7 } from './sqlite/ids.ts';
 export type { IdSource } from './sqlite/ids.ts';

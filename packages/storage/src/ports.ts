@@ -111,6 +111,62 @@ export interface UnitOfWork {
   readonly defaultTags: DefaultTagPort;
   /** Vollständige, versionierte Datensicherung (A-20.1 bis A-20.8). */
   readonly dataArchive: DataArchivePort;
+  /** Einstellungen und Stand der wiederkehrenden Sicherungen (REQ-028). */
+  readonly backupSettings: BackupSettingPort;
+}
+
+// Wiederkehrende Sicherungen (REQ-028)
+
+export interface BackupSetting {
+  /** Aufbewahrung: so viele Tage / Kalenderwochen / Monate mit je der jüngsten Sicherung. */
+  readonly keepDaily: number;
+  readonly keepWeekly: number;
+  readonly keepMonthly: number;
+  /** Nach so vielen Tagen ohne gelungene lokale Sicherung warnt die Oberfläche. */
+  readonly warnAfterDays: number;
+  /** Frei gewählter zweiter Ort (B1); `null`: keiner. */
+  readonly extraDirectory: string | null;
+  readonly localVerifiedAt: Timestamp | null;
+  /** Kurzer deutscher Satz zum letzten Fehlschlag; `null`, wenn der letzte Lauf gelang. Nie Pfade, nie Schlüssel. */
+  readonly localError: string | null;
+  readonly extraVerifiedAt: Timestamp | null;
+  readonly extraError: string | null;
+}
+
+export type BackupSettingUpdate = Partial<
+  Pick<BackupSetting, 'keepDaily' | 'keepWeekly' | 'keepMonthly' | 'warnAfterDays' | 'extraDirectory'>
+>;
+
+export type BackupOutcome = { readonly ok: true; readonly at: Timestamp } | { readonly ok: false; readonly error: string };
+
+export interface BackupSettingPort {
+  get(): Promise<BackupSetting>;
+  update(update: BackupSettingUpdate): Promise<BackupSetting>;
+  recordLocal(outcome: BackupOutcome): Promise<void>;
+  recordExtra(outcome: BackupOutcome): Promise<void>;
+  /** Der zweite Ort wurde geändert oder abgeschaltet: der alte Stand sagt nichts mehr über den neuen. */
+  clearExtra(): Promise<void>;
+}
+
+export interface BackupFileInfo {
+  readonly name: string;
+  readonly bytes: number;
+}
+
+/**
+ * Dateizugriff für die Sicherungsordner (lokal und zweiter Ort). Jede Methode wirft bei Fehlern
+ * (nicht erreichbar, Platte voll, keine Berechtigung); der Aufrufer macht daraus einen Satz ohne Pfad.
+ */
+export interface BackupFilesPort {
+  ensureDirectory(directory: string): Promise<void>;
+  /** Schreibt in eine temporäre Datei, schreibt sie auf den Datenträger (fsync) und benennt erst dann um. */
+  writeAtomically(directory: string, fileName: string, content: Buffer): Promise<void>;
+  /** Reguläre Dateien des Ordners, ohne Unterordner. Ein nicht lesbarer Ordner wirft. */
+  list(directory: string): Promise<readonly BackupFileInfo[]>;
+  read(directory: string, fileName: string): Promise<Buffer>;
+  /** Die ersten `bytes` Bytes — genug, um die Formatkennung zu prüfen, ohne eine große Datei zu laden. */
+  readHead(directory: string, fileName: string, bytes: number): Promise<Buffer>;
+  remove(directory: string, fileName: string): Promise<void>;
 }
 
 // Datensicherung und Migration (A-20.*)
