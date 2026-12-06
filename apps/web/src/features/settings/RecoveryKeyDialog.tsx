@@ -20,15 +20,18 @@ function printKey(recoveryKey: string, title: string): void {
 
 /**
  * Zeigt den Wiederherstellungsschlüssel genau so lange, wie der Dialog offen ist (REQ-020 E5, D5), und verlangt die
- * ausdrückliche Bestätigung „abgelegt“. Der Schlüssel liegt nur im Zustand dieses Dialogs: nicht in der Adresse, nicht
+ * ausdrückliche Bestätigung „abgelegt“. „Später“ schließt nur diesen Dialog; der Zustand bleibt „nicht abgelegt“. Der Schlüssel liegt nur im Zustand dieses Dialogs: nicht in der Adresse, nicht
  * im Speicher des Browsers, nicht im Protokoll.
  */
 export function RecoveryKeyDialog({
   recoveryKey,
+  replacesEarlier = false,
   onConfirmed,
   onLater,
 }: {
   readonly recoveryKey: string | null;
+  /** Ein früherer, nicht bestätigter Schlüssel ist durch diesen ersetzt worden. */
+  readonly replacesEarlier?: boolean;
   readonly onConfirmed: (status: DataProtectionStatus) => void;
   readonly onLater: () => void;
 }) {
@@ -53,6 +56,7 @@ export function RecoveryKeyDialog({
       description={
         <>
           <p>{text.recoveryDialogLead}</p>
+          {replacesEarlier ? <p className="field__hint">{text.recoveryReplacesEarlier}</p> : null}
           <p className="field__hint">{text.recoveryKeyLabel}</p>
           <p
             className="recovery-key"
@@ -65,6 +69,7 @@ export function RecoveryKeyDialog({
             <Button iconStart="copy" onClick={copy}>{copied ? text.recoveryCopied : text.recoveryCopy}</Button>
             <Button iconStart="download" onClick={() => recoveryKey !== null && printKey(recoveryKey, text.recoveryDialogTitle)}>{text.recoveryPrint}</Button>
           </div>
+          <p className="field__hint">{text.recoveryLaterHint}</p>
           {mutation.error === null ? null : <InlineMessage tone="danger" title={mutation.error} />}
         </>
       }

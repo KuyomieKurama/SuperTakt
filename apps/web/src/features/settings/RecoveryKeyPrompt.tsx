@@ -1,22 +1,22 @@
 import { useEffect, useState } from "react";
 import { getDataProtection, showRecoveryKey } from "./api";
 import { RecoveryKeyDialog } from "./RecoveryKeyDialog";
+import { loadRecoveryPrompt, type RecoveryPromptContent } from "./recoveryPrompt";
 
 /**
  * Nach dem Einrichten und nach der Umstellung auf die Verschlüsselung zeigt SuperTakt den Wiederherstellungsschlüssel
- * einmal an und verlangt die Bestätigung „abgelegt“ (REQ-020 E5, D5). Wer „Später“ wählt, sieht ihn beim nächsten Start
- * wieder — solange er nicht bestätigt ist, bleibt er abrufbar; danach nie wieder.
+ * an und verlangt die Bestätigung „abgelegt“ (REQ-020 E5, D5). Ohne Bestätigung gilt der Schlüssel als nicht abgelegt:
+ * Wer „Später“ wählt, sieht den Dialog bei jedem Start wieder (entscheidend ist der gespeicherte Zustand „bestätigt“,
+ * nicht ein Schlüssel im Speicher des Dienstes). Nach der Bestätigung erscheint er nie wieder.
  */
 export function RecoveryKeyPrompt() {
-  const [key, setKey] = useState<string | null>(null);
+  const [content, setContent] = useState<RecoveryPromptContent | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    void getDataProtection()
-      .then(async (status) => {
-        if (!status.recoveryPending) return;
-        const shown = await showRecoveryKey();
-        if (!cancelled) setKey(shown.recoveryKey);
+    void loadRecoveryPrompt({ getStatus: getDataProtection, showKey: showRecoveryKey })
+      .then((loaded) => {
+        if (!cancelled) setContent(loaded);
       })
       // Ohne Antwort bleibt alles beim Alten; die Einstellungen zeigen den Zustand und bieten den Schlüssel an.
       .catch(() => undefined);
@@ -25,5 +25,12 @@ export function RecoveryKeyPrompt() {
     };
   }, []);
 
-  return <RecoveryKeyDialog recoveryKey={key} onConfirmed={() => setKey(null)} onLater={() => setKey(null)} />;
+  return (
+    <RecoveryKeyDialog
+      recoveryKey={content?.recoveryKey ?? null}
+      replacesEarlier={content?.replacesEarlier ?? false}
+      onConfirmed={() => setContent(null)}
+      onLater={() => setContent(null)}
+    />
+  );
 }
