@@ -14,6 +14,7 @@ import {
   type DataProtectionStatus,
 } from "./api";
 import { RecoveryKeyDialog } from "./RecoveryKeyDialog";
+import { recoveryKeyIsDue, recoveryKeyReplacesEarlier } from "./recoveryPrompt";
 import { settingsTexts } from "./texts";
 
 /** Einstellungen → Daten: Zustand der Verschlüsselung, Wiederherstellungsschlüssel, Passwort (REQ-026). */
@@ -23,6 +24,7 @@ export function DataProtectionSettings() {
   const mutation = useMutation();
   const loaded = useAsync(getDataProtection, []);
   const [shownKey, setShownKey] = useState<string | null>(null);
+  const [replacesEarlier, setReplacesEarlier] = useState(false);
   const [password, setPassword] = useState("");
   const [current, setCurrent] = useState("");
 
@@ -40,11 +42,17 @@ export function DataProtectionSettings() {
             <p className="field__hint">{text.protectionBitlocker}</p>
 
             <div className="data-transfer__actions">
-              {status.recoveryPending ? (
+              {recoveryKeyIsDue(status) ? (
                 <Button
                   variant="primary"
                   disabled={mutation.busy}
-                  onClick={() => void mutation.run(async () => setShownKey((await showRecoveryKey()).recoveryKey))}
+                  onClick={() =>
+                    void mutation.run(async () => {
+                      const earlier = recoveryKeyReplacesEarlier(status);
+                      setShownKey((await showRecoveryKey()).recoveryKey);
+                      setReplacesEarlier(earlier);
+                    })
+                  }
                 >
                   {text.showRecoveryKey}
                 </Button>
@@ -54,6 +62,7 @@ export function DataProtectionSettings() {
                 onClick={() =>
                   void mutation.run(async () => {
                     setShownKey((await renewRecoveryKey()).recoveryKey);
+                    setReplacesEarlier(false);
                     toasts.success(text.recoveryRenewed);
                     loaded.reload();
                   })
@@ -106,6 +115,7 @@ export function DataProtectionSettings() {
       </AsyncBoundary>
       <RecoveryKeyDialog
         recoveryKey={shownKey}
+        replacesEarlier={replacesEarlier}
         onConfirmed={(status) => {
           setShownKey(null);
           replace(status);
