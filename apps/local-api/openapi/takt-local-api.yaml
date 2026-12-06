@@ -4750,7 +4750,7 @@ components:
           Fundbarkeit: Geheimnissuchen und die Schwärzung in der
           Protokollausgabe erkennen daran ein Takt-Geheimnis.
         * **Auf der Platte liegt nur der SHA-256-Abdruck**, in einer eigenen
-          Datei im lokalen Anwendungsdatenverzeichnis (`%LOCALAPPDATA%\Takt\`
+          Datei im lokalen Anwendungsdatenverzeichnis (`%LOCALAPPDATA%\SuperTakt\Daten\`
           beziehungsweise `~/.local/share/takt/`, E-018), Verzeichnis `0700`,
           Datei `0600`. Nicht in der Datenbank, nicht im Roaming-Profil, nicht
           im Repository. Wer die Datei liest, hält einen Abdruck in der Hand.

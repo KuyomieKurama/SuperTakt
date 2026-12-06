@@ -1131,7 +1131,7 @@ Laufs aktiven Rundungsmodus. Die beiden Läufe aus Schritt 1 und 3 unterscheiden
 diesem Feld; ein späterer Wechsel des Einstellungswerts ändert die bereits protokollierten
 früheren Läufe nicht rückwirkend.
 
-### TP-EXPORT-10 — Ablageorte unter dem lokalen Datenverzeichnis, nicht unter Roaming (E-018)
+### TP-EXPORT-10 — Datenbank unter dem lokalen Datenverzeichnis, nicht unter Roaming; kein Vorgabe-Exportordner (E-018)
 **Anforderungen:** E-018, R-13
 **Ebene:** End-to-End
 **Vorbedingung:** Frische Installation ohne bestehende Konfiguration. Testumgebung mit
@@ -1142,12 +1142,16 @@ Pfad-Konstante, was die eigentliche Zusicherung (wo das Betriebssystem tatsächl
 nicht abdeckt.
 **Schritte:**
 1. Anwendung/Sidecar erstmalig starten, tatsächlichen Pfad der erzeugten SQLite-Datei ermitteln.
-2. Vorgabewert des Exportordners in den Einstellungen (S-09) ablesen, ohne ihn manuell gesetzt zu
-   haben.
+2. Exportordner in den Einstellungen (S-09) ablesen, ohne ihn manuell gesetzt zu haben
+   (`app_setting.export_directory` ist nach der Anlage `NULL`, Migration 0002).
+3. Ohne gewählten Exportordner einen Export auslösen.
 **Erwartetes Ergebnis:** Die SQLite-Datei liegt unter `%LOCALAPPDATA%\SuperTakt\Daten\` (Windows) bzw.
 `~/.local/share/supertakt/` (Linux), nicht unter `%APPDATA%` oder einem vergleichbaren
-Roaming-Pfad. Die Vorgabe des Exportordners liegt ebenfalls dort, nicht unter Desktop oder
-Dokumente (beide potenziell OneDrive-umgeleitet).
+Roaming-Pfad. Einen Vorgabe-Exportordner gibt es nicht: Das Feld ist leer (`not_set`), SuperTakt
+setzt weder einen Ordner unter dem Datenverzeichnis noch unter Desktop oder Dokumente (beide
+potenziell OneDrive-umgeleitet). Der Export in Schritt 3 bricht mit „Es ist kein Exportordner
+eingestellt" (`export_directory_missing`) ab und schreibt keine Datei; die Ordnerwahl bleibt dem
+Nutzer überlassen.
 
 ---
 
@@ -1857,7 +1861,7 @@ kein Dialog ausgelöst.
   offene Frage mehr, sondern eine getroffene Festlegung, die hier nur deshalb erwähnt wird, weil
   sie auf den ersten Blick wie eine Lücke aussehen könnte.
 - **Nicht ausführbar ohne laufende Anwendung, ausdrücklich benannt statt stillschweigend
-  angenommen:** `TP-EXPORT-10` (Ablageorte unter `%LOCALAPPDATA%\SuperTakt\Daten\`/`~/.local/share/supertakt/`) braucht
+  angenommen:** `TP-EXPORT-10` (Ort der Datenbank unter `%LOCALAPPDATA%\SuperTakt\Daten\`/`~/.local/share/supertakt/` und leerer Exportordner) braucht
   einen tatsächlich laufenden Tauri-Prozess bzw. Sidecar aus T-008; ein reiner Unit-Mock auf eine
   Pfad-Konstante würde nicht prüfen, wo das Betriebssystem tatsächlich schreibt. `TP-ADDIN-13`
   (Token in `localStorage`, nicht in `roamingSettings`) braucht mindestens ein Testdouble für

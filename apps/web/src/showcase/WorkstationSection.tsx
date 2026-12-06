@@ -25,12 +25,12 @@ interface PathExample {
 /**
  * Erfunden, aber der Bauform nach echt: `OneDrive - Musterfirma` ist die
  * Schreibweise, die Windows für die Geschäftsfassung anlegt, und
- * `AppData\Local\Takt` ist die Vorgabe aus E-018.
+ * `AppData\Local\SuperTakt\Daten` ist die Vorgabe aus E-018.
  */
 const PATHS: readonly PathExample[] = [
   {
     label: "Vorgabe",
-    path: "C:\\Users\\mmueller\\AppData\\Local\\Takt\\takt.db",
+    path: "C:\\Users\\mmueller\\AppData\\Local\\SuperTakt\\Daten\\takt.db",
     why: "Der Ablageort aus E-018. Lokal, nicht synchronisiert, kein Befund — und trotzdem steht der Grenzsatz darunter.",
   },
   {
@@ -45,12 +45,12 @@ const PATHS: readonly PathExample[] = [
   },
   {
     label: "Roaming-Profil",
-    path: "C:\\Users\\mmueller\\AppData\\Roaming\\Takt\\takt.db",
+    path: "C:\\Users\\mmueller\\AppData\\Roaming\\SuperTakt\\Daten\\takt.db",
     why: "Wandert beim Abmelden auf den Dateiserver — genau deshalb liegt die Vorgabe unter AppData\\Local.",
   },
   {
     label: "Temp",
-    path: "C:\\Users\\mmueller\\AppData\\Local\\Temp\\takt-pruefung\\takt.db",
+    path: "C:\\Users\\mmueller\\AppData\\Local\\Temp\\supertakt-pruefung\\takt.db",
     why: "Wird von Aufräumwerkzeugen geleert. Im Prüfbetrieb gewollt, am Arbeitsplatz ein Fehler in der Einrichtung.",
   },
   {
