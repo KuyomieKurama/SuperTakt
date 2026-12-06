@@ -386,6 +386,8 @@ jobs:
           : > apps/desktop/src-tauri/taskpane/index.html
           mkdir -p apps/desktop/src-tauri/licenses
           : > apps/desktop/src-tauri/licenses/LICENSE.txt
+          mkdir -p apps/desktop/src-tauri/native
+          : > apps/desktop/src-tauri/native/better_sqlite3.node
 
       # A-A-10, zweite Hälfte (T-147), berichtigt nach T-164 (A-A-32):
       #
