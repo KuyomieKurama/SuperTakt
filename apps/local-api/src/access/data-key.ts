@@ -7,9 +7,13 @@
  *  - `keys.json` (im Datenordner) lesen und atomar schreiben; beim allerersten Start schreibt der Dienst den Text, den die
  *    Hülle in der vierten Handschlagzeile mitgibt (die Hülle selbst legt im Datenordner nichts an: sonst sähe der Ordnerwechsel
  *    Takt → SuperTakt einen halbfertigen neuen Ordner).
- *  - Den **Wiederherstellungsschlüssel** erzeugen, als Hülle um DK in `keys.json` ablegen und genau einmal anzeigen lassen.
- *    Er wird nirgends gespeichert. Bis die Bestätigung („abgelegt“) vorliegt, gilt er als vorläufig: Startet der Dienst
- *    vorher neu, wird ein neuer erzeugt (der alte wurde nie bestätigt und ist damit ungültig).
+ *  - Den **Wiederherstellungsschlüssel** erzeugen und genau einmal anzeigen lassen. Er wird nirgends gespeichert.
+ *    Zwei Phasen: Der neue Schlüssel samt Hülle um DK liegt zunächst **nur im Speicher** (`pending`); `keys.json` bleibt
+ *    unverändert, ein früherer, bestätigter Schlüssel bleibt gültig. Erst die Bestätigung („abgelegt“) schreibt in EINEM
+ *    atomaren Schreibvorgang die neue Hülle (ersetzt die alte) und `recoveryConfirmed = true`. Startet der Dienst vorher
+ *    neu, verfällt der angezeigte Schlüssel, ohne dass sich an `keys.json` etwas geändert hätte.
+ *    Folge für das erste Einrichten/die Umstellung: Es gibt bis zur ersten Bestätigung keine Wiederherstellungshülle
+ *    (weder in `keys.json` noch in Archiven); der Bestand ist bis dahin nur über Schlüsselspeicher/Passwort zu öffnen.
  *  - Den {@link DataProtector} für alles bereitstellen, was neben der Datenbank liegt (Bildkopien, Dateien, Geheimnisse, Archive).
  *
  * Nicht hier: Passwort setzen/entfernen und Entsperren — siehe `unlock.ts`.
@@ -31,6 +35,7 @@ import {
   wrapWithRecoveryKey,
   type KeyWrap,
   type KeysFile,
+  type RecoveryWrap,
   MIN_PASSWORD_CODE_POINTS,
   sameKey,
   unwrapWithPassword,
@@ -103,12 +108,18 @@ export interface PendingRecoveryKey {
   readonly text: string;
 }
 
+/** Ein erzeugter, noch nicht bestätigter Schlüssel: nur im Speicher, samt der Hülle, die bei der Bestätigung gilt. */
+interface PendingState {
+  readonly text: string;
+  readonly wrap: RecoveryWrap;
+}
+
 export class DataKeyService {
   readonly protector: DataProtector;
   readonly #dataDir: string;
   readonly #dataKey: Buffer;
   #keys: KeysFile;
-  #pending: string | null = null;
+  #pending: PendingState | null = null;
 
   constructor(dataDir: string, dataKey: Uint8Array, keys: KeysFile) {
     if (dataKey.length !== DATA_KEY_LENGTH) throw new Error('Der Datenschlüssel muss 32 Bytes lang sein.');
@@ -131,31 +142,30 @@ export class DataKeyService {
   }
 
   /**
-   * Stellt sicher, dass eine Hülle für einen Wiederherstellungsschlüssel existiert **und** angezeigt werden kann:
-   * Fehlt sie, oder ist sie unbestätigt und der Schlüssel nicht mehr im Speicher (Neustart), entsteht ein neuer.
+   * Stellt sicher, dass ein Wiederherstellungsschlüssel angezeigt werden kann, solange keiner bestätigt ist:
+   * Ist einer bestätigt oder liegt ein noch nicht bestätigter im Speicher, geschieht nichts; sonst entsteht ein neuer
+   * (nur im Speicher, `keys.json` bleibt unverändert).
    */
   ensureRecoveryKey(): void {
-    const present = findWrap(this.#keys, 'recovery') !== undefined;
-    if (present && (this.#keys.recoveryConfirmed || this.#pending !== null)) return;
+    if (this.#pending !== null) return;
+    if (this.#keys.recoveryConfirmed && findWrap(this.#keys, 'recovery') !== undefined) return;
     this.#renew();
   }
 
-  /** Ersetzt den Wiederherstellungsschlüssel durch einen neuen (unbestätigt, bis „abgelegt“). */
+  /**
+   * Erzeugt einen neuen Wiederherstellungsschlüssel — **nur im Speicher**. Bis zur Bestätigung gilt weiter, was in
+   * `keys.json` steht (ein früherer bestätigter Schlüssel entsperrt weiter); ein früher angezeigter, nicht bestätigter
+   * Schlüssel ist damit ersetzt.
+   */
   renewRecoveryKey(): PendingRecoveryKey {
     this.#renew();
-    return { text: this.#pending as string };
+    return { text: (this.#pending as PendingState).text };
   }
 
   #renew(): void {
     const key = newRecoveryKey();
     try {
-      const next: KeysFile = {
-        ...withWrap(this.#keys, wrapWithRecoveryKey(this.#dataKey, key)),
-        recoveryConfirmed: false,
-      };
-      writeKeysFile(this.#dataDir, next);
-      this.#keys = next;
-      this.#pending = formatRecoveryKey(key);
+      this.#pending = { text: formatRecoveryKey(key), wrap: wrapWithRecoveryKey(this.#dataKey, key) };
     } finally {
       key.fill(0);
     }
@@ -234,15 +244,20 @@ export class DataKeyService {
     return { present: findWrap(this.#keys, 'recovery') !== undefined, confirmed: this.#keys.recoveryConfirmed };
   }
 
-  /** Der Schlüssel zum einmaligen Anzeigen; `null`, wenn bestätigt oder (nach Neustart) nicht mehr im Speicher. */
+  /** Der Schlüssel zum einmaligen Anzeigen; `null`, wenn keiner aussteht (bestätigt, oder nach Neustart nicht mehr im Speicher). */
   pendingRecoveryKey(): PendingRecoveryKey | null {
-    return this.#pending === null || this.#keys.recoveryConfirmed ? null : { text: this.#pending };
+    return this.#pending === null ? null : { text: this.#pending.text };
   }
 
-  /** „Abgelegt“. Danach zeigt der Dienst den Schlüssel nie wieder an. */
+  /**
+   * „Abgelegt“. Schreibt die neue Hülle und `recoveryConfirmed = true` in einem atomaren Schritt nach `keys.json`;
+   * erst jetzt ersetzt der neue Schlüssel den früheren. Schlägt das Schreiben fehl, bleibt alles wie vorher (der
+   * Schlüssel bleibt anzeigbar, der Fehler geht an den Aufrufer). Danach zeigt der Dienst den Schlüssel nie wieder an.
+   */
   confirmRecoveryKey(): boolean {
-    if (this.#pending === null) return false;
-    const next: KeysFile = { ...this.#keys, recoveryConfirmed: true };
+    const pending = this.#pending;
+    if (pending === null) return false;
+    const next: KeysFile = { ...withWrap(this.#keys, pending.wrap), recoveryConfirmed: true };
     writeKeysFile(this.#dataDir, next);
     this.#keys = next;
     this.#pending = null;

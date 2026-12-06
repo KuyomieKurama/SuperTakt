@@ -19,26 +19,24 @@ const status = (over: Partial<DataProtectionStatus> = {}): DataProtectionStatus 
 });
 
 /**
- * Ein Dienst im Kleinen, der sich wie `DataKeyService` verhält: „bestätigt“ liegt dauerhaft vor, der Schlüssel nur im
- * Speicher des Prozesses und nur bis zum Neustart.
+ * Ein Dienst im Kleinen, der sich wie `DataKeyService` verhält: „Hülle da“ und „bestätigt“ liegen dauerhaft vor (und
+ * ändern sich erst bei der Bestätigung), der angezeigte Schlüssel nur im Speicher des Prozesses und nur bis zum Neustart.
  */
-function fakeService() {
-  let confirmed = false;
-  let present = false;
+function fakeService(initial: { present?: boolean; confirmed?: boolean } = {}) {
+  let confirmed = initial.confirmed ?? false;
+  let present = initial.present ?? false;
   let pending: string | null = null;
   let counter = 0;
   const current = (): DataProtectionStatus =>
-    status({ recoveryPresent: present, recoveryConfirmed: confirmed, recoveryPending: pending !== null && !confirmed });
+    status({ recoveryPresent: present, recoveryConfirmed: confirmed, recoveryPending: pending !== null });
   const source: RecoveryPromptSource = {
     getStatus: async () => current(),
     showKey: vi.fn(async () => {
-      if (!present || (!confirmed && pending === null)) {
+      if (pending === null) {
         counter += 1;
         pending = `KEY${counter}`;
-        present = true;
-        confirmed = false;
       }
-      return { recoveryKey: pending as string };
+      return { recoveryKey: pending };
     }),
   };
   return {
@@ -47,6 +45,7 @@ function fakeService() {
       pending = null;
     },
     confirm: () => {
+      present = true;
       confirmed = true;
       pending = null;
     },
@@ -75,10 +74,10 @@ describe("Wiederherstellungsschlüssel: wann der Dialog erscheint (REQ-026 D5)",
     const sameSession = await loadRecoveryPrompt(service.source);
     expect(sameSession).toEqual({ recoveryKey: "KEY1", replacesEarlier: false });
 
-    // Neustart ohne Bestätigung: der Dialog erscheint wieder, mit ehrlichem Hinweis auf den ersetzten Schlüssel.
+    // Neustart ohne Bestätigung: der Dialog erscheint wieder (neuer Schlüssel; es gab nie einen gültigen früheren).
     service.restart();
     const afterRestart = await loadRecoveryPrompt(service.source);
-    expect(afterRestart).toEqual({ recoveryKey: "KEY2", replacesEarlier: true });
+    expect(afterRestart).toEqual({ recoveryKey: "KEY2", replacesEarlier: false });
 
     // Bestätigung: nichts mehr anzuzeigen, auch nach einem weiteren Neustart; der Schlüssel wird nicht einmal abgefragt.
     service.confirm();
@@ -89,10 +88,17 @@ describe("Wiederherstellungsschlüssel: wann der Dialog erscheint (REQ-026 D5)",
     expect(vi.mocked(service.source.showKey).mock.calls.length).toBe(showCalls);
   });
 
-  it("zeigt beim allerersten Start (noch keine Hülle) den neuen Schlüssel ohne Ersetzungshinweis", async () => {
+  it("sagt nur dann „früherer Schlüssel bleibt gültig“, wenn es eine Hülle gibt", () => {
     expect(recoveryKeyReplacesEarlier(status({ recoveryPresent: false }))).toBe(false);
-    expect(recoveryKeyReplacesEarlier(status({ recoveryPending: true }))).toBe(false);
-    expect(recoveryKeyReplacesEarlier(status({ recoveryPending: false }))).toBe(true);
+    expect(recoveryKeyReplacesEarlier(status({ recoveryPresent: true }))).toBe(true);
+    expect(recoveryKeyReplacesEarlier(status({ recoveryPresent: true, recoveryPending: true }))).toBe(true);
+  });
+
+  it("nach der Bestätigung eines früheren Schlüssels ist kein Dialog fällig, bis der Meister ausdrücklich einen neuen erzeugt", async () => {
+    const service = fakeService({ present: true, confirmed: true });
+    expect(await loadRecoveryPrompt(service.source)).toBeNull();
+    service.restart();
+    expect(await loadRecoveryPrompt(service.source)).toBeNull();
   });
 
   it("holt den Schlüssel nicht, wenn der Zustand nicht abgefragt werden kann (Fehler wandert zum Aufrufer)", async () => {
@@ -109,5 +115,8 @@ describe("Wiederherstellungsschlüssel: Texte", () => {
     const text = settingsTexts();
     expect(text.recoveryLaterHint.length).toBeGreaterThan(20);
     expect(text.recoveryReplacesEarlier.length).toBeGreaterThan(20);
+    // Der frühere Schlüssel gilt bis zur Bestätigung weiter (zwei Phasen), nicht „nicht mehr“.
+    expect(text.recoveryRenewed).not.toMatch(/gilt nicht mehr|no longer valid/);
+    expect(text.recoveryReplacesEarlier).not.toMatch(/gilt nicht mehr|no longer valid/);
   });
 });

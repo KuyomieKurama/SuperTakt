@@ -47,6 +47,7 @@ describe('verschlüsselte Datensicherung (D6)', () => {
   it('auf einem anderen Bestand nur mit dem Wiederherstellungsschlüssel; ein falscher öffnet nicht', () => {
     const source = service();
     const shown = source.keys.renewRecoveryKey().text;
+    source.keys.confirmRecoveryKey(); // erst bestätigt gilt die Hülle (und kommt in den Archivkopf)
     const file = JSON.parse(JSON.stringify(sealArchive(source.context, ARCHIVE))) as unknown;
 
     const other = service();

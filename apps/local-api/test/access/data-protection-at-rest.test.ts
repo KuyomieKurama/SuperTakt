@@ -237,6 +237,8 @@ describe('Start: Schlüssel, Ordnerwechsel, Passwort (prepareEncryptedData)', ()
     if (!created.ok) return;
     const shown = created.keys.renewRecoveryKey().text;
     expect(shown).not.toBeNull();
+    // Zwei Phasen: erst die Bestätigung „abgelegt“ legt die Hülle in keys.json; vorher öffnet der Schlüssel nichts.
+    expect(created.keys.confirmRecoveryKey()).toBe(true);
     const ok = await prepareEncryptedData({
       dataDir,
       key: { mode: 'recovery', recoveryKey: shown },

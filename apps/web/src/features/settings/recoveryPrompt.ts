@@ -13,11 +13,12 @@ export function recoveryKeyIsDue(status: DataProtectionStatus): boolean {
 }
 
 /**
- * Der Dienst hält einen früher angezeigten, nicht bestätigten Schlüssel nach einem Neustart nicht mehr vor und erzeugt
- * beim Anzeigen deshalb einen neuen; der frühere gilt dann nicht mehr. Das muss der Dialog ehrlich sagen.
+ * Der angezeigte Schlüssel liegt im Dienst nur im Speicher; `keys.json` ändert sich erst bei der Bestätigung. Gibt es
+ * schon eine Hülle (`recoveryPresent`), gilt der frühere Schlüssel weiter, bis der neue bestätigt ist. Das muss der
+ * Dialog ehrlich sagen.
  */
 export function recoveryKeyReplacesEarlier(status: DataProtectionStatus): boolean {
-  return status.recoveryPresent && !status.recoveryPending;
+  return status.recoveryPresent;
 }
 
 export interface RecoveryPromptSource {

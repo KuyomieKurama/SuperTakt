@@ -62,7 +62,7 @@ export function DataProtectionSettings() {
                 onClick={() =>
                   void mutation.run(async () => {
                     setShownKey((await renewRecoveryKey()).recoveryKey);
-                    setReplacesEarlier(false);
+                    setReplacesEarlier(recoveryKeyReplacesEarlier(status));
                     toasts.success(text.recoveryRenewed);
                     loaded.reload();
                   })
