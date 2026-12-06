@@ -464,9 +464,11 @@ prüfen:
   behalten ihre Namen — `identifier` bleibt `de.takt.desktop`, `generator` im Archiv
   bleibt `Takt`, die Kopfzeile bleibt `X-Takt-Token`. **Ausnahme Datenordner (REQ-025/026,
   2026-12-05, auf Wunsch des Meisters):** Der Datenordner heißt `SuperTakt`
-  (`%LOCALAPPDATA%\SuperTakt\`, sonst `~/.local/share/supertakt/`); der alte Ordner `Takt` wird
-  beim ersten Start einmalig verschlüsselt übernommen und erst nach nachgewiesen lesbarer
-  Übernahme entfernt (`docs/verschluesselung.md`). **Klassisch ist der Standard**, die alte
+  (Windows seit REQ-027 `%LOCALAPPDATA%\SuperTakt\Daten\`, getrennt vom Programmordner
+  `%LOCALAPPDATA%\SuperTakt\` des Installers; sonst `~/.local/share/supertakt/`); aus dem alten
+  Ordner `Takt` werden beim ersten Start nur die Datendateien einmalig verschlüsselt übernommen
+  und erst nach nachgewiesen lesbarer Übernahme entfernt, Programmdateien der Vorversion bleiben
+  (`docs/verschluesselung.md`). **Klassisch ist der Standard**, die alte
   Auswahl `clear` wird klassisch dargestellt. Farbmodus und Zeilendichte werden **getrennt**
   gespeichert; eine feste helle oder dunkle Palette wendet ihren Modus an, ohne die Vorliebe
   des Benutzers zu überschreiben. Alle Paletten liegen lokal; zur Laufzeit lädt nichts nach.
