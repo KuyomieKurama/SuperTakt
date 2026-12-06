@@ -109,10 +109,75 @@ export function exportDataArchive(): Promise<unknown> {
   return request<unknown>("/data-transfer/archive");
 }
 
-export function importDataArchive(archive: unknown, recoveryKey?: string): Promise<DataImportSummary> {
+export function importDataArchive(archive: unknown, recoveryKey?: string, skipSafetyBackup = false): Promise<DataImportSummary> {
   return request<DataImportSummary>("/data-transfer/archive", {
     method: "POST",
-    body: recoveryKey === undefined || recoveryKey.trim() === "" ? { archive } : { archive, recoveryKey: recoveryKey.trim() },
+    body: {
+      archive,
+      ...(recoveryKey === undefined || recoveryKey.trim() === "" ? {} : { recoveryKey: recoveryKey.trim() }),
+      ...(skipSafetyBackup ? { skipSafetyBackup: true } : {}),
+    },
+  });
+}
+
+/* Wiederkehrende Sicherungen (REQ-028)                                 */
+
+export type BackupWarning = "never" | "local-failed" | "local-overdue" | "extra-failed";
+
+export interface BackupListEntry {
+  readonly name: string;
+  readonly takenAt: Timestamp;
+  readonly bytes: number;
+}
+
+export interface BackupStatus {
+  readonly available: boolean;
+  readonly keepDaily: number;
+  readonly keepWeekly: number;
+  readonly keepMonthly: number;
+  readonly warnAfterDays: number;
+  readonly extraDirectory: string | null;
+  readonly localVerifiedAt: Timestamp | null;
+  readonly localError: ServiceText | null;
+  readonly extraVerifiedAt: Timestamp | null;
+  readonly extraError: ServiceText | null;
+  readonly warnings: readonly BackupWarning[];
+  readonly backups: readonly BackupListEntry[];
+}
+
+export interface BackupSettingsUpdate {
+  readonly keepDaily?: number;
+  readonly keepWeekly?: number;
+  readonly keepMonthly?: number;
+  readonly warnAfterDays?: number;
+  readonly extraDirectory?: string | null;
+}
+
+export function getBackups(): Promise<BackupStatus> {
+  return request<BackupStatus>("/backups");
+}
+
+export function updateBackupSettings(body: BackupSettingsUpdate): Promise<BackupStatus> {
+  return request<BackupStatus>("/backups/settings", { method: "PUT", body });
+}
+
+export function runBackupNow(): Promise<{ readonly fileName: string | null; readonly extra: "not-configured" | "ok" | "failed" }> {
+  return request("/backups/run", { method: "POST", body: { reason: "manual" } });
+}
+
+/** Sicherung beim Beenden (A2). Der Dienst überspringt sie, wenn gerade eine gelang. */
+export function backupBeforeQuit(signal: AbortSignal): Promise<unknown> {
+  return request("/backups/run", { method: "POST", body: { reason: "exit" }, signal });
+}
+
+export function restoreBackup(fileName: string, recoveryKey: string, skipSafetyBackup: boolean): Promise<DataImportSummary> {
+  return request<DataImportSummary>("/backups/restore", {
+    method: "POST",
+    body: {
+      fileName,
+      ...(recoveryKey.trim() === "" ? {} : { recoveryKey: recoveryKey.trim() }),
+      ...(skipSafetyBackup ? { skipSafetyBackup: true } : {}),
+    },
   });
 }
 
@@ -153,17 +218,28 @@ export function removeDataPassword(password: string): Promise<DataProtectionStat
 
 export function importTodoistFiles(
   files: readonly { readonly name: DraftText; readonly content: DraftText }[],
+  skipSafetyBackup = false,
 ): Promise<DataImportSummary> {
   return request<DataImportSummary>("/data-transfer/todoist", {
     method: "POST",
-    body: { files },
+    body: { files, ...(skipSafetyBackup ? { skipSafetyBackup: true } : {}) },
   });
 }
 
-export function importSuperProductivity(backup: unknown, excludeTransferred = true, callPattern?: string): Promise<DataImportSummary> {
+export function importSuperProductivity(
+  backup: unknown,
+  excludeTransferred = true,
+  callPattern?: string,
+  skipSafetyBackup = false,
+): Promise<DataImportSummary> {
   return request<DataImportSummary>("/data-transfer/super-productivity", {
     method: "POST",
-    body: { backup, excludeTransferred, ...(callPattern === undefined ? {} : { callPattern }) },
+    body: {
+      backup,
+      excludeTransferred,
+      ...(callPattern === undefined ? {} : { callPattern }),
+      ...(skipSafetyBackup ? { skipSafetyBackup: true } : {}),
+    },
   });
 }
 

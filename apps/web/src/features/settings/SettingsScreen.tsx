@@ -23,6 +23,7 @@ import { ScreenHeader } from "../../shared/ui/ScreenHeader";
 import { AddinSettings } from "./AddinSettings";
 import { DataTransferSettings } from "./DataTransferSettings";
 import { DataProtectionSettings } from "./DataProtectionSettings";
+import { BackupSettings } from "./BackupSettings";
 import { DefaultTagSettings } from "./DefaultTagSettings";
 import { ExportSettings } from "./ExportSettings";
 import { StatusSettings } from "./StatusSettings";
@@ -239,7 +240,7 @@ function SettingsAreaPanel({ area }: { readonly area: SettingsArea }) {
     case "export":
       return <ExportSettings />;
     case "daten":
-      return <><DataProtectionSettings /><DataTransferSettings /></>;
+      return <><DataProtectionSettings /><BackupSettings /><DataTransferSettings /></>;
     case "tags":
       return structure.state.status === "ready" ? <>
         <DefaultTagSettings />

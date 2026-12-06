@@ -121,7 +121,7 @@ export function startupProblems(state: ShellStateSnapshot): readonly string[] {
  * sind lang genug fuer einen ausgelasteten Rechner und kurz genug, um nicht
  * fuer Absicht gehalten zu werden.
  */
-const QUIT_GRACE_MS = 5_000;
+export const QUIT_GRACE_MS = 5_000;
 
 /**
  * Was aus dem Versuch geworden ist, Takt zu beenden.

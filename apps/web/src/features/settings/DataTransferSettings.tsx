@@ -17,6 +17,7 @@ import {
 import { ServiceText } from "../../shared/ui/ServiceText";
 import { InfoHint } from "../../shared/ui/InfoHint";
 import { settingsTexts } from "./texts";
+import { backupTexts } from "./backupTexts";
 /* Daten — Sicherung, Wiederherstellung und Fremdimport                 */
 
 function saveJsonFile(value: unknown): void {
@@ -63,6 +64,7 @@ export function DataTransferSettings() {
   };
   const [pendingArchive, setPendingArchive] = useState<unknown | null>(null);
   const [restoreKey, setRestoreKey] = useState("");
+  const [skipSafetyBackup, setSkipSafetyBackup] = useState(false);
   const [result, setResult] = useState<DataImportSummary | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
 
@@ -93,7 +95,8 @@ export function DataTransferSettings() {
   const restoreArchive = (): void => {
     if (pendingArchive === null) return;
     void mutation.run(async () => {
-      const summary = await importDataArchive(pendingArchive, restoreKey);
+      const summary = await importDataArchive(pendingArchive, restoreKey, skipSafetyBackup);
+      setSkipSafetyBackup(false);
       setPendingArchive(null);
       setRestoreKey("");
       refreshAfterImport(summary);
@@ -105,7 +108,7 @@ export function DataTransferSettings() {
     setFileError(null);
     void mutation.run(async () => {
       const selected = await Promise.all([...files].map(async (file) => ({ name: file.name, content: await file.text() })));
-      refreshAfterImport(await importTodoistFiles(selected));
+      refreshAfterImport(await importTodoistFiles(selected, skipSafetyBackup));
     });
   };
 
@@ -113,7 +116,7 @@ export function DataTransferSettings() {
     const file = files?.[0];
     if (file === undefined) return;
     setFileError(null);
-    void mutation.run(async () => refreshAfterImport(await importSuperProductivity(await readJson(file), excludeTransferred, callPattern)));
+    void mutation.run(async () => refreshAfterImport(await importSuperProductivity(await readJson(file), excludeTransferred, callPattern, skipSafetyBackup)));
   };
 
   return (
@@ -128,6 +131,10 @@ export function DataTransferSettings() {
           disabled={mutation.busy}
           hint={text.restoreRecoveryKeyHint}
         />
+        <label className="choice__option">
+          <input type="checkbox" checked={skipSafetyBackup} disabled={mutation.busy} onChange={event => setSkipSafetyBackup(event.target.checked)} />
+          <span>{backupTexts().skipSafety}</span>
+        </label>
         <div className="data-transfer__actions">
           <Button variant="primary" iconStart="download" loading={mutation.busy} onClick={exportArchive}>{text.downloadBackup}</Button>
           <Button iconStart="folder-open" disabled={mutation.busy} onClick={() => archiveInput.current?.click()}>{text.restoreBackup}</Button>

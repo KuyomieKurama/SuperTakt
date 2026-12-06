@@ -60,6 +60,7 @@ import { ServiceNotReadyError, waitForService } from "./serviceStartup";
 import { foreignText, foreignTextFrom } from "../lib/foreign";
 import type { ShellStateSnapshot, UserNameFinding } from "./ShellStatus";
 import { appTexts } from "./texts";
+import { backupBeforeQuit } from "../features/settings/api";
 
 /**
  * Das Ergebnis des Ordnerauswahldialogs, unter dem Namen der Hülle.
@@ -286,10 +287,25 @@ export async function unlockService(kind: UnlockKind, secret: string): Promise<v
   await shell.unlock(kind, secret);
 }
 
+/**
+ * Höchstens so lange wartet das Beenden auf die Sicherung (REQ-028 A2). Die Frist der Oberfläche für „Takt beenden“
+ * beträgt 5 Sekunden (`QUIT_GRACE_MS`); danach käme die Hilfe bei hängendem Beenden. Die Sicherung bekommt davon weniger als
+ * zwei Drittel, damit das Beenden selbst Zeit behält.
+ */
+export const QUIT_BACKUP_MAX_MS = 3_000;
+
 export async function quitApplication(): Promise<void> {
   const shell = await loadShell();
   if (shell === null || !shell.isShellAvailable()) {
     throw new Error(appTexts().noShell.quit);
+  }
+  // Ein Fehlschlag oder eine Zeitüberschreitung hält das Beenden nie auf (Q2). Bricht die Frist ab, während der Dienst
+  // noch schreibt, bleibt höchstens eine unfertige `.tmp`-Datei; der nächste Lauf räumt sie weg, und die Sicherung des
+  // Tages holt der nächste Start nach.
+  try {
+    await backupBeforeQuit(AbortSignal.timeout(QUIT_BACKUP_MAX_MS));
+  } catch {
+    // Sicherung nicht gelungen: Der Status in den Einstellungen zeigt es beim nächsten Start.
   }
   await shell.quit();
 }
