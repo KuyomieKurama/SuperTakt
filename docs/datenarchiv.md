@@ -19,7 +19,11 @@ Die automatischen Sicherungen sind genau diese verschlüsselte Datei (`exportDat
 `openArchive` und `importDataArchive` lesen sie unverändert, ein fremder Bestand braucht den Wiederherstellungsschlüssel.
 
 - **Schreiben:** temporäre Datei `….json.tmp` im selben Ordner, `fsync`, Umbenennen (atomar); ein Abbruch hinterlässt höchstens die
-  `.tmp`-Datei, die der nächste Lauf entfernt (nur Dateien mit diesem Namensmuster).
+  `.tmp`-Datei, die der nächste Lauf entfernt (nur Dateien mit diesem Namensmuster). Der endgültige Name wird vorab exklusiv
+  reserviert (leere Datei, nie eine bestehende ersetzen); diese **leere Platzhalterdatei ist kurz sichtbar**, bevor die fertige Datei
+  darübergelegt wird. Externe Werkzeuge (Kopia, restic, Windows-Sicherung) sollten eine solche Datei ignorieren oder beim nächsten
+  Lauf neu erfassen; ein liegengebliebener Platzhalter eines Abbruchs wird vom nächsten Lauf entfernt, und leere Dateien zählen
+  nie als Sicherung.
 - **Prüfen:** Datei erneut lesen, Prüfsumme gegen das Geschriebene, Hülle öffnen, Archiv lesen (`parseArchive`), Zeilenzahlen aller
   Tabellen sowie Bilder und Dateien gegen die Quelle. Erst dann gilt die Sicherung als gelungen; sonst wird sie gelöscht und der
   Fehlschlag gemeldet.

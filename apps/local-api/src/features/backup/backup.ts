@@ -152,7 +152,7 @@ async function copyToExtra(
     const digest = sha256(bytes);
     let found: string | null = null;
     const sameSize = (await env.files.list(directory)).filter((file) => file.bytes === bytes.length && parseBackupName(file.name) !== null);
-    for (const candidate of [...sameSize].sort((x) => (x.name === fileName ? -1 : 1))) {
+    for (const candidate of [...sameSize].sort((x, y) => Number(y.name === fileName) - Number(x.name === fileName))) {
       if (sha256(await env.files.read(directory, candidate.name)) === digest) {
         found = candidate.name;
         break;
