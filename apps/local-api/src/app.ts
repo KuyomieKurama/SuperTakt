@@ -61,6 +61,7 @@ import { createEmailAttachmentIntake } from './features/todos/email-attachments.
 import { createSearchRoutes, createTodoRoutes } from './features/todos/routes.ts';
 import { createVersionRoutes } from './features/version/routes.ts';
 import { createDataProtectionRoutes } from './features/data-protection/routes.ts';
+import { createBackupRoutes } from './features/backup/routes.ts';
 import { createDataTransferRoutes } from './features/data-transfer/routes.ts';
 import type { VersionCheckState } from './features/version/version.ts';
 
@@ -313,6 +314,7 @@ export function createApp(runtime: AccessRuntime, options: AppOptions = {}): Hon
     api.route('/settings', createSettingsRoutes(context));
     api.route('/data-transfer', createDataTransferRoutes(context));
     api.route('/data-protection', createDataProtectionRoutes(context));
+    api.route('/backups', createBackupRoutes(context));
 
     /**
      * Die schmale Fläche des Outlook-Add-ins (T-019, RR-1).

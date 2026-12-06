@@ -169,6 +169,10 @@ tags:
     description: Anwendungseinstellungen, Standard-Tags (A-9, E-011).
   - name: Daten
     description: Vollständige Datensicherung und Migration aus Fremdsystemen (A-20.*).
+  - name: Sicherungen
+    description: |
+      Wiederkehrende, verschlüsselte Sicherungen (REQ-028): Ordner `Sicherungen` im Datenordner, optional ein zweiter
+      frei gewählter Ordner, Aufbewahrung, Status und Wiederherstellen.
   - name: Datenschutz
     description: |
       Verschlüsselung der Daten im Ruhezustand (REQ-026): Zustand, Wiederherstellungsschlüssel, Passwort. Der
@@ -4633,6 +4637,9 @@ paths:
                   description: |
                     Nur für eine verschlüsselte Sicherung aus einem **anderen** Datenbestand: der
                     Wiederherstellungsschlüssel dieses Bestands. Wird für diesen einen Vorgang benutzt und nicht abgelegt.
+                skipSafetyBackup:
+                  type: boolean
+                  description: Ohne die vorherige Sicherung des aktuellen Stands einspielen (nur nach ausdrücklicher Rückfrage beim Benutzer).
       responses:
         '200':
           description: Bestand wiederhergestellt.
@@ -4646,6 +4653,7 @@ paths:
         '400': { $ref: '#/components/responses/TokenInUrl' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/OriginRejected' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
@@ -4673,6 +4681,9 @@ paths:
                     properties:
                       name: { type: string, minLength: 1, maxLength: 260 }
                       content: { type: string, maxLength: 16777216 }
+                skipSafetyBackup:
+                  type: boolean
+                  description: Ohne die vorherige Sicherung des aktuellen Stands einspielen (nur nach ausdrücklicher Rückfrage beim Benutzer).
       responses:
         '200':
           description: Aufgaben und Strukturen ergänzt.
@@ -4686,6 +4697,7 @@ paths:
         '400': { $ref: '#/components/responses/TokenInUrl' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/OriginRejected' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
@@ -4706,6 +4718,9 @@ paths:
                 backup: {}
                 excludeTransferred: { type: boolean, default: true }
                 callPattern: { type: string, maxLength: 512 }
+                skipSafetyBackup:
+                  type: boolean
+                  description: Ohne die vorherige Sicherung des aktuellen Stands einspielen (nur nach ausdrücklicher Rückfrage beim Benutzer).
       responses:
         '200':
           description: Aufgaben und Strukturen ergänzt.
@@ -4719,6 +4734,145 @@ paths:
         '400': { $ref: '#/components/responses/TokenInUrl' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/OriginRejected' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /backups:
+    get:
+      tags: [Sicherungen]
+      operationId: getBackups
+      summary: Einstellungen, Stand und Liste der wiederkehrenden Sicherungen
+      description: |
+        Liest nur. Der Stand (`localVerifiedAt`, `extraVerifiedAt`) nennt die letzte **geprüfte** Sicherung je Ort;
+        `warnings` sagt, was die Oberfläche deutlich zeigen soll. Meldungen enthalten nie einen Pfad (Q1).
+      responses:
+        '200':
+          description: Status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/BackupStatus' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+
+  /backups/settings:
+    put:
+      tags: [Sicherungen]
+      operationId: updateBackupSettings
+      summary: Aufbewahrung, Warnfrist und zusätzlichen Ordner einstellen
+      description: |
+        Nur die genannten Felder ändern sich. `extraDirectory` ist ein vollständiger Pfad (Laufwerk oder UNC) und nie der
+        Ordner `Sicherungen` im Datenordner; `null` oder leer schaltet den zweiten Ort ab.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                keepDaily: { type: integer, minimum: 1, maximum: 365 }
+                keepWeekly: { type: integer, minimum: 0, maximum: 520 }
+                keepMonthly: { type: integer, minimum: 0, maximum: 240 }
+                warnAfterDays: { type: integer, minimum: 1, maximum: 365 }
+                extraDirectory: { type: [string, 'null'], maxLength: 4096 }
+      responses:
+        '200':
+          description: Neuer Status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/BackupStatus' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /backups/run:
+    post:
+      tags: [Sicherungen]
+      operationId: runBackup
+      summary: Jetzt sichern (von Hand oder beim Beenden)
+      description: |
+        Schreibt eine verschlüsselte Sicherung, prüft sie und bedient den zweiten Ort. Mit `reason: exit` entfällt sie,
+        wenn in den letzten 10 Minuten eine gelang (`fileName` ist dann `null`). Die Anwendung wartet beim Beenden
+        höchstens wenige Sekunden darauf.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, enum: [manual, exit] }
+      responses:
+        '200':
+          description: Gelungen. `extra` sagt, wie es am zweiten Ort ausging.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [fileName, extra]
+                    properties:
+                      fileName: { type: [string, 'null'] }
+                      extra: { type: string, enum: [not-configured, ok, failed] }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /backups/restore:
+    post:
+      tags: [Sicherungen]
+      operationId: restoreBackup
+      summary: Eine Sicherung aus dem Ordner „Sicherungen“ einspielen
+      description: |
+        Sichert zuerst den aktuellen Stand und ersetzt dann den Bestand durch die gewählte Sicherung (wie
+        `importDataArchive`). Scheitert die Sicherung davor, antwortet der Dienst mit `409` und ändert nichts, außer
+        `skipSafetyBackup` ist gesetzt. Eine Sicherung aus fremdem Bestand verlangt `recoveryKey`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fileName]
+              properties:
+                fileName: { type: string, minLength: 1, maxLength: 260 }
+                recoveryKey: { type: string, maxLength: 512 }
+                skipSafetyBackup: { type: boolean }
+      responses:
+        '200':
+          description: Bestand wiederhergestellt.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/DataImportSummary' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
@@ -5091,6 +5245,33 @@ components:
         sealed:
           type: string
           description: Base64 der Hülle (`TAKTENC`, AES-256-GCM, an den Datenschlüssel gebunden).
+
+    BackupStatus:
+      type: object
+      required: [available, keepDaily, keepWeekly, keepMonthly, warnAfterDays, extraDirectory, localVerifiedAt, localError, extraVerifiedAt, extraError, warnings, backups]
+      properties:
+        available: { type: boolean, description: 'false in Prüfpfaden ohne Datenordner.' }
+        keepDaily: { type: integer }
+        keepWeekly: { type: integer }
+        keepMonthly: { type: integer }
+        warnAfterDays: { type: integer }
+        extraDirectory: { type: [string, 'null'] }
+        localVerifiedAt: { type: [string, 'null'], description: 'Zeitpunkt der letzten geprüften Sicherung im Ordner Sicherungen.' }
+        localError: { type: [string, 'null'], description: 'Satz zum letzten Fehlschlag, ohne Pfad.' }
+        extraVerifiedAt: { type: [string, 'null'] }
+        extraError: { type: [string, 'null'] }
+        warnings:
+          type: array
+          items: { type: string, enum: [never, local-failed, local-overdue, extra-failed] }
+        backups:
+          type: array
+          items:
+            type: object
+            required: [name, takenAt, bytes]
+            properties:
+              name: { type: string }
+              takenAt: { type: string }
+              bytes: { type: integer }
 
     DataProtectionStatus:
       type: object

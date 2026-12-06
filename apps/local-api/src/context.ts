@@ -40,6 +40,7 @@
 
 import type {
   AttachmentBlobPort,
+  BackupFilesPort,
   ClockPort,
   DirectoryInsightPort,
   FilePort,
@@ -96,6 +97,16 @@ export interface AppContext {
    * Klartext und die Routen des Datenschutzes antworten mit `conflict`.
    */
   readonly dataKeys?: DataKeyService;
+  /**
+   * Wo und wie die wiederkehrenden Sicherungen liegen (REQ-028): der Ordner `Sicherungen` im Datenordner, der
+   * Dateizugriff darauf und die Zeitzone, in der ein „Tag“ zählt. Fehlt er (Prüfpfade ohne Datenordner), gibt es
+   * keine Sicherungen und kein Einspielen wartet auf eine.
+   */
+  readonly backups?: {
+    readonly directory: string;
+    readonly files: BackupFilesPort;
+    readonly timeZone: string;
+  };
   /**
    * Der Windows-Benutzername (E-010, E-042).
    *

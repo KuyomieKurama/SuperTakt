@@ -1,6 +1,9 @@
+import { join } from 'node:path';
+
 import type { Hono } from 'hono';
 
 import {
+  createBackupFilesPort,
   createClockPort,
   createFilePort,
   createSystemPort,
@@ -24,6 +27,7 @@ import { createLogger, type Logger } from './logger.ts';
 import type { AccessRuntime } from './runtime.ts';
 import type { TaktEnv } from './http/guards.ts';
 import type { AppContext } from './context.ts';
+import { BACKUP_FOLDER } from './features/backup/backup.ts';
 import type { ExportFaultInjection } from './features/export/export.ts';
 import { createVersionChecker, type VersionChecker } from './features/version/version.ts';
 import type { ReleaseSourcePort } from './features/version/source.ts';
@@ -174,6 +178,16 @@ export function compose(options: CompositionOptions): Composition {
           // anderen Empfänger (T-159, A-A-18).
           attachmentBlobs: createAttachmentBlobPort(options.appDataDir ?? null, logger, options.dataKeys?.protector ?? null),
           ...(options.dataKeys === undefined ? {} : { dataKeys: options.dataKeys }),
+          // REQ-028: Die Sicherungen liegen im Datenordner. Ohne Datenordner (`:memory:`, Prüfpfade) gibt es sie nicht.
+          ...(options.appDataDir === undefined
+            ? {}
+            : {
+                backups: {
+                  directory: join(options.appDataDir, BACKUP_FOLDER),
+                  files: createBackupFilesPort(),
+                  timeZone: options.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+                },
+              }),
           // Derselbe Protokollschreiber, den auch der Blob-Port bekommt. Er
           // steht im Zusammenhang für den einen Fall, den kein Adapter melden
           // kann: eine Entfernung, die **unterbleibt**, weil die

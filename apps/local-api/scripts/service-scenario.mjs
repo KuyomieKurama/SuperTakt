@@ -1188,6 +1188,13 @@ export async function runScenario() {
     await record('renewRecoveryKey', 'POST', '/data-protection/recovery-key/renew', '/data-protection/recovery-key/renew', {});
     await record('setDataPassword', 'PUT', '/data-protection/password', '/data-protection/password', { password: 'Szenario-Passwort-1' });
     await record('removeDataPassword', 'POST', '/data-protection/password/remove', '/data-protection/password/remove', { password: 'Szenario-Passwort-1' });
+    // Wiederkehrende Sicherungen (REQ-028): Stand, Einstellung, eine Sicherung von Hand, Wiederherstellen.
+    await record('getBackups', 'GET', '/backups', '/backups');
+    await record('updateBackupSettings', 'PUT', '/backups/settings', '/backups/settings', { keepDaily: 5 });
+    const ranBackup = await record('runBackup', 'POST', '/backups/run', '/backups/run', { reason: 'manual' });
+    await record('restoreBackup', 'POST', '/backups/restore', '/backups/restore', {
+      fileName: ranBackup.body?.data?.fileName ?? 'SuperTakt-Sicherung-20000101T000000Z.json',
+    });
     await record('importTodoist', 'POST', '/data-transfer/todoist', '/data-transfer/todoist', {
       files: [{
         name: 'Migration.csv',

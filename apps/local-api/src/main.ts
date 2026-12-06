@@ -12,6 +12,7 @@
  * (B-1.6 Punkt 1). Wer hier ein `process.argv` einbaut, hebt das auf.
  */
 
+import { startBackupScheduler } from './features/backup/scheduler.ts';
 import { createAdaptorServer } from '@hono/node-server';
 import { homedir } from 'node:os';
 import type { AddressInfo } from 'node:net';
@@ -679,6 +680,9 @@ export async function main(options: MainOptions = {}): Promise<void> {
    */
   versionCheck.start();
 
+  // REQ-028: Die wiederkehrenden Sicherungen. Fehler darin stören weder Start noch Arbeit (Q2); sie stehen in den Einstellungen.
+  const backupScheduler = context === null ? null : startBackupScheduler(context);
+
   // Ist die Hülle weg, endet der Dienst. Ein verwaister Sidecar mit
   // Datenbankzugriff und ohne Fenster ist genau das, was B-1.6 verhindert.
   //
@@ -701,6 +705,7 @@ export async function main(options: MainOptions = {}): Promise<void> {
      * Zeitgeber weg; beides ist unabhängig davon, ob gerade eine Anfrage läuft.
      */
     versionCheck.stop();
+    backupScheduler?.stop();
     taskpane?.close();
     context?.attachmentBlobs.clearOpenCopies();
     database?.close();

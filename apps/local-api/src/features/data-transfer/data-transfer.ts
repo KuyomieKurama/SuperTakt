@@ -277,7 +277,7 @@ function isValidArchivedName(value: ArchiveScalar | undefined, rule: ArchivedNam
  *
  * Alles andere — 0, 7, `"6"`, fehlend — wird **abgewiesen und nicht geraten**.
  */
-function parseArchive(value: unknown): UseCaseResult<TaktDataArchive> {
+export function parseArchive(value: unknown): UseCaseResult<TaktDataArchive> {
   const root = record(value);
   const version = root?.['schemaVersion'];
   if (

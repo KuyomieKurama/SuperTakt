@@ -22,6 +22,7 @@ import { REQUEST_SCHEMAS as SETTINGS_SCHEMAS } from '../src/features/settings/ro
 import { REQUEST_SCHEMAS as ADDIN_SCHEMAS } from '../src/routes/addin/schema.ts';
 import { REQUEST_SCHEMAS as DATA_TRANSFER_SCHEMAS } from '../src/features/data-transfer/routes.ts';
 import { REQUEST_SCHEMAS as DATA_PROTECTION_SCHEMAS } from '../src/features/data-protection/routes.ts';
+import { REQUEST_SCHEMAS as BACKUP_SCHEMAS } from '../src/features/backup/routes.ts';
 import {
   FORBIDDEN_NAME_CHARACTERS,
   POOL_RULE_AXIS_IDS,
@@ -336,6 +337,7 @@ const REQUEST_SCHEMAS = {
   ...SETTINGS_SCHEMAS,
   ...DATA_TRANSFER_SCHEMAS,
   ...DATA_PROTECTION_SCHEMAS,
+  ...BACKUP_SCHEMAS,
   // Seit T-149 führt auch die Add-in-Tür ihre eigene Aufstellung. Bis dahin
   // standen hier zwei Einzelimporte mit dem Vermerk „liegen in fremder Hoheit
   // und führen kein `REQUEST_SCHEMAS`" — er stimmte seit jener Aufgabe nicht
