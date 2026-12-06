@@ -32,6 +32,19 @@ offen ist, statt eine Null anzuzeigen.
 öffnet sich die globale Suche von jeder Ansicht aus. `Escape` schließt sie wieder. Was sie findet,
 steht weiter unten unter „Suchen und filtern".
 
+## Fenster- und Anwendungsmenü
+
+Die oberste Leiste ist auf Windows und Linux in SuperTakt selbst gezeichnet. Links stehen Marke
+und die Menüs **SuperTakt**, **Bearbeiten** und **Hilfe**; rechts liegen **Minimieren**,
+**Maximieren/Wiederherstellen** und **Schließen**. Schließen verhält sich wie das Fensterkreuz und
+führt daher stets den geordneten Beenden-Weg der Anwendung aus.
+
+Mit `Alt` oder `F10` erhält die Menüleiste den Fokus. Die Pfeiltasten wechseln Menüs und Einträge,
+`Pos1`/`Ende` springen im geöffneten Menü, `Eingabe` oder Leertaste führt aus und `Escape` schließt
+das Menü. Die sichtbaren Kürzel gelten direkt: etwa `Strg+,` für Einstellungen und `Strg+Q` zum
+Beenden; auf macOS sind es die entsprechenden `⌘`-Kürzel. macOS behält zusätzlich seine globale
+System-Menüleiste, damit die dort erwarteten Standardkürzel verfügbar bleiben.
+
 ## Das Dashboard
 
 Das Dashboard gibt einen schnellen Überblick, ohne dass man dafür eine andere Ansicht öffnen muss:

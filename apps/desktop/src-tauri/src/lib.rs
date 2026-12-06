@@ -12,7 +12,7 @@ mod quit;
 mod release;
 mod sidecar;
 
-use tauri::{Emitter, Manager, RunEvent, WindowEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
 
 use appdata::DirectoryReport;
 use identity::OsUser;

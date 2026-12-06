@@ -101,6 +101,9 @@ interface ShellModule {
   shellState(): Promise<ShellStateSnapshot>;
   osUser(): Promise<OsUser>;
   quit(): Promise<void>;
+  openSettings(): Promise<void>;
+  openAbout(): Promise<void>;
+  onShellEvent(event: "takt://einstellungen-oeffnen" | "takt://ueber-oeffnen", handler: () => void): Promise<() => void>;
   onQuitRequested(handler: () => void): Promise<() => void>;
   quitAcknowledge(): Promise<void>;
   quitCancel(): Promise<void>;
@@ -321,6 +324,25 @@ export async function subscribeQuitRequests(handler: () => void): Promise<() => 
   const shell = await loadShell();
   if (shell === null || !shell.isShellAvailable()) return () => undefined;
   return shell.onQuitRequested(handler);
+}
+
+/** Die eigene Menüleiste sendet dieselben Ereignisse wie die native macOS-Rückfallebene. */
+export async function requestSettings(): Promise<void> {
+  const shell = await loadShell();
+  if (shell === null || !shell.isShellAvailable()) throw new Error(appTexts().noShell.quit);
+  await shell.openSettings();
+}
+
+export async function requestAbout(): Promise<void> {
+  const shell = await loadShell();
+  if (shell === null || !shell.isShellAvailable()) throw new Error(appTexts().noShell.quit);
+  await shell.openAbout();
+}
+
+export async function subscribeShellEvent(event: "takt://einstellungen-oeffnen" | "takt://ueber-oeffnen", handler: () => void): Promise<() => void> {
+  const shell = await loadShell();
+  if (shell === null || !shell.isShellAvailable()) return () => undefined;
+  return shell.onShellEvent(event, handler);
 }
 
 let answeringQuitRequest = false;

@@ -3,7 +3,8 @@
  * Rust-Befehle und Antworttypen müssen mit dieser Schnittstelle übereinstimmen. */
 
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { emit, listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { parseIdleActivity, type IdleActivity } from './idleActivity';
 export type { IdleActivity, IdlePeriod } from './idleActivity';
 
@@ -313,6 +314,34 @@ export async function onQuitRequested(handler: () => void): Promise<() => void> 
   const unlisten = await listen<null>(SHELL_EVENTS.quitRequested, () => handler());
   return unlisten;
 }
+
+/** Meldet die Einstellungen über denselben Ereignisnamen wie die native macOS-Menüleiste. */
+export async function openSettings(): Promise<void> {
+  requireShell();
+  await emit(SHELL_EVENTS.openSettings);
+}
+
+/** Meldet „Über SuperTakt" über denselben Ereignisnamen wie die native macOS-Menüleiste. */
+export async function openAbout(): Promise<void> {
+  requireShell();
+  await emit(SHELL_EVENTS.openAbout);
+}
+
+/** Meldet ein Anwendungsmenü-Ereignis an die Oberfläche und liefert einen Abmelder zurück. */
+export async function onShellEvent(event: typeof SHELL_EVENTS.openSettings | typeof SHELL_EVENTS.openAbout, handler: () => void): Promise<() => void> {
+  requireShell();
+  return listen<null>(event, () => handler());
+}
+
+/** Die drei explizit freigegebenen Fensteraktionen der eigenen M2-Leiste. */
+export const windowControls = {
+  minimize: async (): Promise<void> => { requireShell(); await getCurrentWindow().minimize(); },
+  toggleMaximize: async (): Promise<void> => { requireShell(); await getCurrentWindow().toggleMaximize(); },
+  close: async (): Promise<void> => { requireShell(); await getCurrentWindow().close(); },
+  isMaximized: async (): Promise<boolean> => { requireShell(); return getCurrentWindow().isMaximized(); },
+  onResized: async (handler: () => void): Promise<() => void> => { requireShell(); return getCurrentWindow().onResized(handler); },
+  onFocusChanged: async (handler: (focused: boolean) => void): Promise<() => void> => { requireShell(); return getCurrentWindow().onFocusChanged((event) => handler(event.payload)); },
+};
 
 /** Bestätigt der Hülle, dass die Oberfläche die Beenden-Anforderung führt; danach bremst die Hülle nicht mehr. */
 export async function quitAcknowledge(): Promise<void> {

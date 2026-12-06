@@ -108,8 +108,9 @@
 .app {
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
-  grid-template-rows: auto auto auto minmax(0, 1fr);
+  grid-template-rows: var(--windowbar-height) auto auto auto minmax(0, 1fr);
   grid-template-areas:
+    "title  title"
     "notice notice"
     "update update"
     "side   head"
@@ -132,6 +133,8 @@
      Eine feste Hoehe und keine Untergrenze: Sonst waechst der Kopf, sobald der
      Timer laeuft, und der Inhaltsbereich springt nach unten. */
   --app-header-height: calc(var(--control-height-lg) + 2 * var(--space-2));
+  /* REQ-029: eigene Fensterleiste, aus den vorhandenen Takt-Tokens gerechnet. */
+  --windowbar-height: calc(var(--control-height-lg) + 2 * var(--space-2));
 
   /* Dieselbe Ueberlegung auf der waagerechten Achse (T-065): Der Timer
      wechselt seine Breite, wenn er startet und stoppt. Sein Fach bekommt den
@@ -159,6 +162,75 @@
      Lesers aufloest, nicht am Ort des Schreibers. */
   --screen-inset: var(--space-6);
 }
+
+/* REQ-029: Die eigene Fensterzeile ist ein Rasterkind oberhalb der bisherigen
+   App-Shell. Nur ihre leere Mitte darf Tauri zum Ziehen verwenden. */
+.windowbar {
+  grid-area: title;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  height: var(--windowbar-height);
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+}
+
+.windowbar__brand {
+  display: flex;
+  flex: 0 0 11rem;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-inline: var(--space-3);
+  color: var(--text-primary);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+}
+
+.windowbar__brand img { width: 1.75rem; height: 1.75rem; flex: none; }
+.windowbar__menubar { display: flex; align-items: center; gap: var(--space-1); padding-inline-start: var(--space-2); }
+.windowbar__menu-trigger {
+  min-height: var(--control-height-md);
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.windowbar__menu-trigger:hover, .windowbar__menu-trigger[data-state="open"] { background-color: var(--bg-hover); color: var(--text-primary); }
+.windowbar__menu-trigger:active { background-color: var(--bg-active); }
+.windowbar__menu-trigger:focus-visible, .windowbar__control:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: calc(-1 * var(--focus-ring-offset)); }
+.windowbar__menu { animation: popover-in var(--motion-base) var(--ease-out); }
+.windowbar__menu .menu__item-icon { display: none; }
+.windowbar__drag { flex: 1 1 1.5rem; min-width: 1.5rem; }
+.windowbar__controls { display: flex; flex: 0 0 auto; }
+.windowbar__control {
+  display: grid;
+  width: 3rem;
+  height: var(--windowbar-height);
+  place-items: center;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.windowbar__control:hover:not(:disabled) { background-color: var(--bg-hover); color: var(--text-primary); }
+.windowbar__control:active:not(:disabled) { background-color: var(--bg-active); }
+.windowbar__control:disabled { color: var(--text-disabled); cursor: wait; }
+.windowbar__control--close:hover:not(:disabled) { background-color: var(--danger-bg); color: var(--text-on-solid); }
+.windowbar__control--close:active:not(:disabled) { background-color: var(--danger-bg-active); }
+
+/* Overlay erhält die macOS-Ampeln. Die Sicherheitszone ist absichtlich leer. */
+.windowbar--mac { padding-inline-start: 4.5rem; }
+
+@media (prefers-reduced-motion: reduce) { .windowbar__menu { animation: none; } }
 
 /*
  * Die Meldungen der Huelle stehen ueber allem und sind im DOM das Erste nach

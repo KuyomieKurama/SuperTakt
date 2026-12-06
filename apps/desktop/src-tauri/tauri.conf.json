@@ -18,6 +18,8 @@
         "minWidth": 960,
         "minHeight": 640,
         "resizable": true,
+        // REQ-029: Windows/Linux zeichnen Titel, Menü und Fensterknöpfe selbst.
+        "decorations": false,
         "center": true,
         "dragDropEnabled": false,
 

@@ -1,27 +1,31 @@
+/*
+ * Die sichtbare Menüleiste lebt seit REQ-029 im Webview. Nur macOS behält
+ * zusätzlich dieses native Menü: Cmd+Q und die systemeigenen Bearbeiten-
+ * Kürzel gehören dort zur globalen Menüleiste. Windows und Linux installieren
+ * bewusst keines; sonst entstünde dort wieder eine zweite Menüleiste.
+ */
 
+#[cfg(target_os = "macos")]
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
+#[cfg(target_os = "macos")]
 use tauri::{AppHandle, Emitter, Manager};
-
+#[cfg(target_os = "macos")]
 use crate::quit;
+#[cfg(target_os = "macos")]
 use crate::sidecar::Service;
 
+#[cfg(target_os = "macos")]
 pub fn install(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let quit = MenuItemBuilder::with_id("takt.beenden", "SuperTakt beenden")
         .accelerator("CmdOrCtrl+Q")
         .build(app)?;
-
     let settings = MenuItemBuilder::with_id("takt.einstellungen", "Einstellungen …")
         .accelerator("CmdOrCtrl+,")
         .build(app)?;
-
     let about = MenuItemBuilder::with_id("takt.ueber", "Über SuperTakt").build(app)?;
 
     let application = SubmenuBuilder::new(app, "SuperTakt")
-        .item(&settings)
-        .separator()
-        .item(&quit)
-        .build()?;
-
+        .item(&settings).separator().item(&quit).build()?;
     let edit = SubmenuBuilder::new(app, "Bearbeiten")
         .item(&PredefinedMenuItem::undo(app, Some("Rückgängig"))?)
         .item(&PredefinedMenuItem::redo(app, Some("Wiederherstellen"))?)
@@ -31,33 +35,25 @@ pub fn install(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         .item(&PredefinedMenuItem::paste(app, Some("Einfügen"))?)
         .item(&PredefinedMenuItem::select_all(app, Some("Alles auswählen"))?)
         .build()?;
-
     let help = SubmenuBuilder::new(app, "Hilfe").item(&about).build()?;
-
-    let menu = MenuBuilder::new(app)
-        .items(&[&application, &edit, &help])
-        .build()?;
-    app.set_menu(menu)?;
+    app.set_menu(MenuBuilder::new(app).items(&[&application, &edit, &help]).build()?)?;
 
     app.on_menu_event(|app, event| match event.id().as_ref() {
         "takt.beenden" => {
-            // Derselbe Weg wie das Fensterkreuz (`quit::begin`): Die Oberfläche bekommt Gelegenheit, einen laufenden Timer
-            // zu erfragen (E-036) und die Beenden-Sicherung zu machen, und beendet danach über `takt_quit`. Schweigt sie,
-            // bremst die Hülle selbst. Gibt es nichts zu sichern, endet die Anwendung sofort.
+            // Auch Cmd+Q bleibt auf dem einen REQ-028-Weg des Fensterkreuzes.
             if !quit::begin(app) {
                 app.state::<Service>().stop();
                 app.exit(0);
             }
         }
-        "takt.einstellungen" => {
-            let _ = app.emit("takt://einstellungen-oeffnen", ());
-        }
-        "takt.ueber" => {
-            let _ = app.emit("takt://ueber-oeffnen", ());
-        }
+        "takt.einstellungen" => { let _ = app.emit("takt://einstellungen-oeffnen", ()); }
+        "takt.ueber" => { let _ = app.emit("takt://ueber-oeffnen", ()); }
         _ => {}
     });
+    Ok(())
+}
 
-    let _ = app.get_webview_window("main");
+#[cfg(not(target_os = "macos"))]
+pub fn install(_app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }

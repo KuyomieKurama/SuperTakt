@@ -11,7 +11,10 @@ import {
 import { Button, Card, EmptyState, InlineMessage, Spinner } from "../shared/ui/Primitives";
 import { ScreenBody } from "../shared/ui/ScreenBody";
 import { DashboardScreen } from "./DashboardScreen";
-import { answerQuitRequest, connect, quitApplication, readShellState, subscribeQuitRequests, unlockService, type ConnectionState } from "./connection";
+import { answerQuitRequest, connect, quitApplication, readShellState, requestAbout, requestSettings, subscribeQuitRequests, subscribeShellEvent, unlockService, type ConnectionState } from "./connection";
+import { WindowBar } from "./WindowBar";
+import { DialogSurface } from "../shared/ui/DialogSurface";
+import { useToasts } from "./ToastContext";
 import { UnlockScreen } from "./UnlockScreen";
 import { RecoveryKeyPrompt } from "../features/settings/RecoveryKeyPrompt";
 import { GlobalSearch } from "./GlobalSearch";
@@ -284,6 +287,30 @@ function Workspace({
 }) {
   const { version, bump } = useRefresh();
   const updates = useUpdateNotice();
+  const toasts = useToasts();
+  const [aboutOpen, setAboutOpen] = useState(false);
+
+  /* Die nativen macOS-Menüpunkte und die eigene Leiste treffen dieselben UI-Ereignisse. */
+  useEffect(() => {
+    let settingsOff: (() => void) | null = null;
+    let aboutOff: (() => void) | null = null;
+    let disposed = false;
+    void subscribeShellEvent("takt://einstellungen-oeffnen", () => { window.location.hash = href("settings"); })
+      .then((off) => { if (disposed) off(); else settingsOff = off; })
+      .catch(() => undefined);
+    void subscribeShellEvent("takt://ueber-oeffnen", () => { setAboutOpen(true); })
+      .then((off) => { if (disposed) off(); else aboutOff = off; })
+      .catch(() => undefined);
+    return () => { disposed = true; settingsOff?.(); aboutOff?.(); };
+  }, []);
+
+  const windowFailure = useCallback((action: "minimized" | "maximized" | "restored" | "closed") => {
+    const text = action === "minimized" ? "Fenster konnte nicht minimiert werden."
+      : action === "maximized" ? "Fenster konnte nicht maximiert werden."
+        : action === "restored" ? "Fenster konnte nicht wiederhergestellt werden."
+          : "Fenster konnte nicht geschlossen werden.";
+    toasts.failure(text);
+  }, [toasts]);
 
   // Texts formatted while loading (dates, sentences) would stay in the old language; reload them.
   const language = useLanguage();
@@ -320,6 +347,12 @@ function Workspace({
       <a className="skip-link" href="#inhalt">
         {texts.skipToContent}
       </a>
+
+      <WindowBar
+        onSettings={() => { void requestSettings().catch(() => { window.location.hash = href("settings"); }); }}
+        onAbout={() => { void requestAbout().catch(() => setAboutOpen(true)); }}
+        onWindowFailure={windowFailure}
+      />
 
       {shell === null ? null : (
         <ShellStatus state={shell} userName={userName} onQuit={quitApplication} />
@@ -407,6 +440,12 @@ function Workspace({
           </Suspense>
         </ScreenLoadBoundary>
       </main>
+
+      <DialogSurface open={aboutOpen} className="dialog" onDismiss={() => setAboutOpen(false)}>
+        <div className="dialog__head"><h2>Über SuperTakt</h2></div>
+        <div className="dialog__body"><p>SuperTakt — Todos und Zeiterfassung, vollständig lokal.</p></div>
+        <div className="dialog__footer"><Button onClick={() => setAboutOpen(false)}>Schließen</Button></div>
+      </DialogSurface>
     </div>
   );
 }
