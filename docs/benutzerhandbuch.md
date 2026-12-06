@@ -618,6 +618,69 @@ wird nach erfolgreicher Übernahme entfernt. Gelingt die Übernahme nicht, bleib
 
 Mehr dazu: [verschluesselung.md](verschluesselung.md).
 
+## Automatische Sicherungen
+
+SuperTakt legt von sich aus **verschlüsselte Sicherungen** an, damit Ihre Daten nicht auf einmal verschwinden. Eine Sicherung ist
+dasselbe verschlüsselte Archiv wie „Sicherung herunterladen“ (siehe unten) — keine Kopie der laufenden Datenbankdatei.
+
+**Wann gesichert wird.** Beim ersten Start jedes Kalendertags (war SuperTakt an einem Tag nicht geöffnet, wird beim nächsten Start
+nachgeholt), beim Beenden über „Takt beenden“ (SuperTakt wartet dafür höchstens drei Sekunden und lässt das Beenden nie hängen),
+vor jedem Einspielen einer Sicherung oder eines Fremdimports, und von Hand mit „Jetzt sichern“. Schließen Sie das Fenster nur mit dem
+Kreuz, entfällt die Sicherung beim Beenden; die des nächsten Starts holt es nach.
+
+**Wo sie liegen.** Im Unterordner `Sicherungen` Ihres Datenordners, unter Windows
+`%LOCALAPPDATA%\SuperTakt\Daten\Sicherungen`. Jede Datei heißt `SuperTakt-Sicherung-<Datum>T<Uhrzeit>Z.json` (Zeit in UTC, alphabetisch
+= zeitlich sortiert). SuperTakt benennt bestehende Sicherungen nie um und verändert sie nie; es legt nur neue an und löscht alte nach der
+Aufbewahrung.
+
+**Geprüft.** Jede Sicherung wird atomar geschrieben (erst eine temporäre Datei, dann umbenannt) und danach erneut geöffnet,
+entschlüsselt und gelesen; die Zeilenzahlen müssen mit dem Bestand übereinstimmen. Nur dann zählt sie als gelungen. Unter
+„Einstellungen → Daten → Automatische Sicherungen“ steht der Zeitpunkt der **letzten geprüften Sicherung** je Ort. Eine deutliche
+Warnung erscheint, wenn die letzte Sicherung fehlschlug, nie eine gelang oder länger als die eingestellte Frist (Vorgabe 3 Tage) keine
+gelang. Fehlermeldungen nennen weder Pfade noch Schlüssel.
+
+**Aufbewahrung.** Vorgabe: 7 tägliche, 4 wöchentliche, 12 monatliche Sicherungen (je Tag, Woche und Monat bleibt die jüngste); alle drei
+Zahlen und die Warnfrist sind einstellbar. Die jüngste Sicherung wird nie gelöscht, und SuperTakt löscht nur Dateien, die an Namen
+**und** Inhalt eindeutig von ihm stammen — nie eine fremde Datei im Ordner.
+
+### Zusätzlicher Ordner (USB-Stick, Netzfreigabe, Cloud-Ordner)
+
+Unter „Zusätzlicher Ordner“ wählen Sie einen beliebigen Ordner, zum Beispiel `D:\Sicherung` oder `\\Server\Freigabe\SuperTakt`. Jede
+geprüfte Sicherung wird dorthin kopiert und dort noch einmal geprüft (Größe und Prüfsumme); dort gilt dieselbe Aufbewahrung, ebenfalls nur
+für eigene Dateien. Weil die Sicherungen verschlüsselt sind, ist auch ein Cloud-Ordner möglich. Ist der Ordner nicht erreichbar (USB-Stick
+abgezogen, kein Netz), erscheint eine Warnung; die Sicherung im Datenordner entsteht trotzdem, und die Kopie wird beim nächsten Lauf
+nachgeholt.
+
+### Wiederherstellen
+
+Unter „Vorhandene Sicherungen“ wählen Sie eine Sicherung und „Wiederherstellen“. SuperTakt sichert vorher den **aktuellen Stand** und
+ersetzt dann den gesamten Bestand durch die gewählte Sicherung. Gelingt die Sicherung davor nicht, ändert SuperTakt nichts und sagt es;
+nur mit dem ausdrücklichen Haken „Ohne vorherige Sicherung … einspielen“ geht es trotzdem. Eine Sicherung von einem anderen Rechner
+oder Konto öffnet sich nur mit dem **Wiederherstellungsschlüssel** (siehe „Verschlüsselung Ihrer Daten“). Eine Datei aus einem anderen
+Ordner spielen Sie über „Sicherung wiederherstellen“ im Abschnitt darunter ein.
+
+### Außer Haus sichern mit einem externen Werkzeug
+
+Eine Sicherung auf demselben Rechner schützt nicht vor Diebstahl, Brand oder einem defekten Laufwerk. Sichern Sie deshalb den Ordner
+`Sicherungen` zusätzlich mit einem Werkzeug Ihrer Wahl **versioniert außer Haus**, zum Beispiel mit der Windows-Sicherung
+(„Dateiversionsverlauf“ / Sichern und Wiederherstellen), [Kopia](https://kopia.io) oder [restic](https://restic.net):
+
+1. Als **Quelle** nur den Ordner `%LOCALAPPDATA%\SuperTakt\Daten\Sicherungen` angeben.
+2. Als **Ziel** ein Laufwerk oder einen Dienst außerhalb des Hauses/Büros wählen; das Werkzeug verschlüsselt zusätzlich (restic und
+   Kopia tun das von sich aus). Die Dateien in `Sicherungen` sind schon verschlüsselt.
+3. Täglich oder bei jeder Anmeldung ausführen. Weil SuperTakt Dateien dort nur **hinzufügt oder nach der Aufbewahrung löscht** und nie
+   umbenennt oder ändert, arbeiten inkrementelle und versionierte Werkzeuge ohne Besonderheiten.
+4. Die Wiederherstellung üben: Eine Sicherung zurückholen und mit „Sicherung wiederherstellen“ einspielen.
+
+**Warnung: nicht `takt.db` oder `takt.db-wal` direkt sichern.** Solange SuperTakt läuft, steht der aktuelle Stand zum Teil in der
+Datei `takt.db-wal`; ein Werkzeug, das nur `takt.db` kopiert oder die drei Dateien zu verschiedenen Zeitpunkten liest, erzeugt eine
+Kopie, die sich nicht öffnen lässt oder Daten verliert. Die Archive im Ordner `Sicherungen` sind dagegen in sich geschlossen und
+konsistent, auch während SuperTakt läuft.
+
+**Ohne Windows-Konto nur mit dem Wiederherstellungsschlüssel.** Die Daten sind an Ihr Windows-Konto gebunden. Auf einem neuen Rechner,
+nach Neuinstallation oder unter einem anderen Konto lässt sich eine Sicherung **nur mit dem Wiederherstellungsschlüssel** öffnen.
+Bewahren Sie ihn getrennt vom Rechner auf; ohne ihn sind auch die besten Sicherungen unlesbar.
+
 ## Daten sichern, wiederherstellen und importieren
 
 Unter „Einstellungen → Daten“ liegen drei voneinander getrennte Wege:
@@ -629,7 +692,8 @@ Unter „Einstellungen → Daten“ liegen drei voneinander getrennte Wege:
   erkennen können. Die Datei ist verschlüsselt (JSON-Umschlag mit verschlüsseltem Inhalt); Zugangstoken werden nicht mitgesichert.
 - **Sicherung wiederherstellen** ersetzt den aktuellen Bestand vollständig. Takt verlangt vorher
   eine ausdrückliche Bestätigung. Für eine Migration oder Wiederherstellung sollte deshalb zuerst
-  eine aktuelle Sicherung heruntergeladen werden.
+  eine aktuelle Sicherung heruntergeladen werden. Seit REQ-028 legt SuperTakt vor jedem Einspielen (auch vor Todoist- und Super-Productivity-Importen)
+  selbst eine Sicherung des aktuellen Stands an; scheitert sie, ändert sich nichts.
 - **Todoist** und **Super Productivity** ergänzen den vorhandenen Bestand. Jeder Import bekommt
   einen eigenen Ordner; Projekte werden als Pools und Projekt-Tags abgebildet, Bereiche, Labels
   und Prioritäten als getrennt gruppierte Tags. Eine Unteraufgabenbeziehung oder andere Metadaten,

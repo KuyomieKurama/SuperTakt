@@ -12,6 +12,28 @@ Kopf, siehe [verschluesselung.md](verschluesselung.md)). Der Dienst öffnet sie 
 anderen Bestand, braucht `POST /data-transfer/archive` das Feld `recoveryKey`. Unverschlüsselte Archive der Fassungen 1 bis 10
 (Klartext-JSON) bleiben einlesbar. Der JSON-Aufbau unten beschreibt den **Inhalt** der Hülle.
 
+## Wiederkehrende Sicherungen (seit REQ-028)
+
+Die automatischen Sicherungen sind genau diese verschlüsselte Datei (`exportDataArchive` + `sealArchive`), abgelegt im Ordner
+`Sicherungen` des Datenordners unter dem Namen `SuperTakt-Sicherung-YYYYMMDDTHHMMSSZ.json` (UTC). Es ist **kein** neues Format:
+`openArchive` und `importDataArchive` lesen sie unverändert, ein fremder Bestand braucht den Wiederherstellungsschlüssel.
+
+- **Schreiben:** temporäre Datei `….json.tmp` im selben Ordner, `fsync`, Umbenennen (atomar); ein Abbruch hinterlässt höchstens die
+  `.tmp`-Datei, die der nächste Lauf entfernt (nur Dateien mit diesem Namensmuster).
+- **Prüfen:** Datei erneut lesen, Prüfsumme gegen das Geschriebene, Hülle öffnen, Archiv lesen (`parseArchive`), Zeilenzahlen aller
+  Tabellen sowie Bilder und Dateien gegen die Quelle. Erst dann gilt die Sicherung als gelungen; sonst wird sie gelöscht und der
+  Fehlschlag gemeldet.
+- **Zweiter Ort:** gleiche Datei, nach dem Kopieren Größe und SHA-256 gegen das Original; bei Abweichung wird die Kopie verworfen.
+- **Aufbewahrung:** je lokalem Kalendertag, ISO-Woche und Monat (Zeitzone des Benutzers, daher unempfindlich gegen die Zeitumstellung)
+  bleibt die jüngste Sicherung; die jüngste insgesamt bleibt immer. Gelöscht wird nur, was Namensmuster **und** Formatkennung
+  (`{"format":"supertakt-encrypted-archive"`) trägt.
+- **Stand und Einstellungen** liegen in der eigenen Tabelle `backup_setting` (Migration 0032), **nicht** im Archiv: Ein Einspielen
+  ändert weder Zielordner noch Aufbewahrung noch den Stand.
+- **Größe und Dauer:** Das Archiv enthält Bildkopien und aus E-Mails übernommene Dateien samt Bytes (Base64 im JSON, danach
+  verschlüsselt und noch einmal Base64): grob das 1,8-Fache der Rohdaten. Der Dienst baut es im Speicher; bei einem Bestand von
+  einigen hundert MB ist mit mehreren Sekunden und dem Mehrfachen davon an Arbeitsspeicher zu rechnen. Die Sicherung beim Beenden
+  wartet deshalb höchstens drei Sekunden; bei einem großen Bestand gelingt sie dort nicht, und der Lauf beim nächsten Start holt sie nach.
+
 ## Format `de.supertakt.data-archive`
 
 Die maßgeblichen Angaben stehen in

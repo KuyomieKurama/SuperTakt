@@ -5460,3 +5460,28 @@ den Vite-Entwicklungsserver. Stirbt einer der beiden mitten im Lauf, gilt
 der betroffene Fall nach der Regel aus `CLAUDE.md` („Dienst stirbt im Lauf") als **nicht
 gelaufen** — weder rot noch grün —, und der Ausführungsbericht muss das ausdrücklich benennen,
 nicht stillschweigend als Fehlschlag zählen.
+
+## 37. Wiederkehrende, verschlüsselte Sicherungen (REQ-028)
+
+**Ebene:** Vitest (Dienst, Speicher), Nachweispfad `proof:openapi`/`proof:callers`/`proof:migrations`; die Fälle mit echtem Windows
+(UNC, Laufwerksbuchstabe, USB) sind **nur von Hand** prüfbar und hier mit „Hand“ gekennzeichnet.
+
+| ID | Anforderung | Prüfung | Beleg |
+|---|---|---|---|
+| TP-BAK-01 | A1, A3, A4 | Sicherung ist eine `supertakt-encrypted-archive`-Datei mit sortierbarem Namen im Ordner `Sicherungen`; kein Klartext | `apps/local-api/test/usecases/backup.test.ts` „legt eine verschlüsselte, geprüfte Archivdatei …“ |
+| TP-BAK-02 | A4, Q4 | Abbruch mitten im Schreiben: nur `.tmp`, zählt nicht, nächster Lauf räumt auf, fremde `.tmp` bleibt | `backup.test.ts` „Abbruch mitten im Schreiben …“, `packages/storage/test/backup-files.test.ts` |
+| TP-BAK-03 | A4, Q4 | Volle Platte (ENOSPC): Fehlschlag, Satz ohne Pfad, vorhandene Sicherungen bleiben, danach gelingt der Lauf | `backup.test.ts` „volle Platte …“ |
+| TP-BAK-04 | A4 | Nicht prüfbare Datei wird verworfen und zählt nicht | `backup.test.ts` „… nicht prüfen lässt …“ |
+| TP-BAK-05 | A5, Q4 | Aufbewahrung: je Tag/Woche/Monat die jüngste; Monatsgrenze; Jahreswechsel (ISO-Woche); Zeitumstellung Herbst (25 h) und Frühjahr (23 h) | `backup-retention.test.ts` |
+| TP-BAK-06 | A5, C2 | Nur eigene Dateien (Name + Formatkennung) werden gelöscht; die jüngste nie; Bestehendes bleibt unverändert | `backup.test.ts` „löscht nur eigene Dateien …“ |
+| TP-BAK-07 | A2 | Erster Lauf des Kalendertags in der Zeitzone des Benutzers, Nachholen nach Ausfall, Wartezeit nach Fehlschlag | `backup.test.ts` „Auslöser“ |
+| TP-BAK-08 | A2 | Beenden: Sicherung höchstens 3 s (`QUIT_BACKUP_MAX_MS` < `QUIT_GRACE_MS`); entfällt, wenn vor <10 min eine gelang | `apps/web/test/backup-quit.test.ts`, `backup.test.ts` „beim Beenden …“ |
+| TP-BAK-09 | A6, B3 | Warnung: nie / fehlgeschlagen / überfällig / zweiter Ort; Meldungen ohne Pfad | `backup.test.ts` „Status und Warnung“, „Keine Geheimnisse …“ |
+| TP-BAK-10 | A7 | Wiederherstellen aus Liste; vorher Sicherung des aktuellen Stands; scheitert sie, bleibt alles unverändert (außer ausdrücklich übersprungen); fremder Bestand verlangt den Wiederherstellungsschlüssel; Pfad-Namen abgewiesen | `backup.test.ts` „Wiederherstellen“ |
+| TP-BAK-11 | B1–B3 | Zusätzlicher Ort: Kopie + Prüfung, Aufbewahrung nur eigener Dateien, nicht erreichbar → Warnung + Nachholen, verfälschte Kopie verworfen, Pfadformen `D:\…`, `\\server\freigabe\…`, `E:/…`, relative und eigener Ordner abgewiesen | `backup.test.ts` „Zusätzliches Ziel“ |
+| TP-BAK-12 | Q3 | Der Ordner `Sicherungen` bleibt bei Datenumzug und weiterem Lauf unangetastet | `packages/storage/test/data-folder.test.ts` „REQ-028 Q3 …“ |
+| TP-BAK-13 | Einstellungen | Migration 0032: Vorgaben 7/4/12/3, Wertebereiche, Stand setzen/löschen | `packages/storage/test/backup-files.test.ts` |
+| TP-BAK-14 | A2 | Vor jedem Import (Archiv, Todoist, Super Productivity) eine Sicherung; Durchlauf in `service-scenario.mjs` deckt alle neuen Operationen ab | `proof:openapi`, `proof:callers` |
+| TP-BAK-15 (Hand) | B1, Q4 | Echter USB-Stick/UNC-Freigabe: Ordner wählen, Sicherung kopiert; Stick abziehen → Warnung, lokale Sicherung läuft; wieder einstecken → nächster Lauf holt nach | nicht automatisiert |
+| TP-BAK-16 (Hand) | C1 | Mit Kopia oder restic den Ordner `Sicherungen` sichern, zurückholen, in SuperTakt einspielen | nicht automatisiert |
+| TP-BAK-17 (Hand) | A2 | Beenden mit großem Bestand: „Takt beenden“ bleibt innerhalb der Frist von 5 s; nächster Start holt die Sicherung nach | nicht automatisiert |

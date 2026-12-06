@@ -100,6 +100,15 @@ Die Abbruchmatrix (Abbruch an jedem Punkt des Ablaufs, danach Neustart — für 
 Programmdateien in beiden Ordnern) ist in `packages/storage/test/data-folder.test.ts` automatisiert. Die Pfadauflösung in
 TypeScript und Rust prüft dieselbe Fixtur `apps/local-api/test/fixtures/appdata-paths.json` (D16).
 
+## Sicherungen (REQ-028)
+
+Wiederkehrende Sicherungen sind verschlüsselte Datenarchive (Hülle `archive`, siehe [datenarchiv.md](datenarchiv.md)) im Ordner
+`Sicherungen` des Datenordners und optional in einem frei gewählten zweiten Ordner. Ohne Verschlüsselung (kein `dataKeys`) schreibt
+der Dienst **keine** Sicherung — nie Klartext. Schlüssel, Wiederherstellungsschlüssel, Pfade und Inhalte stehen weder in Dateinamen noch in
+Protokollzeilen noch in Fehlermeldungen (`describeFileFailure` nennt nur den Fehlercode des Systems). Ein Bestand, dessen Windows-Konto
+gewechselt hat, öffnet die Sicherungen nur mit dem Wiederherstellungsschlüssel. Der Ordner `Sicherungen` gehört nicht zu den Datendateien
+des Ordnerwechsels (REQ-027, `classifyOldEntry`): Er wird weder übernommen noch aufgeräumt.
+
 ## Grenzen (ehrlich)
 
 - Reste, die **vor** der Umstellung unverschlüsselt auf der Platte lagen (SSD-Wear-Leveling, Schattenkopien, Auslagerungsdatei),
@@ -107,6 +116,7 @@ TypeScript und Rust prüft dieselbe Fixtur `apps/local-api/test/fixtures/appdata
 - Ein Prozess im Benutzerkonto, der den laufenden Dienst anspricht, bekommt die Daten weiterhin über die Schnittstelle (VG-3);
   verschlüsselt ist der **Ruhezustand**, nicht der Betrieb. Der Schlüssel liegt im Speicher des laufenden Dienstes.
 - Exportdateien bleiben unverschlüsselt (D9).
+- Sicherungen im zweiten Ordner sind so geschützt wie das Archiv selbst; wer den Wiederherstellungsschlüssel **und** eine Sicherung hat, liest die Daten.
 - Öffnen Sie eine aus Outlook übernommene Dateianlage, erstellt SuperTakt eine **lesbare temporäre Kopie** im Unterordner
   `open/` seines Datenordners (erzeugter Name, geschützter Ordner). Sie ist nötig, damit die fremde Standardanwendung die
   Datei lesen kann. Der Dienst entfernt sie beim Beenden und beim nächsten Start nach bestem Bemühen; eine unter Windows
