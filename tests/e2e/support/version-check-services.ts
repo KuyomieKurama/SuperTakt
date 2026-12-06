@@ -45,14 +45,8 @@ import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
-import { SESSION_SECRET, TOKEN_HEADER, WEB_BASE_URL, WINDOWS_USER, E2E_DATA_KEY_HEX } from './session';
+import { SESSION_SECRET, TOKEN_HEADER, WEB_BASE_URL, WINDOWS_USER, e2eStartupKeyLines } from './session';
 import { isolatedAppDataEnv } from './app-data-isolation';
-
-/** REQ-026: dritte und vierte Zeile des Starts — Datenschlüssel und Text der neuen Schlüsseldatei (Prüfstand, kein Schlüsselspeicher). */
-function startupKeyLines(): string {
-  const keys = JSON.stringify({ version: 1, wraps: [{ kind: 'os-keystore', service: 'SuperTakt', account: 'test' }], recovery: { confirmed: false } });
-  return `${E2E_DATA_KEY_HEX}\n${keys}\n`;
-}
 
 
 // `fileURLToPath` statt `.pathname` (T-246-1): `.pathname` lieferte unter
@@ -98,7 +92,7 @@ export async function startVersionCheckService(
     child.stdout.on('data', (chunk: Buffer) => (log += chunk.toString('utf8')));
     child.stderr.on('data', (chunk: Buffer) => (log += chunk.toString('utf8')));
 
-    child.stdin.write(`${SESSION_SECRET}\n${WINDOWS_USER}\n${startupKeyLines()}`);
+    child.stdin.write(`${SESSION_SECRET}\n${WINDOWS_USER}\n${e2eStartupKeyLines()}`);
 
     const exitedEarly = new Promise<boolean>((resolve) => {
       child.once('exit', () => resolve(true));
