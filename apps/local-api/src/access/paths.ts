@@ -1,7 +1,13 @@
 /**
  * Takt — Ablageort der Anwendungsdaten (E-018, B-7.1, R-13).
  *
- * `%LOCALAPPDATA%\SuperTakt\` unter Windows, `~/.local/share/supertakt/` sonst (bis REQ-026: `Takt`/`takt`).
+ * `%LOCALAPPDATA%\SuperTakt\Daten\` unter Windows, `~/.local/share/supertakt/` sonst (bis REQ-026: `Takt`/`takt`).
+ *
+ * Unter Windows ist `%LOCALAPPDATA%\SuperTakt\` der Programmordner des NSIS-Installers (`installMode: currentUser`); die Daten
+ * liegen in dessen Unterordner `Daten` (REQ-027). So überlebt der Datenordner die Deinstallation (der Tauri-Deinstaller löscht nur
+ * die Dateien, die er selbst installiert hat, und räumt den Ordner nur, wenn er leer ist) und gehört nicht mit dem Programm
+ * in einen Ordner. Der Name `Daten` darf deshalb nie ein Ressourcenordner des Installers sein
+ * (`apps/desktop/test/data-folder-bundle.test.ts` prüft das gegen `tauri.conf.json`).
  *
  * **Ausdrücklich nicht `%APPDATA%`.** Ein Roaming-Profil kopiert dieses
  * Verzeichnis beim Abmelden auf einen Dateiserver. Zwei Schäden gleichzeitig:
@@ -16,23 +22,31 @@
 import { join } from 'node:path';
 
 /**
- * Namen des Datenordners (REQ-025 W2, REQ-026 D11). `SuperTakt` unter Windows, `supertakt` sonst; der Ordner der
- * Fassungen davor hieß `Takt` bzw. `takt` und wird beim Start übernommen (packages/storage, `migrateDataFolder`).
- * Dieselben Namen stehen in `apps/desktop/src-tauri/src/appdata.rs`; beide Seiten prüfen sie gegen
- * `test/fixtures/appdata-paths.json` (D16).
+ * Namen des Datenordners (REQ-025 W2, REQ-026 D11, REQ-027). Windows: `SuperTakt` (Programmordner) mit dem Unterordner `Daten`;
+ * sonst `supertakt`. Der Ordner der Fassungen davor hieß `Takt` bzw. `takt` und wird beim Start übernommen
+ * (packages/storage, `migrateDataFolder`). Dieselben Namen stehen in `apps/desktop/src-tauri/src/appdata.rs`; beide Seiten prüfen
+ * sie gegen `test/fixtures/appdata-paths.json` (D16).
  */
 export const APP_DATA_FOLDER = Object.freeze({ windows: 'SuperTakt', posix: 'supertakt' });
+export const APP_DATA_SUBFOLDER = Object.freeze({ windows: 'Daten' });
 export const LEGACY_APP_DATA_FOLDER = Object.freeze({ windows: 'Takt', posix: 'takt' });
 
-/** Die Ordnernamen für die Übernahme Takt → SuperTakt auf dieser Plattform (REQ-025, D10/D11). */
-export function appDataFolderNames(platform: NodeJS.Platform): { readonly old: string; readonly current: string } {
-  return platform === 'win32'
-    ? { old: LEGACY_APP_DATA_FOLDER.windows, current: APP_DATA_FOLDER.windows }
-    : { old: LEGACY_APP_DATA_FOLDER.posix, current: APP_DATA_FOLDER.posix };
-}
-
 export type PathResolution =
-  | { readonly ok: true; readonly dir: string }
+  | {
+      readonly ok: true;
+      /** Der Datenordner. */
+      readonly dir: string;
+      /**
+       * Der alte Datenordner der Fassungen vor REQ-025 (`%LOCALAPPDATA%\Takt`, sonst `…/takt`), aus dem beim Start übernommen wird.
+       * Unter Windows liegt er **nicht** neben dem Datenordner, sondern neben dem Programmordner `SuperTakt` — und ist zugleich
+       * die Installation der Vorfassung.
+       */
+      readonly legacyDir: string;
+    }
+  | { readonly ok: false; readonly reason: 'localappdata_missing' | 'home_missing' };
+
+type BaseResolution =
+  | { readonly ok: true; readonly base: string }
   | { readonly ok: false; readonly reason: 'localappdata_missing' | 'home_missing' };
 
 export interface PathEnvironment {
@@ -42,30 +56,43 @@ export interface PathEnvironment {
 }
 
 /**
- * Verzeichnis für Datenbank, Tokendatei und Vorgabe-Exportordner.
+ * Der Ordner, unter dem die Anwendungsordner liegen: `%LOCALAPPDATA%` unter Windows, `$XDG_DATA_HOME` bzw. `~/.local/share` sonst.
  *
  * Kein Rückfallweg auf `%APPDATA%`. Fehlt `%LOCALAPPDATA%`, ist das ein Fehler
  * und keine Gelegenheit, in das Roaming-Profil auszuweichen — ein stiller
  * Rückfall wäre genau der Schaden aus R-13.
  */
-export function resolveAppDataDir(environment: PathEnvironment): PathResolution {
+function resolveBase(environment: PathEnvironment): BaseResolution {
   if (environment.platform === 'win32') {
     const local = environment.env['LOCALAPPDATA'];
     if (local === undefined || local.trim() === '') {
       return { ok: false, reason: 'localappdata_missing' };
     }
-    return { ok: true, dir: join(local, APP_DATA_FOLDER.windows) };
+    return { ok: true, base: local };
   }
 
   const xdg = environment.env['XDG_DATA_HOME'];
   if (xdg !== undefined && xdg.trim() !== '') {
-    return { ok: true, dir: join(xdg, APP_DATA_FOLDER.posix) };
+    return { ok: true, base: xdg };
   }
 
   if (environment.homedir === null || environment.homedir.trim() === '') {
     return { ok: false, reason: 'home_missing' };
   }
-  return { ok: true, dir: join(environment.homedir, '.local', 'share', APP_DATA_FOLDER.posix) };
+  return { ok: true, base: join(environment.homedir, '.local', 'share') };
+}
+
+/** Verzeichnis für Datenbank, Tokendatei und Vorgabe-Exportordner (Windows: `…\SuperTakt\Daten`, REQ-027) samt altem Ordner. */
+export function resolveAppDataDir(environment: PathEnvironment): PathResolution {
+  const base = resolveBase(environment);
+  if (!base.ok) return base;
+  return environment.platform === 'win32'
+    ? {
+        ok: true,
+        dir: join(base.base, APP_DATA_FOLDER.windows, APP_DATA_SUBFOLDER.windows),
+        legacyDir: join(base.base, LEGACY_APP_DATA_FOLDER.windows),
+      }
+    : { ok: true, dir: join(base.base, APP_DATA_FOLDER.posix), legacyDir: join(base.base, LEGACY_APP_DATA_FOLDER.posix) };
 }
 
 /**

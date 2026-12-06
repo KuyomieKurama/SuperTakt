@@ -1,11 +1,11 @@
 {
-  "_comment": "REQ-026 D16: ein Satz Fälle für die Pfadauflösung des Datenordners, gelesen von apps/local-api/test/access/appdata-paths.test.ts (TypeScript) und apps/desktop/src-tauri/src/appdata.rs (Rust). Ändert sich die Regel, ändert sich diese Datei, und beide Seiten fallen zusammen um.",
+  "_comment": "REQ-026 D16 / REQ-027: ein Satz Fälle für die Pfadauflösung des Datenordners, gelesen von apps/local-api/test/access/appdata-paths.test.ts (TypeScript) und apps/desktop/src-tauri/src/appdata.rs (Rust). `expected` = Datenordner als „Basis|Unterordner|…“ (die Teile werden einzeln angehängt, damit der Trenner der Plattform gilt), `legacy` = alter Ordner (nur die TypeScript-Seite übernimmt aus ihm, die Hülle legt ihn nie an). Ändert sich die Regel, ändert sich diese Datei, und beide Seiten fallen zusammen um.",
   "cases": [
-    { "name": "Windows: LOCALAPPDATA/SuperTakt", "windows": true, "env": { "LOCALAPPDATA": "C:\\Users\\mm\\AppData\\Local" }, "home": null, "expected": "C:\\Users\\mm\\AppData\\Local|SuperTakt" },
-    { "name": "Windows: XDG_DATA_HOME gilt nicht", "windows": true, "env": { "LOCALAPPDATA": "C:\\Users\\mm\\AppData\\Local", "XDG_DATA_HOME": "D:\\x" }, "home": null, "expected": "C:\\Users\\mm\\AppData\\Local|SuperTakt" },
+    { "name": "Windows: LOCALAPPDATA/SuperTakt/Daten", "windows": true, "env": { "LOCALAPPDATA": "C:\\Users\\mm\\AppData\\Local" }, "home": null, "expected": "C:\\Users\\mm\\AppData\\Local|SuperTakt|Daten", "legacy": "C:\\Users\\mm\\AppData\\Local|Takt" },
+    { "name": "Windows: XDG_DATA_HOME gilt nicht (SuperTakt/Daten)", "windows": true, "env": { "LOCALAPPDATA": "C:\\Users\\mm\\AppData\\Local", "XDG_DATA_HOME": "D:\\x" }, "home": null, "expected": "C:\\Users\\mm\\AppData\\Local|SuperTakt|Daten", "legacy": "C:\\Users\\mm\\AppData\\Local|Takt" },
     { "name": "Windows: ohne LOCALAPPDATA kein Ergebnis", "windows": true, "env": {}, "home": null, "expected": null },
-    { "name": "Linux: XDG_DATA_HOME/supertakt", "windows": false, "env": { "XDG_DATA_HOME": "/tmp/daten" }, "home": "/home/mm", "expected": "/tmp/daten|supertakt" },
-    { "name": "Linux/macOS: ~/.local/share/supertakt", "windows": false, "env": {}, "home": "/home/mm", "expected": "/home/mm/.local/share|supertakt" },
+    { "name": "Linux: XDG_DATA_HOME/supertakt", "windows": false, "env": { "XDG_DATA_HOME": "/tmp/daten" }, "home": "/home/mm", "expected": "/tmp/daten|supertakt", "legacy": "/tmp/daten|takt" },
+    { "name": "Linux/macOS: ~/.local/share/supertakt", "windows": false, "env": {}, "home": "/home/mm", "expected": "/home/mm/.local/share|supertakt", "legacy": "/home/mm/.local/share|takt" },
     { "name": "ohne Benutzerverzeichnis kein Ergebnis", "windows": false, "env": {}, "home": null, "expected": null }
   ]
 }

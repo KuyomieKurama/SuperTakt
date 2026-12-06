@@ -38,7 +38,7 @@ import {
 import { createLogger } from './logger.ts';
 import { loadNativeAddon } from './native-addon.ts';
 import { prepareEncryptedData } from './access/data-startup.ts';
-import { DIR_MODE, appDataFolderNames, databaseFilePath, resolveAppDataDir, tokenFilePath } from './access/paths.ts';
+import { DIR_MODE, databaseFilePath, resolveAppDataDir, tokenFilePath } from './access/paths.ts';
 import { readStartupHandshake, watchParentLink } from './access/session-secret.ts';
 import { createFileTokenStore } from './access/token-store.ts';
 import { bringDatabaseUpToDate, describeStoreOpenFailure } from './startup.ts';
@@ -220,7 +220,7 @@ export async function main(options: MainOptions = {}): Promise<void> {
   const prepared = await prepareEncryptedData({
     dataDir: paths.dir,
     key: handshake.key,
-    folderNames: appDataFolderNames(process.platform),
+    legacyDir: paths.legacyDir,
     ensureDir: (directory) => ensureDirectory(directory, DIR_MODE),
   }).catch((error: unknown) => {
     // Path-free on purpose (B-2.4): only the runtime's error code goes into the line.

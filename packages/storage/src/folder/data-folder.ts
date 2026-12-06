@@ -1,23 +1,36 @@
 /**
- * SuperTakt — Ordnerwechsel `Takt` → `SuperTakt` zusammen mit der Verschlüsselung (REQ-026 D10, D12, D14; REQ-025 W2/W3).
+ * SuperTakt — Ordnerwechsel `Takt` → `SuperTakt` zusammen mit der Verschlüsselung (REQ-026 D10, D12, D14; REQ-025 W2/W3;
+ * REQ-027: Datenordner und Programmordner getrennt).
  *
  * Grundsatz: Der ALTE Ordner wird bis zu seiner Entfernung **nie verändert**. Alles Neue entsteht in einem
- * Staging-Ordner NEBEN den beiden (gleiches Laufwerk), und die Übernahme ist EIN Umbenennen
+ * Staging-Ordner NEBEN dem neuen Ordner (gleiches Laufwerk), und die Übernahme ist EIN Umbenennen
  * (Staging → neuer Ordner). Bricht der Prozess davor ab, ist der alte Ordner unberührt und der Lauf beginnt von vorn.
  *
- *   <root>/Takt                   alter Ordner (Klartext-DB, Zertifikate, Token, Anhänge, Protokolle)
- *   <root>/SuperTakt.migrating    Staging; ohne Wert, solange <root>/SuperTakt fehlt (wird bei jedem Lauf geleert)
- *   <root>/SuperTakt              neuer Ordner; existiert nur vollständig (das Umbenennen ist die Festschreibung)
+ * Die drei Orte sind ausdrücklich Pfade ({@link FolderPaths}), keine Namen unter einer gemeinsamen Wurzel: Unter Windows
+ * ist der alte Ordner `%LOCALAPPDATA%\Takt`, der neue `%LOCALAPPDATA%\SuperTakt\Daten` (im Programmordner der neuen Fassung),
+ * unter Linux/macOS sind es Geschwister (`takt` → `supertakt`).
+ *
+ *   <alt>                         alter Ordner (Klartext-DB, Zertifikate, Token, Anhänge, Protokolle — und unter Windows
+ *                                 zugleich die Installation der Vorfassung: *.exe, uninstall.exe, licenses\, taskpane\ …)
+ *   <neu>.migrating               Staging; ohne Wert, solange <neu> fehlt (wird bei jedem Lauf geleert)
+ *   <neu>                         neuer Ordner; existiert nur vollständig (das Umbenennen ist die Festschreibung)
  *     takt.db                     verschlüsselt (SQLCipher v4, Rohschlüssel)
  *     keys.json                   Datenschlüssel NUR als Hüllen (DPAPI/Schlüsselspeicher, Passwort, Wiederherstellung)
  *     migration.json              Übernahmeprotokoll (Ausgangsstand, Prüfsummen) — nach dem Schreiben unveränderlich
- *   <root>/Takt/.removing         „geprüft gleich, wird gerade entfernt" — macht das Entfernen wiederaufnehmbar
+ *   <alt>/.removing               „geprüft gleich, wird gerade entfernt" — macht das Entfernen wiederaufnehmbar
  *
- * Zustände (jeder Lauf beginnt mit {@link inspectFolders}):
+ * **Was aus dem alten Ordner übernommen und entfernt wird (REQ-027 A3):** ausschließlich *Datendateien* ({@link classifyOldEntry}):
+ * die Datenbankfamilie, Vorab-Sicherungen `*-vor-migration-*.db`, `addin-token.json`, `taskpane-key.pem`, `taskpane-cert.pem`,
+ * die Ordner `attachments/` und `email-attachments/` sowie die Protokolle der Hülle (`startup.log`, `startup.log.1`).
+ * Alles andere — Programmdateien der Vorfassung und alles Unbekannte — wird weder kopiert noch angefasst: Die alte Fassung
+ * muss sich danach noch sauber über Windows deinstallieren lassen. Bleibt Fremdes stehen, bleibt auch der Ordner stehen
+ * (Ergebnis `migrated-program-kept`); ein Ordner ohne Datendateien gilt bei jedem späteren Lauf als „nichts mehr zu tun“.
+ *
+ * Zustände (jeder Lauf beginnt mit {@link inspectFolders}; „alt“ heißt: der alte Ordner trägt Datendateien):
  *   U0 weder alt noch neu                                  → nothing-to-do
- *   U1 nur alt (evtl. + Staging)                           → Staging leeren, bauen, festschreiben, alt entfernen
+ *   U1 nur alt (evtl. + Staging)                           → Staging leeren, bauen, festschreiben, Daten aus alt entfernen
  *   U2 neu mit takt.db + migration.json, kein alt          → done
- *   U3 neu mit takt.db + migration.json, alt da            → Entfernen des alten Ordners wiederaufnehmen
+ *   U3 neu mit takt.db + migration.json, alt da            → Entfernen der Daten aus dem alten Ordner wiederaufnehmen
  *   U4 neu mit takt.db, ohne migration.json                → frische Neuinstallation (alt fehlt) ODER Konflikt (alt da): nichts anfassen
  *   U5 neu ohne takt.db                                    → ohne alt: frische Einrichtung; mit alt: blockiert, nichts anfassen
  *
@@ -41,7 +54,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import { openBytes, sealBytes, isSealed, type EnvelopePurpose } from '../crypto/envelope.ts';
 import { wipeFile, wipeTree } from '../crypto/wipe.ts';
@@ -62,26 +75,44 @@ const META_FILES: readonly string[] = Object.freeze(['keys.json', 'migration.jso
 const KEEP_IN_STAGE = /^startup\.log(\.1)?$/;
 const SECRET_FILES: readonly string[] = Object.freeze(['addin-token.json', 'taskpane-key.pem']);
 const BACKUP_NAME = /^.+-vor-migration-.+\.db$/;
+/** Datendateien oberhalb der Datenbankfamilie: Geheimnisse, das öffentliche Zertifikat des Aufgabenbereichs. */
+const DATA_FILES: readonly string[] = Object.freeze([...SECRET_FILES, 'taskpane-cert.pem']);
+/** Datenordner im alten Ordner (Anhänge der Aufgaben, aus Outlook übernommene Dateien). */
+const DATA_DIRS: readonly string[] = Object.freeze(['attachments', 'email-attachments']);
+const REMOVING_MARKER = '.removing';
 
-export interface FolderNames {
-  readonly old: string;
-  readonly current: string;
-}
-
-export const DEFAULT_FOLDER_NAMES: FolderNames = Object.freeze({ old: 'Takt', current: 'SuperTakt' });
-
+/** Die drei Orte des Ordnerwechsels, jeweils als vollständiger Pfad. Alt und neu müssen nicht im selben Ordner liegen. */
 export interface FolderPaths {
   readonly old: string;
   readonly current: string;
   readonly stage: string;
 }
 
-export function folderPaths(root: string, names: FolderNames = DEFAULT_FOLDER_NAMES): FolderPaths {
-  return {
-    old: join(root, names.old),
-    current: join(root, names.current),
-    stage: join(root, `${names.current}.migrating`),
-  };
+/**
+ * Das Staging liegt neben dem neuen Ordner (gleiches Laufwerk → Umbenennen statt Kopieren). Der alte Ordner ist frei wählbar:
+ * unter Windows `%LOCALAPPDATA%\Takt` neben dem Programmordner `SuperTakt`, nicht neben dem Datenordner `SuperTakt\Daten`.
+ */
+export function folderPaths(current: string, old: string): FolderPaths {
+  return { old, current, stage: `${current}.migrating` };
+}
+
+/**
+ * Wie ein Eintrag auf der obersten Ebene des alten Ordners behandelt wird.
+ *  - `data`:  Datendatei bzw. Datenordner — wird übernommen und nach der Prüfung entfernt.
+ *  - `log`:   Protokoll der Hülle — wird mitgenommen und entfernt, zählt aber nicht als Bestand (ein alter Ordner mit nur Protokollen
+ *             löst keine Übernahme aus).
+ *  - `other`: alles andere (Programmdateien der Vorfassung wie `takt-desktop.exe`, `takt-local-api.exe`, `uninstall.exe`,
+ *             `licenses\`, `taskpane\`, `native\`, und jede unbekannte Datei) — wird nie kopiert, nie verändert, nie entfernt.
+ * Eine Positivliste mit Absicht: Eine übersehene Programmdatei zu löschen macht die alte Fassung undeinstallierbar, eine
+ * übersehene Datendatei zu behalten kostet nur Platz und steht im Ergebnis (`kept`).
+ */
+export type OldEntryClass = 'data' | 'log' | 'other';
+
+export function classifyOldEntry(name: string, isDirectory: boolean): OldEntryClass {
+  if (isDirectory) return DATA_DIRS.includes(name) ? 'data' : 'other';
+  if (DB_FAMILY.includes(name) || DATA_FILES.includes(name) || BACKUP_NAME.test(name)) return 'data';
+  if (KEEP_IN_STAGE.test(name)) return 'log';
+  return 'other';
 }
 
 type EntryKind = 'raw' | 'db' | `sealed:${EnvelopePurpose}`;
@@ -111,7 +142,10 @@ export interface MigrationRecord {
 
 export interface FolderState {
   readonly paths: FolderPaths;
+  /** Der alte Ordner existiert (mit oder ohne Datendateien — unter Windows ist er auch die Installation der Vorfassung). */
   readonly old: boolean;
+  /** Der alte Ordner trägt Datendateien (oder die Marke „wird entfernt“): nur dann gibt es etwas zu übernehmen. */
+  readonly oldHasData: boolean;
   readonly current: boolean;
   readonly stage: boolean;
   readonly currentHasDb: boolean;
@@ -125,6 +159,8 @@ export type MigrationOutcome =
   | { readonly result: 'already-new' }
   | { readonly result: 'done' }
   | { readonly result: 'migrated' }
+  /** Daten übernommen und aus dem alten Ordner entfernt; dort bleiben nur Dateien, die keine Daten sind (Programm der Vorfassung). */
+  | { readonly result: 'migrated-program-kept'; readonly kept: readonly string[] }
   | { readonly result: 'migrated-old-retained' }
   | { readonly result: 'old-removal-pending'; readonly failed: readonly { readonly file: string; readonly code: string | null }[] }
   | { readonly result: 'old-changed-kept'; readonly changed: readonly string[] }
@@ -143,7 +179,6 @@ export type MigrationPoint =
   | 'old-removed';
 
 export interface MigrationOptions {
-  readonly names?: FolderNames;
   /** Der Datenschlüssel und der Text der `keys.json` dazu (von der Hülle). Nur für U1 nötig. */
   readonly keys?: { readonly dataKey: Uint8Array; readonly keysFileText: string };
   /** Alten Ordner nach erfolgreicher Prüfung entfernen (Vorgabe: ja, D10). */
@@ -186,8 +221,18 @@ function renameRetry(from: string, to: string, tries = 8): void {
   throw last;
 }
 
-export function inspectFolders(root: string, names: FolderNames = DEFAULT_FOLDER_NAMES): FolderState {
-  const paths = folderPaths(root, names);
+/** Trägt der Ordner Datendateien (oder die Marke „wird entfernt“)? Ein nicht lesbarer Ordner gilt als „nein“, damit nichts angefasst wird. */
+function hasOldData(dir: string): boolean {
+  try {
+    return readdirSync(dir, { withFileTypes: true }).some(
+      (entry) => entry.name === REMOVING_MARKER || classifyOldEntry(entry.name, entry.isDirectory()) === 'data',
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function inspectFolders(paths: FolderPaths): FolderState {
   const hasDb = (dir: string): boolean => existsSync(join(dir, 'takt.db'));
   const recordFile = join(paths.current, 'migration.json');
   let record: MigrationRecord | null = null;
@@ -202,6 +247,7 @@ export function inspectFolders(root: string, names: FolderNames = DEFAULT_FOLDER
   return {
     paths,
     old: existsSync(paths.old),
+    oldHasData: hasOldData(paths.old),
     current: existsSync(paths.current),
     stage: existsSync(paths.stage),
     currentHasDb: hasDb(paths.current),
@@ -243,6 +289,8 @@ function copyTree(context: CopyContext, rel = ''): void {
   for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const path = rel === '' ? entry.name : `${rel}/${entry.name}`;
     if (rel === '' && (DB_FAMILY.includes(entry.name) || META_FILES.includes(entry.name))) continue;
+    // Oberste Ebene: nur Datendateien und Protokolle. Programmdateien der Vorfassung und Unbekanntes bleiben, wo sie sind.
+    if (rel === '' && classifyOldEntry(entry.name, entry.isDirectory()) === 'other') continue;
     if (entry.isDirectory()) {
       copyTree(context, path);
       continue;
@@ -339,12 +387,13 @@ function verifyFolder(dir: string, key: Uint8Array, record: Pick<MigrationRecord
   return failed;
 }
 
-function filesUnder(dir: string, rel = ''): string[] {
+/** Alle Dateien der Datenteile des alten Ordners (ohne Marke und ohne Programmdateien). */
+function dataFilesUnder(dir: string, rel = ''): string[] {
   const found: string[] = [];
   for (const entry of readdirSync(rel === '' ? dir : join(dir, ...rel.split('/')), { withFileTypes: true })) {
     const path = rel === '' ? entry.name : `${rel}/${entry.name}`;
-    if (rel === '' && entry.name === '.removing') continue;
-    if (entry.isDirectory()) found.push(...filesUnder(dir, path));
+    if (rel === '' && (entry.name === REMOVING_MARKER || classifyOldEntry(entry.name, entry.isDirectory()) === 'other')) continue;
+    if (entry.isDirectory()) found.push(...dataFilesUnder(dir, path));
     else found.push(path);
   }
   return found;
@@ -381,27 +430,26 @@ function clearStage(stage: string): void {
  * Führt den Ordnerwechsel aus oder setzt ihn fort. Wirft nur bei Fehlern, die das Weiterarbeiten unmöglich machen
  * (z. B. nicht lesbare Quelle); jeder andere Ausgang ist ein {@link MigrationOutcome}.
  */
-export function migrateDataFolder(root: string, options: MigrationOptions = {}): MigrationOutcome {
-  const names = options.names ?? DEFAULT_FOLDER_NAMES;
+export function migrateDataFolder(paths: FolderPaths, options: MigrationOptions = {}): MigrationOutcome {
   const hook = options.hook ?? ((): void => undefined);
-  const state = inspectFolders(root, names);
-  const { paths } = state;
+  const state = inspectFolders(paths);
 
-  if (!state.old && !state.current) return { result: 'nothing-to-do' };
+  // „alt“ heißt ab hier: der alte Ordner trägt Datendateien. Ein alter Ordner, der nur noch die Vorfassung enthält, ist keiner.
+  if (!state.oldHasData && !state.current) return { result: 'nothing-to-do' };
 
-  const shellLogsOnly = state.current && !state.currentHasDb && state.old && onlyShellLogs(paths.current);
+  const shellLogsOnly = state.current && !state.currentHasDb && state.oldHasData && onlyShellLogs(paths.current);
   if (state.current && !shellLogsOnly) {
     if (!state.currentHasDb) {
-      return state.old
+      return state.oldHasData
         ? { result: 'blocked', reason: 'Der neue Ordner existiert ohne Datenbank, der alte Ordner ebenfalls; nichts wurde angefasst.' }
         : { result: 'fresh' };
     }
     if (state.record === null) {
-      return state.old
+      return state.oldHasData
         ? { result: 'conflict', reason: 'Alter und neuer Ordner enthalten je eine Datenbank, ein Übernahmeprotokoll fehlt; nichts wurde angefasst.' }
         : { result: 'already-new' };
     }
-    if (!state.old) return { result: 'done' };
+    if (!state.oldHasData) return { result: 'done' };
     if (options.keys === undefined) {
       return { result: 'blocked', reason: 'Zum Prüfen des neuen Ordners fehlt der Datenschlüssel; nichts wurde angefasst.' };
     }
@@ -469,7 +517,7 @@ export function migrateDataFolder(root: string, options: MigrationOptions = {}):
     writeDurable(join(paths.stage, 'keys.json'), keysFileText);
     const record: MigrationRecord = {
       version: 1,
-      from: names.old,
+      from: basename(paths.old),
       createdAt: new Date().toISOString(),
       source,
       tree,
@@ -505,7 +553,10 @@ export function migrateDataFolder(root: string, options: MigrationOptions = {}):
   }
 }
 
-/** Alten Ordner entfernen, aber nur, wenn der neue nachweislich lesbar und vollständig ist und der alte seit dem Ausgangsstand unverändert ist. */
+/**
+ * Datendateien aus dem alten Ordner entfernen, aber nur, wenn der neue nachweislich lesbar und vollständig ist und die Daten im
+ * alten Ordner seit dem Ausgangsstand unverändert sind. Alles, was keine Datendatei ist (Programm der Vorfassung), bleibt.
+ */
 function finishOld(
   paths: FolderPaths,
   record: MigrationRecord,
@@ -517,14 +568,14 @@ function finishOld(
   if (failedChecks.length > 0) return { result: 'new-not-verified', failed: failedChecks };
   if (!removeOld) return { result: 'migrated-old-retained' };
 
-  const marker = join(paths.old, '.removing');
+  const marker = join(paths.old, REMOVING_MARKER);
   if (!existsSync(marker)) {
     const changed: string[] = [];
     for (const [path, want] of Object.entries(record.source)) {
       const file = join(paths.old, ...path.split('/'));
       if (!existsSync(file) || statSync(file).size !== want.bytes || sha256File(file) !== want.sha256) changed.push(path);
     }
-    for (const path of filesUnder(paths.old)) {
+    for (const path of dataFilesUnder(paths.old)) {
       if (record.source[path] === undefined) changed.push(path);
     }
     if (changed.length > 0) return { result: 'old-changed-kept', changed };
@@ -532,16 +583,17 @@ function finishOld(
   }
   hook('old-removing');
 
-  // Zuerst alles außer der Marke (damit ein Abbruch mittendrin wiederaufnehmbar bleibt), dann die Marke, dann der Ordner.
+  // Zuerst alle Datendateien außer der Marke (damit ein Abbruch mittendrin wiederaufnehmbar bleibt), dann die Marke, dann der
+  // Ordner — aber nur, wenn er danach leer ist. Was keine Datendatei ist, wird nicht einmal angesehen.
   const failed: { file: string; code: string | null }[] = [];
   const codeOf = (error: unknown): string | null => {
     const code = (error as { code?: unknown }).code;
     return typeof code === 'string' ? code : null;
   };
   let wiped = 0;
-  for (const name of readdirSync(paths.old)) {
-    if (name === '.removing') continue;
-    const target = join(paths.old, name);
+  for (const entry of readdirSync(paths.old, { withFileTypes: true })) {
+    if (entry.name === REMOVING_MARKER || classifyOldEntry(entry.name, entry.isDirectory()) === 'other') continue;
+    const target = join(paths.old, entry.name);
     try {
       if (lstatSync(target).isDirectory()) {
         for (const problem of wipeTree(target).failed) failed.push({ file: problem.path, code: problem.code });
@@ -554,25 +606,22 @@ function finishOld(
     wiped += 1;
     if (wiped === 1) hook('old-wipe-mid');
   }
+  let kept: string[] = [];
   if (failed.length === 0) {
     try {
       wipeFile(marker);
-      rmdirSync(paths.old);
+      kept = readdirSync(paths.old);
+      if (kept.length === 0) rmdirSync(paths.old);
     } catch (error) {
       failed.push({ file: '(Ordner)', code: codeOf(error) });
     }
   }
   hook('old-removed');
-  if (failed.length > 0 || existsSync(paths.old)) {
-    if (failed.length === 0) failed.push({ file: '(Ordner)', code: null });
-    return { result: 'old-removal-pending', failed };
-  }
-  return { result: 'migrated' };
-}
-
-/** Wurzel zu einem Ordnerpfad (für Aufrufer, die nur den neuen Ordner kennen). */
-export function rootOf(currentFolder: string): string {
-  return dirname(currentFolder);
+  if (failed.length > 0) return { result: 'old-removal-pending', failed };
+  if (!existsSync(paths.old)) return { result: 'migrated' };
+  return kept.length > 0
+    ? { result: 'migrated-program-kept', kept }
+    : { result: 'old-removal-pending', failed: [{ file: '(Ordner)', code: null }] };
 }
 
 export function removeFolderIfEmptyStage(stage: string): void {

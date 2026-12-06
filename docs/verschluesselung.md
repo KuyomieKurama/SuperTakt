@@ -44,20 +44,61 @@ Wiederherstellungsschlüssel) und übergibt ihn dem Dienst. Fehlt eine Eingabe, 
 Der Dienst beendet sich mit **Exit-Code 77** (`dataProtection`), wenn der Bestand nicht geöffnet werden kann; die Hülle erklärt das in
 einem deutschen Satz.
 
-## Ordnerwechsel `Takt` → `SuperTakt` (REQ-025)
+## Ordnerwechsel `Takt` → `SuperTakt` (REQ-025, Ort der Daten: REQ-027)
 
-Windows: `%LOCALAPPDATA%\SuperTakt\`; macOS/Linux: `~/.local/share/supertakt/`. Beim ersten Start mit dem alten Ordner:
+| | Windows | macOS/Linux |
+|---|---|---|
+| Programmordner (NSIS, `installMode: currentUser`) | `%LOCALAPPDATA%\SuperTakt\` | — |
+| **Datenordner** | `%LOCALAPPDATA%\SuperTakt\Daten\` | `~/.local/share/supertakt/` (bzw. `$XDG_DATA_HOME/supertakt/`) |
+| Alter Ordner (Vorfassung) | `%LOCALAPPDATA%\Takt\` — zugleich **Installation** und Datenordner der Vorfassung | `~/.local/share/takt/` |
 
-1. Staging neben beiden Ordnern (`SuperTakt.migrating`): verschlüsselte Datenbank (aus dem Klartext kopiert und **unabhängig
-   nachgeprüft**: Zeilenzahlen und Prüfsummen je Tabelle), verschlüsselte Anhänge und Geheimnisse, `keys.json`, `migration.json`.
-2. **Ein Umbenennen** (Staging → `SuperTakt`) ist die Festschreibung. Der alte Ordner wird bis dahin nie verändert.
-3. Erst nach nachgewiesen vollständiger, lesbarer Übernahme wird der alte Ordner entfernt (überschreiben, dann löschen, nach
-   bestem Bemühen; wiederaufnehmbar über `.removing`).
+Programm und Daten sind unter Windows getrennt (REQ-027, ersetzt REQ-026 D17 im Punkt Pfad): Der Installer schreibt in
+`%LOCALAPPDATA%\SuperTakt\`, die Daten liegen im Unterordner `Daten`. Es gibt keinen Rückfall auf `%APPDATA%`. Der alte und der
+neue Ordner sind unter Windows **nicht** mehr Geschwister; der Dienst bekommt beide Pfade ausdrücklich (`resolveAppDataDir` →
+`dir` und `legacyDir`), sie werden nicht aus einer gemeinsamen Wurzel abgeleitet.
+
+Beim ersten Start mit altem Ordner, der **Datendateien** enthält:
+
+1. Staging neben dem neuen Datenordner (`Daten.migrating` unter Windows, `supertakt.migrating` sonst): verschlüsselte Datenbank
+   (aus dem Klartext kopiert und **unabhängig nachgeprüft**: Zeilenzahlen und Prüfsummen je Tabelle), verschlüsselte Anhänge und
+   Geheimnisse, `keys.json`, `migration.json`. Liegt im Programmordner `SuperTakt` schon die neue Installation, stört das nicht.
+2. **Ein Umbenennen** (Staging → `Daten`) ist die Festschreibung. Der alte Ordner wird bis dahin nie verändert.
+3. Erst nach nachgewiesen vollständiger, lesbarer Übernahme werden aus dem alten Ordner die **Datendateien** entfernt
+   (überschreiben, dann löschen, nach bestem Bemühen; wiederaufnehmbar über `.removing`). **Programmdateien der Vorfassung
+   werden weder kopiert noch verändert noch entfernt** — der alte Ordner bleibt dann stehen, und die Vorfassung lässt sich über
+   Windows („Apps & Features“) sauber deinstallieren. Der Dienst meldet das als gewöhnlichen Ausgang (`migrated-program-kept`),
+   nicht als Rest.
 4. **Konflikt oder Blockade** (z. B. beide Ordner mit Daten): Abbruch mit verständlicher Meldung, **beide Ordner unverändert**,
    die Daten bleiben im alten Ordner nutzbar (D14).
 
-Die Abbruchmatrix (Abbruch an jedem Punkt des Ablaufs, danach Neustart) ist in `packages/storage/test/data-folder.test.ts`
-automatisiert. Die Pfadauflösung in TypeScript und Rust prüft dieselbe Fixtur `apps/local-api/test/fixtures/appdata-paths.json` (D16).
+**Datendatei oder Programmdatei?** Eine feste Positivliste (`classifyOldEntry` in `packages/storage/src/folder/data-folder.ts`):
+
+| Eintrag im alten Ordner | Klasse | Übernahme | Entfernen aus dem alten Ordner |
+|---|---|---|---|
+| `takt.db`, `takt.db-wal`, `takt.db-shm` | Daten | ja (verschlüsselt) | ja |
+| `*-vor-migration-*.db` (Sicherungen vor Schemaänderungen) | Daten (Klartext-DB!) | ja (verschlüsselt) | ja |
+| `addin-token.json`, `taskpane-key.pem` | Daten (Geheimnis) | ja (verschlüsselt) | ja |
+| `taskpane-cert.pem` | Daten | ja | ja |
+| `attachments\`, `email-attachments\` | Daten | ja (verschlüsselt) | ja |
+| `startup.log`, `startup.log.1` | Protokoll der Hülle | ja (das der neuen Hülle gewinnt) | ja; allein löst es keine Übernahme aus |
+| `takt-desktop.exe`, `takt-local-api.exe`, `uninstall.exe`, `licenses\`, `taskpane\`, `native\` | Programm der Vorfassung | nein | **nie** |
+| alles Unbekannte | fremd | nein | **nie** (steht im Ergebnis) |
+
+Eine übersehene Programmdatei zu löschen würde die Vorfassung undeinstallierbar machen; eine übersehene Datendatei zu behalten
+kostet nur Platz. Deshalb Positivliste statt Ausschlussliste.
+
+**Deinstallation der neuen Fassung (REQ-027 A5).** Der Tauri-NSIS-Deinstaller (Vorlage der Tauri-CLI 2.11.4, Abschnitt
+`Section Uninstall`) löscht den Hauptprogramm-Eintrag, jede installierte Ressource und jede externe Binärdatei einzeln
+(`Delete`), `uninstall.exe`, entfernt Ressourcen-Unterordner mit `RMDir /REBOOTOK` und den Programmordner mit `RMDir "$INSTDIR"` —
+beides **nicht rekursiv**, ein nicht leerer Ordner bleibt also stehen. Die Option „Anwendungsdaten löschen“ trifft
+`%APPDATA%\de.takt.desktop` und `%LOCALAPPDATA%\de.takt.desktop` (Bundle-Kennung), nicht `SuperTakt\Daten`. Damit bleibt
+`SuperTakt\Daten` bei Deinstallation und Aktualisierung bestehen, **solange kein Ressourcenordner `Daten` ausgeliefert wird**
+(`apps/desktop/test/data-folder-bundle.test.ts` prüft das und dass keine eigene NSIS-Vorlage/keine Hooks eingesetzt sind). Das ist
+aus dem Quelltext der Vorlage belegt, **nicht** auf einem Windows-Rechner ausgeführt.
+
+Die Abbruchmatrix (Abbruch an jedem Punkt des Ablaufs, danach Neustart — für die Geschwister-Form und für den Windows-Aufbau mit
+Programmdateien in beiden Ordnern) ist in `packages/storage/test/data-folder.test.ts` automatisiert. Die Pfadauflösung in
+TypeScript und Rust prüft dieselbe Fixtur `apps/local-api/test/fixtures/appdata-paths.json` (D16).
 
 ## Grenzen (ehrlich)
 

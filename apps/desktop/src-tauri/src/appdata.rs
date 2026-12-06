@@ -10,9 +10,14 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-/// Ordnername unter `%LOCALAPPDATA%` (REQ-025). Den alten Ordner `Takt` legt die Hülle nie an;
-/// ihn übernimmt und entfernt der Dienst (`packages/storage/src/folder/data-folder.ts`). Gegenstück: `APP_DATA_FOLDER` in `paths.ts`.
+/// Programmordner unter `%LOCALAPPDATA%` (REQ-025): Dort installiert der NSIS-Installer (`installMode: currentUser`).
+/// Den alten Ordner `Takt` legt die Hülle nie an; ihn übernimmt der Dienst und entfernt daraus nur Datendateien
+/// (`packages/storage/src/folder/data-folder.ts`). Gegenstück: `APP_DATA_FOLDER` in `paths.ts`.
 pub const APP_DATA_FOLDER_WINDOWS: &str = "SuperTakt";
+/// Datenordner unter dem Programmordner (REQ-027): `%LOCALAPPDATA%\SuperTakt\Daten`. Der Deinstaller räumt den Programmordner nur,
+/// wenn er leer ist; der Name darf nie ein Ressourcenordner des Installers sein (`apps/desktop/test/data-folder-bundle.test.ts`).
+/// Gegenstück: `APP_DATA_SUBFOLDER` in `paths.ts`.
+pub const APP_DATA_SUBFOLDER_WINDOWS: &str = "Daten";
 /// Ordnername unter Linux und macOS (`$XDG_DATA_HOME/…`, `~/.local/share/…`).
 pub const APP_DATA_FOLDER_POSIX: &str = "supertakt";
 
@@ -59,7 +64,9 @@ pub fn resolve(environment: &Environment) -> Result<PathBuf, ResolveError> {
         // Genau eine Quelle. Fehlt sie, ist das ein Fehler und keine
         // Gelegenheit, ins Roaming-Profil auszuweichen.
         return match non_empty(environment, "LOCALAPPDATA") {
-            Some(local) => Ok(Path::new(local).join(APP_DATA_FOLDER_WINDOWS)),
+            Some(local) => Ok(Path::new(local)
+                .join(APP_DATA_FOLDER_WINDOWS)
+                .join(APP_DATA_SUBFOLDER_WINDOWS)),
             None => Err(ResolveError::LocalAppDataMissing),
         };
     }
@@ -411,8 +418,13 @@ mod tests {
             match case["expected"].as_str() {
                 None => assert!(resolved.is_err(), "{name}"),
                 Some(expected) => {
-                    let (base, folder) = expected.split_once('|').unwrap();
-                    assert_eq!(resolved.unwrap(), Path::new(base).join(folder), "{name}");
+                    // „Basis|Unterordner|…“: die Teile einzeln anhängen, damit der Trenner der Plattform gilt.
+                    let mut parts = expected.split('|');
+                    let mut path = PathBuf::from(parts.next().unwrap());
+                    for part in parts {
+                        path.push(part);
+                    }
+                    assert_eq!(resolved.unwrap(), path, "{name}");
                 }
             }
         }
@@ -438,7 +450,9 @@ mod tests {
         ));
         assert_eq!(
             resolved.unwrap(),
-            Path::new("C:\\Users\\mm\\AppData\\Local").join("SuperTakt")
+            Path::new("C:\\Users\\mm\\AppData\\Local")
+                .join("SuperTakt")
+                .join("Daten")
         );
     }
 

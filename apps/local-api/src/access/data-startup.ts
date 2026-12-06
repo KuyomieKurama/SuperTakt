@@ -18,6 +18,7 @@ import {
   UnwrapError,
   findWrap,
   migrateDataFolder,
+  folderPaths,
   inspectFolders,
   serializeKeysFile,
   parseRecoveryKey,
@@ -83,11 +84,14 @@ const SENTENCES: Record<DataStartFailure, string> = {
 const fail = (reason: DataStartFailure): DataStartFailed => ({ ok: false, reason, sentence: SENTENCES[reason] });
 
 export interface PrepareInput {
-  /** Der neue Datenordner (`…/SuperTakt`). */
+  /** Der neue Datenordner (`%LOCALAPPDATA%\SuperTakt\Daten` unter Windows, `…/supertakt` sonst). */
   readonly dataDir: string;
   readonly key: StartupKey;
-  /** Namen für die Übernahme (`Takt`→`SuperTakt` unter Windows, `takt`→`supertakt` sonst). */
-  readonly folderNames: { readonly old: string; readonly current: string };
+  /**
+   * Der alte Datenordner, aus dem übernommen wird (`%LOCALAPPDATA%\Takt` unter Windows, `…/takt` sonst). Liegt nicht
+   * zwingend neben `dataDir`; unter Windows ist er zugleich die Installation der Vorfassung (REQ-027).
+   */
+  readonly legacyDir: string;
   readonly ensureDir: (dir: string) => Promise<void>;
   /** Nur Tests: Haken der Abbruchmatrix durchreichen. */
   readonly hook?: MigrationOptions['hook'];
@@ -158,22 +162,23 @@ export async function prepareEncryptedData(input: PrepareInput): Promise<DataSta
   if (!resolved.ok) return resolved;
   const { dataKey, keysText } = resolved;
 
-  const root = dirname(input.dataDir);
+  // Der Ordner, in dem der neue Datenordner und sein Staging liegen (unter Windows der Programmordner `SuperTakt`).
   try {
-    await input.ensureDir(root);
+    await input.ensureDir(dirname(input.dataDir));
   } catch {
     return fail('folder_unusable');
   }
 
-  const state = inspectFolders(root, input.folderNames);
+  const paths = folderPaths(input.dataDir, input.legacyDir);
+  const state = inspectFolders(paths);
   let migration: MigrationOutcome = { result: 'nothing-to-do' };
-  if (state.old) {
+  // Nur ein alter Ordner mit Datendateien ist ein Grund zur Übernahme; die bloße Installation der Vorfassung ist keiner.
+  if (state.oldHasData) {
     if (keysText === null && !state.currentHasDb) {
       // Übernahme ohne Text für die neue `keys.json`: nur möglich, wenn die Hülle sie nicht schon hat.
       return fail('keys_unreadable');
     }
-    migration = migrateDataFolder(root, {
-      names: input.folderNames,
+    migration = migrateDataFolder(paths, {
       ...(keysText === null ? {} : { keys: { dataKey, keysFileText: keysText } }),
       ...(input.hook === undefined ? {} : { hook: input.hook }),
     });

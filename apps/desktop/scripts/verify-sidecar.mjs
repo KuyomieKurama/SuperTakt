@@ -72,7 +72,7 @@ const TASKPANE_MARK = `takt-nachweis-${randomBytes(8).toString('hex')}`;
  */
 const APP_DATA = Object.freeze(
   process.platform === 'win32'
-    ? { variable: 'LOCALAPPDATA', folder: 'SuperTakt' }
+    ? { variable: 'LOCALAPPDATA', folder: join('SuperTakt', 'Daten') } // REQ-027: Daten im Unterordner des Programmordners
     : { variable: 'XDG_DATA_HOME', folder: 'supertakt' },
 );
 

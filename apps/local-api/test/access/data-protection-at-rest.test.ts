@@ -14,7 +14,6 @@ import { DataProtector, ensureDirectory, serializeKeysFile, type KeysFile } from
 
 import { createAttachmentBlobPort } from '../../src/access/attachment-store.ts';
 import { prepareEncryptedData } from '../../src/access/data-startup.ts';
-import { appDataFolderNames } from '../../src/access/paths.ts';
 import { readStartupHandshake } from '../../src/access/session-secret.ts';
 import { createFileTokenStore } from '../../src/access/token-store.ts';
 import { recordLogs } from '../support/record-logs.ts';
@@ -183,42 +182,43 @@ describe('Handshake mit Datenschlüssel (D13)', () => {
 });
 
 describe('Start: Schlüssel, Ordnerwechsel, Passwort (prepareEncryptedData)', () => {
-  const names = appDataFolderNames('win32');
+  // Windows-Aufbau (REQ-027): Daten im Unterordner des Programmordners, der alte Ordner daneben.
+  const legacyDir = (): string => join(root, 'Takt');
+  const dataDir = (): string => join(root, 'SuperTakt', 'Daten');
   const ensureDir = (d: string) => ensureDirectory(d, 0o700);
 
   it('frischer Start: SuperTakt entsteht, keys.json liegt da, Schlüssel wird gehalten', async () => {
     const dk = randomBytes(32);
     const result = await prepareEncryptedData({
-      dataDir: join(root, 'SuperTakt'),
+      dataDir: dataDir(),
       key: { mode: 'data-key', dataKey: dk, keysFileText: KEYS_TEXT },
-      folderNames: names,
+      legacyDir: legacyDir(),
       ensureDir,
     });
     expect(result.ok).toBe(true);
-    expect(readdirSync(join(root, 'SuperTakt'))).toContain('keys.json');
+    expect(readdirSync(dataDir())).toContain('keys.json');
     if (result.ok) expect(result.keys.databaseKey().equals(dk)).toBe(true);
   });
 
   it('Passwort: anlegen, dann entsperren; falsches Passwort scheitert ohne Schreiben', async () => {
-    const dataDir = join(root, 'SuperTakt');
     const created = await prepareEncryptedData({
-      dataDir,
+      dataDir: dataDir(),
       key: { mode: 'password', password: 'richtiges-Passwort', create: true },
-      folderNames: names,
+      legacyDir: legacyDir(),
       ensureDir,
     });
     expect(created.ok).toBe(true);
     const wrong = await prepareEncryptedData({
-      dataDir,
+      dataDir: dataDir(),
       key: { mode: 'password', password: 'falsches-Passwort', create: false },
-      folderNames: names,
+      legacyDir: legacyDir(),
       ensureDir,
     });
     expect(wrong).toMatchObject({ ok: false, reason: 'wrong_password' });
     const right = await prepareEncryptedData({
-      dataDir,
+      dataDir: dataDir(),
       key: { mode: 'password', password: 'richtiges-Passwort', create: false },
-      folderNames: names,
+      legacyDir: legacyDir(),
       ensureDir,
     });
     expect(right.ok).toBe(true);
@@ -226,11 +226,10 @@ describe('Start: Schlüssel, Ordnerwechsel, Passwort (prepareEncryptedData)', ()
   }, 60_000);
 
   it('Wiederherstellungsschlüssel öffnet den Bestand, ein falscher nicht (neues Profil, D5)', async () => {
-    const dataDir = join(root, 'SuperTakt');
     const created = await prepareEncryptedData({
-      dataDir,
+      dataDir: dataDir(),
       key: { mode: 'password', password: 'richtiges-Passwort', create: true },
-      folderNames: names,
+      legacyDir: legacyDir(),
       ensureDir,
     });
     expect(created.ok).toBe(true);
@@ -240,26 +239,25 @@ describe('Start: Schlüssel, Ordnerwechsel, Passwort (prepareEncryptedData)', ()
     // Zwei Phasen: erst die Bestätigung „abgelegt“ legt die Hülle in keys.json; vorher öffnet der Schlüssel nichts.
     expect(created.keys.confirmRecoveryKey()).toBe(true);
     const ok = await prepareEncryptedData({
-      dataDir,
+      dataDir: dataDir(),
       key: { mode: 'recovery', recoveryKey: shown },
-      folderNames: names,
+      legacyDir: legacyDir(),
       ensureDir,
     });
     expect(ok.ok).toBe(true);
     if (ok.ok) expect(ok.keys.databaseKey().equals(created.keys.databaseKey())).toBe(true);
     const wrong = await prepareEncryptedData({
-      dataDir,
+      dataDir: dataDir(),
       key: { mode: 'recovery', recoveryKey: 'AAAA-AAAA' },
-      folderNames: names,
+      legacyDir: legacyDir(),
       ensureDir,
     });
     expect(wrong).toMatchObject({ ok: false, reason: 'wrong_recovery_key' });
   }, 60_000);
 
   it('„anlegen“ überschreibt keine vorhandene Schlüsseldatei', async () => {
-    const dataDir = join(root, 'SuperTakt');
-    await prepareEncryptedData({ dataDir, key: { mode: 'password', password: 'richtiges-Passwort', create: true }, folderNames: names, ensureDir });
-    const again = await prepareEncryptedData({ dataDir, key: { mode: 'password', password: 'anderes-Passwort', create: true }, folderNames: names, ensureDir });
+    await prepareEncryptedData({ dataDir: dataDir(), key: { mode: 'password', password: 'richtiges-Passwort', create: true }, legacyDir: legacyDir(), ensureDir });
+    const again = await prepareEncryptedData({ dataDir: dataDir(), key: { mode: 'password', password: 'anderes-Passwort', create: true }, legacyDir: legacyDir(), ensureDir });
     expect(again).toMatchObject({ ok: false, reason: 'keys_unreadable' });
   }, 60_000);
 
@@ -274,17 +272,66 @@ describe('Start: Schlüssel, Ordnerwechsel, Passwort (prepareEncryptedData)', ()
 
     const dk = randomBytes(32);
     const result = await prepareEncryptedData({
-      dataDir: join(root, 'SuperTakt'),
+      dataDir: dataDir(),
       key: { mode: 'data-key', dataKey: dk, keysFileText: KEYS_TEXT },
-      folderNames: names,
+      legacyDir: legacyDir(),
       ensureDir,
     });
     expect(result.ok).toBe(true);
-    for (const file of filesIn(join(root, 'SuperTakt'))) {
+    for (const file of filesIn(dataDir())) {
       expect(readFileSync(file).includes(Buffer.from('GEHEIM'))).toBe(false);
     }
-    const header = readFileSync(join(root, 'SuperTakt', 'takt.db')).subarray(0, 15).toString('latin1');
+    const header = readFileSync(join(dataDir(), 'takt.db')).subarray(0, 15).toString('latin1');
     expect(header).not.toBe('SQLite format 3');
     expect(readdirSync(root)).not.toContain('Takt');
+  });
+
+  it('REQ-027, Lage des Meisters: Programm in SuperTakt und in Takt, Daten nur in Takt — Übernahme gelingt, Programmdateien bleiben, zweiter Start unauffällig', async () => {
+    const { DatabaseSync } = await import('node:sqlite');
+    const old = join(root, 'Takt');
+    const program = join(root, 'SuperTakt');
+    for (const dir of [join(old, 'licenses'), join(old, 'taskpane'), join(old, 'email-attachments'), join(program, 'licenses'), join(program, 'native'), join(program, 'taskpane')]) {
+      mkdirSync(dir, { recursive: true });
+    }
+    for (const [dir, files] of [
+      [old, ['takt-desktop.exe', 'takt-local-api.exe', 'uninstall.exe', 'licenses/L.txt', 'taskpane/index.html']],
+      [program, ['takt-desktop.exe', 'takt-local-api.exe', 'uninstall.exe', 'licenses/L.txt', 'native/better_sqlite3.node', 'taskpane/index.html', 'startup.log', 'startup.log.1']],
+    ] as const) {
+      for (const file of files) writeFileSync(join(dir, ...file.split('/')), `programm ${dir} ${file}`);
+    }
+    const plain = new DatabaseSync(join(old, 'takt.db'));
+    plain.exec("CREATE TABLE t(x TEXT); INSERT INTO t VALUES('GEHEIMER-KUNDE-4711');");
+    plain.close();
+    writeFileSync(join(old, 'addin-token.json'), '{"token":"GEHEIMES-TOKEN-4711"}');
+    writeFileSync(join(old, 'taskpane-key.pem'), 'GEHEIMER-SCHLÜSSEL');
+    writeFileSync(join(old, 'startup.log'), 'alt');
+    const programBefore = filesIn(program).map((file) => [file, readFileSync(file, 'utf8')]);
+    const oldProgramBefore = ['takt-desktop.exe', 'takt-local-api.exe', 'uninstall.exe'].map((name) => [name, readFileSync(join(old, name), 'utf8')]);
+
+    const dk = randomBytes(32);
+    const input = {
+      dataDir: dataDir(),
+      key: { mode: 'data-key', dataKey: dk, keysFileText: KEYS_TEXT } as const,
+      legacyDir: legacyDir(),
+      ensureDir,
+    };
+    const first = await prepareEncryptedData(input);
+    expect(first.ok).toBe(true);
+    if (first.ok) {
+      expect(first.migration.result).toBe('migrated-program-kept');
+      expect(first.oldFolderLeftover).toBe(false); // Die Vorfassung ist kein Rest, der Sorge macht.
+    }
+    expect(readdirSync(old).sort()).toEqual(['licenses', 'takt-desktop.exe', 'takt-local-api.exe', 'taskpane', 'uninstall.exe']);
+    expect(oldProgramBefore.map(([name]) => [name, readFileSync(join(old, name as string), 'utf8')])).toEqual(oldProgramBefore);
+    expect(programBefore.every(([file, text]) => readFileSync(file as string, 'utf8') === text)).toBe(true);
+    for (const file of filesIn(dataDir())) expect(readFileSync(file).includes(Buffer.from('GEHEIM'))).toBe(false);
+    expect(readdirSync(dataDir())).not.toContain('takt-desktop.exe');
+
+    const second = await prepareEncryptedData(input);
+    expect(second.ok).toBe(true);
+    if (second.ok) {
+      expect(second.migration.result).toBe('nothing-to-do');
+      expect(second.oldFolderLeftover).toBe(false);
+    }
   });
 });

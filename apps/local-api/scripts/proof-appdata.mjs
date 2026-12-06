@@ -46,7 +46,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
  */
 export const APP_DATA = Object.freeze(
   process.platform === 'win32'
-    ? { variable: 'LOCALAPPDATA', folder: 'SuperTakt' }
+    ? { variable: 'LOCALAPPDATA', folder: join('SuperTakt', 'Daten') } // REQ-027: Daten im Unterordner des Programmordners
     : { variable: 'XDG_DATA_HOME', folder: 'supertakt' },
 );
 
@@ -110,6 +110,7 @@ function isInside(parent, child) {
 export function realAppDataDir(env = process.env, platform = process.platform) {
   if (platform === 'win32') {
     const local = env['LOCALAPPDATA'];
+    // Bewusst der Programmordner `SuperTakt`, nicht `SuperTakt\\Daten` (REQ-027): Er enthält den Datenordner, die Schutzprüfung ist so weiter.
     return local === undefined || local.trim() === '' ? null : join(local, 'SuperTakt');
   }
   const xdg = env['XDG_DATA_HOME'];
