@@ -1144,8 +1144,8 @@ nicht abdeckt.
 1. Anwendung/Sidecar erstmalig starten, tatsächlichen Pfad der erzeugten SQLite-Datei ermitteln.
 2. Vorgabewert des Exportordners in den Einstellungen (S-09) ablesen, ohne ihn manuell gesetzt zu
    haben.
-**Erwartetes Ergebnis:** Die SQLite-Datei liegt unter `%LOCALAPPDATA%\Takt\` (Windows) bzw.
-`~/.local/share/takt/` (Linux), nicht unter `%APPDATA%` oder einem vergleichbaren
+**Erwartetes Ergebnis:** Die SQLite-Datei liegt unter `%LOCALAPPDATA%\SuperTakt\Daten\` (Windows) bzw.
+`~/.local/share/supertakt/` (Linux), nicht unter `%APPDATA%` oder einem vergleichbaren
 Roaming-Pfad. Die Vorgabe des Exportordners liegt ebenfalls dort, nicht unter Desktop oder
 Dokumente (beide potenziell OneDrive-umgeleitet).
 
@@ -1857,7 +1857,7 @@ kein Dialog ausgelöst.
   offene Frage mehr, sondern eine getroffene Festlegung, die hier nur deshalb erwähnt wird, weil
   sie auf den ersten Blick wie eine Lücke aussehen könnte.
 - **Nicht ausführbar ohne laufende Anwendung, ausdrücklich benannt statt stillschweigend
-  angenommen:** `TP-EXPORT-10` (Ablageorte unter `%LOCALAPPDATA%`/`~/.local/share/takt/`) braucht
+  angenommen:** `TP-EXPORT-10` (Ablageorte unter `%LOCALAPPDATA%\SuperTakt\Daten\`/`~/.local/share/supertakt/`) braucht
   einen tatsächlich laufenden Tauri-Prozess bzw. Sidecar aus T-008; ein reiner Unit-Mock auf eine
   Pfad-Konstante würde nicht prüfen, wo das Betriebssystem tatsächlich schreibt. `TP-ADDIN-13`
   (Token in `localStorage`, nicht in `roamingSettings`) braucht mindestens ein Testdouble für

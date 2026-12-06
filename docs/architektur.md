@@ -1976,7 +1976,7 @@ Token, das die Anwendung erzeugt und der Benutzer im Add-in einträgt.
 | Punkt | Festlegung |
 |---|---|
 | Erzeugung | `crypto.randomBytes(32)` als base64url, mit dem Präfix `takt_` — 48 Zeichen, 256 Bit. Ausschließlich vom Dienst, nie von der Oberfläche, nie vom Add-in |
-| Ablage | **Nur der SHA-256-Abdruck**, in einer eigenen Datei unter `%LOCALAPPDATA%\Takt\` beziehungsweise `~/.local/share/takt/` (E-018). Verzeichnis `0700`, Datei `0600`, atomar geschrieben. **Nicht** in der Datenbank |
+| Ablage | **Nur der SHA-256-Abdruck**, in einer eigenen Datei unter `%LOCALAPPDATA%\SuperTakt\Daten\` beziehungsweise `~/.local/share/supertakt/` (E-018, REQ-027). Verzeichnis `0700`, Datei `0600`, atomar geschrieben. **Nicht** in der Datenbank |
 | Anzeige | Der Klartext entsteht einmal und wird genau einmal herausgegeben — als Antwort auf `POST /token`. Danach ist er nicht wieder abrufbar. Wer ihn verliert, erzeugt ein neues |
 | Übertragung | Eigene Kopfzeile `X-Takt-Token`. Kein Cookie, keine Sitzung, kein `Authorization`. Nie in der Adresse — eine Anfrage mit Token in der Adresse wird mit 400 abgewiesen und das Token gilt als kompromittiert |
 | Vergleich | Zeitkonstant über die SHA-256-Abdrücke beider Seiten. Der Umweg über den Abdruck ist nötig, weil ein direkter zeitkonstanter Vergleich bei ungleicher Länge scheitert und damit die Länge verriete. Kein früher Ausstieg: fehlende, leere und falsche Kopfzeile nehmen denselben Weg |

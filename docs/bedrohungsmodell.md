@@ -14,6 +14,15 @@ Vorstand: 2026-09-02, Aufgabe T-067 — Prüfung vor der Veröffentlichung.
 Davor: 2026-09-01, Aufgabe T-023, Welle 8 — Gegenprobe gegen den fertigen Code.
 Erstfassung: 2026-08-31, Aufgabe T-003, Welle 1. Verantwortlich: security-checker.
 
+Hinweis zu Pfadangaben (REQ-027, 2026-12-06): Dieses Dokument ist ein Stand vom 2026-09 und nennt als
+Datenordner unter Windows `%LOCALAPPDATA%\Takt\` (Linux `~/.local/share/takt/`). Seit REQ-025 und
+REQ-027 liegen die Daten unter `%LOCALAPPDATA%\SuperTakt\Daten\` (Linux `~/.local/share/supertakt/`);
+`%LOCALAPPDATA%\SuperTakt\` ist der Programmordner des Installers. Die Bewertung (lokal statt Roaming,
+Rechte auf dem Ordner) gilt unverändert. Die Pfadangaben, Messprotokolle und Befunde im Text sind
+bewusst nicht umgeschrieben: Sie belegen, was an dem jeweiligen Datum gemessen wurde. Eine
+„Voreinstellung“ für den Exportordner (B-5.3) ist im Code nicht umgesetzt (siehe `docs/entwicklerhandbuch.md`,
+Abschnitt „Speicherorte“).
+
 Was T-156 geändert hat: der neue **Abschnitt 21** (die vierundzwanzig Auflagen A-A-1 bis A-A-24
 gegen den gebauten Code, Auflage für Auflage, mit acht eigenen Messungen), die berichtigten
 Fassungen **A-A-5′**, **A-A-15′**, **A-A-20′** und die neuen **A-A-25** bis **A-A-27**, die zwei

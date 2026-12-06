@@ -447,10 +447,12 @@ egal welche Vorlage man anlegt.
 
 ### Den Exportordner festlegen
 
-In den Einstellungen legt man fest, in welchen Ordner Takt seine Exportdateien schreibt. Vorgabe
-ist ein Ordner unterhalb des Anwendungsdatenverzeichnisses (`%LOCALAPPDATA%\SuperTakt\` unter Windows,
-`~/.local/share/supertakt/` sonst), ausdrücklich nicht Desktop oder Dokumente, weil beide unter OneDrive
-umgeleitet sein können. Diese Vorgabe lässt sich jederzeit ändern.
+In den Einstellungen legt man fest, in welchen Ordner Takt seine Exportdateien schreibt. Eine
+Vorgabe gibt es nicht: Solange kein Ordner gewählt ist, bricht ein Export mit dem Hinweis „Es ist kein
+Exportordner eingestellt“ ab. Takt warnt bei der Wahl vor Orten, die unter OneDrive umgeleitet oder
+synchronisiert sein können (zum Beispiel Desktop oder Dokumente). Die Wahl lässt sich jederzeit ändern.
+Nicht zu verwechseln mit dem Datenordner von Takt (Windows: `%LOCALAPPDATA%\SuperTakt\Daten\`,
+sonst `~/.local/share/supertakt/`): Dort liegt die Datenbank, nicht der Export.
 
 **Warum Takt vor manchen Orten warnt.** Vor jedem Export prüft Takt den eingestellten Ordner
 erneut: ob er existiert, ob er tatsächlich ein Ordner ist und ob hineingeschrieben werden darf.
