@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { openBytes, serializeKeysFile } from '../src/crypto/index.ts';
 import {
   classifyOldEntry,
+  finishDataFolderMigration,
   folderPaths,
   inspectFolders,
   migrateDataFolder,
@@ -196,6 +197,23 @@ describe('Ordnerwechsel Takt → SuperTakt', () => {
     const outcome = migrateDataFolder(fixture.paths, { keys: { dataKey: fixture.key, keysFileText }, removeOld: false });
     expect(outcome).toEqual({ result: 'migrated-old-retained' });
     expect(digestOf(fixture.paths.old)).toBe(fixture.oldDigest);
+  });
+
+  it('finishDataFolderMigration (REQ-028): entfernt den alten Ordner erst auf Anforderung, und nur nach geprüfter Übernahme', () => {
+    const fixture = makeFixture();
+    // Noch keine Übernahme: nichts zu tun, nichts angelegt, nichts angefasst.
+    expect(finishDataFolderMigration(fixture.paths, fixture.key)).toEqual({ result: 'nothing-to-do' });
+    expect(existsSync(fixture.paths.current)).toBe(false);
+    expect(digestOf(fixture.paths.old)).toBe(fixture.oldDigest);
+
+    expect(migrateDataFolder(fixture.paths, { keys: { dataKey: fixture.key, keysFileText }, removeOld: false })).toEqual({ result: 'migrated-old-retained' });
+    // Falscher Schlüssel: Der neue Ordner ist damit nicht prüfbar, der alte bleibt.
+    expect(finishDataFolderMigration(fixture.paths, randomBytes(32)).result).toBe('new-not-verified');
+    expect(digestOf(fixture.paths.old)).toBe(fixture.oldDigest);
+
+    expect(finishDataFolderMigration(fixture.paths, fixture.key).result).toBe('migrated');
+    expect(existsSync(fixture.paths.old)).toBe(false);
+    expect(finishDataFolderMigration(fixture.paths, fixture.key)).toEqual({ result: 'nothing-to-do' });
   });
 
   it('wird der alte Ordner nach dem Festschreiben verändert, bleibt er stehen', () => {

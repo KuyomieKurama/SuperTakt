@@ -12,6 +12,7 @@
  * (B-1.6 Punkt 1). Wer hier ein `process.argv` einbaut, hebt das auf.
  */
 
+import { finishMigrationAfterBackup } from './features/backup/backup.ts';
 import { startBackupScheduler } from './features/backup/scheduler.ts';
 import { createAdaptorServer } from '@hono/node-server';
 import { homedir } from 'node:os';
@@ -223,6 +224,8 @@ export async function main(options: MainOptions = {}): Promise<void> {
     key: handshake.key,
     legacyDir: paths.legacyDir,
     ensureDir: (directory) => ensureDirectory(directory, DIR_MODE),
+    // REQ-028: Der alte Ordner „Takt“ geht erst, wenn eine geprüfte Sicherung des übernommenen Stands vorliegt (siehe unten).
+    deferOldRemoval: true,
   }).catch((error: unknown) => {
     // Path-free on purpose (B-2.4): only the runtime's error code goes into the line.
     const code = errorCodeOf(error);
@@ -682,6 +685,37 @@ export async function main(options: MainOptions = {}): Promise<void> {
 
   // REQ-028: Die wiederkehrenden Sicherungen. Fehler darin stören weder Start noch Arbeit (Q2); sie stehen in den Einstellungen.
   const backupScheduler = context === null ? null : startBackupScheduler(context);
+
+  // REQ-028 A2: Vor dem Datenumzug eine geprüfte Sicherung. Die Übernahme Takt → SuperTakt\Daten ist geprüft und der alte
+  // Ordner noch unberührt; entfernt wird er erst, wenn die Sicherung des übernommenen Stands gelang. Scheitert sie, bleibt der
+  // alte Ordner wie er ist (nie schlechter als vorher) und der nächste Start versucht es wieder. Im Hintergrund: weder Start
+  // noch Arbeit warten darauf (Q2).
+  if (prepared.finishOldFolder !== undefined) {
+    const finishOldFolder = prepared.finishOldFolder;
+    const keepOld = (reason: string): void =>
+      logger.lifecycle(
+        'warn',
+        'Die Daten wurden übernommen; der alte Ordner „Takt“ bleibt, bis eine geprüfte Sicherung vorliegt.',
+        `old_folder_kept reason=${reason}`,
+      );
+    if (context === null) {
+      keepOld('no-context');
+    } else {
+      void finishMigrationAfterBackup(context, finishOldFolder)
+        .then((done) => {
+          if (!done.finished) return keepOld('backup-failed');
+          if (done.outcome.result !== 'migrated' && done.outcome.result !== 'migrated-program-kept') {
+            logger.lifecycle(
+              'warn',
+              'Die Daten wurden übernommen, der alte Ordner „Takt“ ließ sich nicht vollständig entfernen und bleibt für das nächste Mal.',
+              `old_folder_leftover result=${done.outcome.result}`,
+            );
+          }
+          return undefined;
+        })
+        .catch(() => keepOld('backup-error'));
+    }
+  }
 
   // Ist die Hülle weg, endet der Dienst. Ein verwaister Sidecar mit
   // Datenbankzugriff und ohne Fenster ist genau das, was B-1.6 verhindert.

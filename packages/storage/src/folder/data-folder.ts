@@ -624,6 +624,22 @@ function finishOld(
     : { result: 'old-removal-pending', failed: [{ file: '(Ordner)', code: null }] };
 }
 
+/**
+ * Letzter Schritt der Übernahme, nachgereicht: den alten Ordner entfernen, nachdem `migrateDataFolder` mit
+ * `removeOld: false` gelaufen ist (REQ-028: erst nach einer geprüften Sicherung). Tut nur etwas, wenn der neue Ordner
+ * eine Datenbank und ein Übernahmeprotokoll hat und der alte noch Datendateien trägt; sonst ist nichts zu tun, und es
+ * wird **nichts** angelegt, geschrieben oder gelöscht. Die Prüfungen sind dieselben wie in `finishOld`.
+ */
+export function finishDataFolderMigration(
+  paths: FolderPaths,
+  dataKey: Uint8Array,
+  hook: (point: MigrationPoint) => void = () => undefined,
+): MigrationOutcome {
+  const state = inspectFolders(paths);
+  if (!state.current || !state.currentHasDb || state.record === null || !state.oldHasData) return { result: 'nothing-to-do' };
+  return finishOld(paths, state.record, dataKey, true, hook);
+}
+
 export function removeFolderIfEmptyStage(stage: string): void {
   if (existsSync(stage)) rmSync(stage, { recursive: true, force: true });
 }

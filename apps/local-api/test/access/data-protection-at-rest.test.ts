@@ -286,6 +286,56 @@ describe('Start: Schlüssel, Ordnerwechsel, Passwort (prepareEncryptedData)', ()
     expect(readdirSync(root)).not.toContain('Takt');
   });
 
+  it('REQ-028: mit deferOldRemoval bleibt der alte Ordner, bis der Aufrufer abschließt; ein zweiter Start kann es nachholen', async () => {
+    const { DatabaseSync } = await import('node:sqlite');
+    const old = join(root, 'Takt');
+    mkdirSync(old, { recursive: true });
+    const plain = new DatabaseSync(join(old, 'takt.db'));
+    plain.exec("CREATE TABLE t(x TEXT); INSERT INTO t VALUES('GEHEIMER-KUNDE-4711');");
+    plain.close();
+    const before = readFileSync(join(old, 'takt.db'));
+
+    const dk = randomBytes(32);
+    const input = {
+      dataDir: dataDir(),
+      key: { mode: 'data-key', dataKey: dk, keysFileText: KEYS_TEXT },
+      legacyDir: legacyDir(),
+      ensureDir,
+      deferOldRemoval: true,
+    } as const;
+    const first = await prepareEncryptedData(input);
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    // Übernommen und geprüft, aber der alte Ordner ist unberührt und gilt nicht als „Rest“.
+    expect(first.migration.result).toBe('migrated-old-retained');
+    expect(first.oldFolderLeftover).toBe(false);
+    expect(readFileSync(join(old, 'takt.db')).equals(before)).toBe(true);
+    expect(readdirSync(dataDir())).toContain('migration.json');
+
+    // Die Sicherung scheiterte (Aufrufer ruft `finishOldFolder` nicht): Der nächste Start steht wieder davor, nichts ging verloren.
+    const second = await prepareEncryptedData({ ...input, key: { mode: 'data-key', dataKey: dk, keysFileText: KEYS_TEXT } });
+    expect(second.ok && second.migration.result).toBe('migrated-old-retained');
+    expect(readFileSync(join(old, 'takt.db')).equals(before)).toBe(true);
+
+    // Gelang sie: abschließen — jetzt verschwindet der alte Ordner, der neue ist unverändert lesbar.
+    expect(second.ok && second.finishOldFolder?.().result).toBe('migrated');
+    expect(readdirSync(root)).not.toContain('Takt');
+    expect(readFileSync(join(dataDir(), 'takt.db')).includes(Buffer.from('GEHEIM'))).toBe(false);
+  });
+
+  it('REQ-028: ohne alten Ordner gibt es nichts abzuschließen, und der Datenordner bekommt dadurch nichts dazu', async () => {
+    const dk = randomBytes(32);
+    const result = await prepareEncryptedData({
+      dataDir: dataDir(),
+      key: { mode: 'data-key', dataKey: dk, keysFileText: KEYS_TEXT },
+      legacyDir: legacyDir(),
+      ensureDir,
+      deferOldRemoval: true,
+    });
+    expect(result.ok && result.finishOldFolder).toBeUndefined();
+    expect(readdirSync(dataDir()).sort()).toEqual(['keys.json']);
+  });
+
   it('REQ-027, Lage des Meisters: Programm in SuperTakt und in Takt, Daten nur in Takt — Übernahme gelingt, Programmdateien bleiben, zweiter Start unauffällig', async () => {
     const { DatabaseSync } = await import('node:sqlite');
     const old = join(root, 'Takt');

@@ -17,6 +17,7 @@ import {
   KeysFileError,
   UnwrapError,
   findWrap,
+  finishDataFolderMigration,
   migrateDataFolder,
   folderPaths,
   inspectFolders,
@@ -58,6 +59,11 @@ export interface DataStartReady {
   readonly migration: MigrationOutcome;
   /** `true`, wenn ein Rest des alten Ordners stehen blieb (Entfernen gescheitert oder Inhalt hat sich geändert). */
   readonly oldFolderLeftover: boolean;
+  /**
+   * Nur mit `deferOldRemoval`: Der alte Ordner steht noch, weil er erst nach einer geprüften Sicherung entfernt wird
+   * (REQ-028). Der Aufrufer ruft diese Funktion, sobald die Sicherung gelungen ist; sie liefert den Ausgang des Entfernens.
+   */
+  readonly finishOldFolder?: () => MigrationOutcome;
 }
 
 export type DataStartResult = DataStartReady | DataStartFailed;
@@ -95,6 +101,11 @@ export interface PrepareInput {
   readonly ensureDir: (dir: string) => Promise<void>;
   /** Nur Tests: Haken der Abbruchmatrix durchreichen. */
   readonly hook?: MigrationOptions['hook'];
+  /**
+   * Den alten Ordner nach der geprüften Übernahme **noch nicht** entfernen (REQ-028: erst wenn eine geprüfte Sicherung des
+   * übernommenen Stands vorliegt). Die Übernahme selbst und ihre Prüfung bleiben unverändert.
+   */
+  readonly deferOldRemoval?: boolean;
 }
 
 async function resolveDataKey(
@@ -181,6 +192,7 @@ export async function prepareEncryptedData(input: PrepareInput): Promise<DataSta
     migration = migrateDataFolder(paths, {
       ...(keysText === null ? {} : { keys: { dataKey, keysFileText: keysText } }),
       ...(input.hook === undefined ? {} : { hook: input.hook }),
+      ...(input.deferOldRemoval === true ? { removeOld: false } : {}),
     });
     switch (migration.result) {
       case 'blocked':
@@ -209,9 +221,27 @@ export async function prepareEncryptedData(input: PrepareInput): Promise<DataSta
     return fail(error instanceof KeysFileError && error.reason === 'unsupported_version' ? 'keys_newer_version' : 'keys_unreadable');
   }
 
+  const deferred = input.deferOldRemoval === true && migration.result === 'migrated-old-retained';
   const oldFolderLeftover =
     migration.result === 'old-removal-pending' ||
     migration.result === 'old-changed-kept' ||
-    migration.result === 'migrated-old-retained';
-  return { ok: true, keys: new DataKeyService(input.dataDir, dataKey, keys), migration, oldFolderLeftover };
+    (migration.result === 'migrated-old-retained' && !deferred);
+  return {
+    ok: true,
+    keys: new DataKeyService(input.dataDir, dataKey, keys),
+    migration,
+    oldFolderLeftover,
+    ...(deferred
+      ? {
+          finishOldFolder: (): MigrationOutcome => {
+            const copy = Buffer.from(dataKey);
+            try {
+              return finishDataFolderMigration(paths, copy, input.hook);
+            } finally {
+              copy.fill(0);
+            }
+          },
+        }
+      : {}),
+  };
 }
