@@ -38,7 +38,8 @@ Die oberste Leiste ist auf allen Systemen in SuperTakt selbst gezeichnet (auch a
 ohne die farbigen Ampelknöpfe). Links stehen Marke und die Menüs **SuperTakt**, **Bearbeiten** und
 **Hilfe**; rechts liegen **Minimieren**, **Maximieren/Wiederherstellen** und **Schließen**.
 Schließen und `Strg+Q` verhalten sich wie das Fensterkreuz früher und führen daher stets den
-geordneten Beenden-Weg der Anwendung aus (mit der Rückfrage zu einem laufenden Timer). Die Leiste
+geordneten Beenden-Weg der Anwendung aus (Beenden-Sicherung, danach Beenden). Eine Rückfrage zu
+einem laufenden Timer gibt es dabei nicht. Die Leiste
 steht auch auf dem Entsperr- und dem Fehlerbild; dort sind „Einstellungen …“ und „Über SuperTakt“
 gesperrt (mit Begründung), bis SuperTakt gestartet ist.
 

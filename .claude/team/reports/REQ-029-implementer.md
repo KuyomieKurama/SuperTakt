@@ -4,6 +4,10 @@
 **req_hash:** `64a9a7cac976f707`  
 **Branch/Grundlage:** `feat/db-encryption`, `c234976`
 
+> **Lesehinweis (Stand Runde 3):** Der Abschnitt „Runde 1“ (Entwurf bis „Offene Plattformprüfungen“) ist der Stand von `f9f7dd9`. Zeilen, die durch Runde 2 (`f1f9c97`) überholt sind, tragen **[ersetzt durch Runde 2]** und nennen den aktuellen Stand. Maßgeblich ist der Stand `f1f9c97`; Runde 3 ändert nur Doku und diesen Bericht, keinen Code.
+
+## Runde 1 (Commit f9f7dd9)
+
 ## Entwurf
 
 Windows und Linux erhalten mit `decorations: false` ein rahmenloses Tauri-Fenster. Die neue React-Komponente `WindowBar` liegt als erste, exakt 52px hohe Rasterzeile vor der bisherigen Shell. Ihre freie Mitte trägt ausschließlich `data-tauri-drag-region="deep"`; Marke, Menüs und Knöpfe sind davon getrennt. Die Tauri-2.11.5-Implementierung von `start_dragging` behandelt einfachen und doppelten Klick in dieser Region; das vorhandene WRY bindet für rahmenlose vergrößerbare Windows-Fenster und für Linux einen nativen Resize-Handler ein.
@@ -11,6 +15,19 @@ Windows und Linux erhalten mit `decorations: false` ein rahmenloses Tauri-Fenste
 Die drei Fensteraktionen verwenden nur `getCurrentWindow().minimize()`, `toggleMaximize()` und `close()`. Die Rechte wurden entsprechend minimal ergänzt. `close()` löst laut Tauri-2.11.5 `WebviewWindow::close()` erst als `CloseRequested` aus; `lib.rs` fängt dieses Ereignis weiter mit `quit::begin()` ab. Es gibt keinen zweiten Beenden-Pfad.
 
 `menu.rs` installiert auf Windows/Linux kein natives Menü mehr. Auf macOS bleibt es absichtlich als globale Kurzbefehls-Rückfallebene (Cmd+Q und Bearbeiten) und emittiert unverändert die vorhandenen Ereignisse. Die eigene Leiste sendet dieselben Ereignisse über die Shell-Brücke; die UI hört darauf und öffnet Einstellungen bzw. Über-Dialog.
+
+## Fensterkreuz-Weg vor REQ-029 und E-036-Lücke (E2/E5)
+
+Ist-Verhalten des Fensterkreuzes, wie es REQ-028 (`quit.rs`, `lib.rs`) vor und unabhängig von REQ-029 festlegt und wie es im Quelltext steht:
+
+1. `WindowEvent::CloseRequested` (`lib.rs`, `on_window_event`) ruft `quit::begin()`. Liefert es `true`, wird `api.prevent_close()` gesetzt, das Fenster bleibt offen.
+2. `quit::begin` fragt den `QuitCoordinator`. Läuft der Dienst nicht (Sperrbild, Fehlerzustand), schließt das Fenster sofort (`CloseNow`, Dienst stoppen). Sonst sendet die Hülle `takt://beenden-angefordert` und startet die Notbremse.
+3. Die UI (`answerQuitRequest` in `connection.ts`) bestätigt sofort über `takt_quit_ack`, macht die Beenden-Sicherung (`backupBeforeQuit`, höchstens `QUIT_BACKUP_MAX_MS` = 3 s, Fehler halten das Beenden nie auf) und ruft `takt_quit` (Dienst stoppen, `app.exit(0)`). Scheitert das, nimmt `takt_quit_cancel` die Anforderung zurück.
+4. Notbremse: Bestätigt die UI nicht innerhalb `ACK_TIMEOUT` (3 s), stoppt die Hülle den Dienst und beendet selbst. Machtwort: Ist die Anwendung nach `FORCE_AFTER` (10 s) seit der Bestätigung noch da, gilt ein weiterer Klick als „jetzt wirklich“ (Dienst stoppen, Fenster schließen).
+
+Der Schließen-Knopf der neuen Leiste, das Menü „SuperTakt beenden“ und `Strg+Q` rufen `getCurrentWindow().close()`. Das löst `CloseRequested` aus und geht damit exakt den Weg 1 bis 4. Es gibt keinen zweiten Beenden-Pfad (belegt für Knopf, Menü und `Strg+Q` durch `tests/e2e/windowbar-menu.spec.ts`: je genau ein `close`, sonst kein anderer Fensterbefehl).
+
+**E-036 (Timer-Rückfrage beim Beenden) ist offen.** Auf diesem Weg gibt es keine Abfrage eines laufenden Timers: Weder `quit.rs` noch `quitApplication()`/`answerQuitRequest()` noch die UI kennen sie. Der Kommentar an `takt_quit` in `lib.rs` („damit die Oberfläche einen laufenden Timer vorher abfragen kann (E-036)“) beschreibt die Absicht, nicht den Code. Das ist eine Lücke, die schon vor REQ-029 bestand; REQ-029 hat sie weder verursacht noch geschlossen. Gemäß Orchestrator-Entscheidung E2/E5 wird sie hier nicht nachgerüstet. Die Anforderungsklausel M2 „Timer-Rückfrage E-036“ ist deshalb **nicht erfüllbar, ohne E-036 selbst zu bauen**; sie bleibt offen. Das Benutzerhandbuch verspricht die Rückfrage nicht (Zusatz in Runde 3 gestrichen).
 
 ## Änderungen und Rückweg
 
@@ -26,24 +43,24 @@ Die drei Fensteraktionen verwenden nur `getCurrentWindow().minimize()`, `toggleM
 ## M1–M10
 
 - **M1 erfüllt:** `decorations: false`, 52px Tokenhöhe, semantische Tokens, vorhandenes Raster bleibt erhalten.
-- **M2 erfüllt:** drei native Buttons, 16px interne Icons und Zustand Maximieren/Wiederherstellen; Schließen verwendet `close()` und damit den REQ-028-Automaten.
+- **M2 teilweise:** drei native Buttons, 16px interne Icons und Zustand Maximieren/Wiederherstellen; Schließen verwendet `close()` und damit den REQ-028-Automaten (siehe „Fensterkreuz-Weg“). Die Timer-Rückfrage E-036 aus dem Klammerzusatz von M2 gibt es auf diesem Weg nicht und sie wurde nicht nachgerüstet (E2/E5): **offen**.
 - **M3 teilweise belegt:** Drag-Attribut und Tauri-2.11.5-Quelltext belegt; WRY-Resize-Handler für Windows/Linux belegt. Echter Desktop-Test auf Windows/Linux/macOS steht aus.
-- **M4 erfüllt:** Reihenfolge, Texte und Kürzel aus `menu.rs`; Windows/Linux nur Web-Menü, macOS zusätzlich nativ. Edit nutzt Browser-Standardbefehle auf dem fokussierten Textfeld.
-- **M5 erfüllt im Code, browserbasiert nicht separat gemessen:** `menubar`/`menu`/`menuitem`, Alt/F10, Links/Rechts und Ark-UI für Panelpfeile/Home/End/Escape. Sichtbarer Token-Fokus. Es wurde kein neuer Playwright-Test ergänzt, da die Shell-Nachbildung bislang keine `plugin:window`-Aufrufe abbildet.
-- **M6 teilweise:** eigener In-Window-Inhalt und globale macOS-Menü-Rückfallebene implementiert. Die Kombination rahmenloses Fenster/natürliche Ampeln ist auf macOS nicht ausgeführt; deshalb keine Behauptung über Ampeln.
+- **M4 erfüllt (Stand f1f9c97):** Reihenfolge, Texte und Kürzel aus `menu.rs`; Windows/Linux nur Web-Menü, macOS zusätzlich nativ. `Strg+,` und `Strg+Q` sind auf Windows/Linux per `keydown`-Handler registriert. **[ersetzt durch Runde 2]** Runde 1 schrieb „Edit nutzt Browser-Standardbefehle auf dem fokussierten Textfeld“; das war ungeprüft und nach dem Klick auf den Menüpunkt wirkungslos. Jetzt wird das Zielfeld gemerkt und vor der Aktion refokussiert (Punkt 4 in Runde 2, per Browser-Test belegt). Offen: `navigator.clipboard.readText()` in den echten WebViews.
+- **M5 erfüllt (Stand f1f9c97):** `menubar`/`menu`/`menuitem`, Alt/F10, Links/Rechts (auch bei offenem Panel), Pfeil auf/ab, Home/End, Escape, Fokusrückgabe, sichtbarer Token-Fokus. **[ersetzt durch Runde 2]** Runde 1 schrieb „browserbasiert nicht separat gemessen, kein neuer Playwright-Test“. Seit Runde 2 gibt es `tests/e2e/windowbar-menu.spec.ts` (15 Browser-Tests, Teil A ohne Hülle, Teil B mit nachgebildeter `plugin:window`-Hülle) und `apps/web/test/window-bar.test.ts` (20 Unit-Tests). Eine Prüfung mit echtem Screenreader ist nicht erfolgt; das Skript `contrast` lief grün (Runde 2), ob es jeden Runtime-Preset gegen die gerenderte Leistenfläche misst, habe ich nicht geprüft.
+- **M6 teilweise (Stand f1f9c97):** macOS erhält die eigenen Knöpfe wie Windows/Linux, **keine Ampeln** (`decorations: false` gilt global, kein `titleBarStyle`). Zusätzlich bleibt das native macOS-Menü (`menu.rs`) für `Cmd+Q` und Bearbeiten und emittiert unverändert die vorhandenen Ereignisse. **[ersetzt durch Runde 2]** Runde 1 sprach von einer „Ampel-/Overlay-Kombination“ und hatte dafür einen toten CSS-Block `.windowbar--mac`; beides ist entfernt, es gibt keine Ampelvariante. Auf macOS ist nichts ausgeführt, das Verhalten ist dort nicht belegt.
 - **M7 erfüllt:** `menu::install` ist auf Windows/Linux ein No-op.
 - **M8 offen:** Windows-11-Snap-Layouts beim eigenen Maximierenknopf sind ohne native Fremderweiterung nicht erhalten/belegt. Manuell auf Windows prüfen.
 - **M9 erfüllt:** keine Abhängigkeit ergänzt; nur `allow-minimize`, `allow-toggle-maximize`, `allow-close` neben vorhandenem Drag-Recht.
-- **M10 teilweise:** Benutzerhandbuch ergänzt; Layout-Dokumentation blieb gemäß Auftrag beim Orchestrator. Unit- und Browser-Lage unten.
+- **M10 teilweise (Stand f1f9c97):** Benutzerhandbuch ergänzt; Layout-Dokumentation blieb gemäß Auftrag beim Orchestrator. **[ersetzt durch Runde 2]** Unit-Tests (20) und Browser-E2E (15) sind seit Runde 2 im Repo; Fensterverhalten auf echten Fenstern bleibt ungeprüft.
 
-## Prüfungen
+## Prüfungen (Stand f9f7dd9, **ersetzt durch Runde 2**: aktuelle Zahlen siehe „Prüfungen Runde 2“)
 
 | Befehl | Ergebnis |
 |---|---|
 | `pnpm --filter @takt/web typecheck` | erfolgreich |
 | `pnpm --filter @takt/desktop typecheck` | erfolgreich |
 | `cargo check` | erfolgreich |
-| `pnpm vitest run apps/web/test --passWithNoTests` | 26 Dateien, 271 Tests erfolgreich |
+| `pnpm vitest run apps/web/test --passWithNoTests` | 26 Dateien, 271 Tests erfolgreich (nur der unveränderte Bestand, keine Tests von REQ-029; **ersetzt durch Runde 2**) |
 | `pnpm run boundaries` | erfolgreich |
 | `pnpm --filter @takt/web build` | erfolgreich |
 | `pnpm --filter @takt/desktop proof:shell-surface` | 8 Prüfungen, 55 Gegenproben erfolgreich |
@@ -53,13 +70,14 @@ Die drei Fensteraktionen verwenden nur `getCurrentWindow().minimize()`, `toggleM
 
 1. Windows: Resize an allen vier Kanten/Ecken, Drag/Doppelklick sowie Snap-Layouts am eigenen Maximierenknopf.
 2. Linux: Resize an allen vier Kanten/Ecken und Drag/Doppelklick in echter WebKitGTK-Hülle.
-3. macOS: tatsächliche Ampel-/Overlay-Kombination sowie globale Cmd+Q-/Bearbeiten-Verfügbarkeit im gebauten Artefakt.
-4. Playwright: Fensteraktionen brauchen eine erweiterte `shell-shim.ts`, die `plugin:window|*` modelliert; ohne diese wäre ein Browser-Test keine reale Aktion.
+3. macOS: Es gibt keine Ampeln (eigene Knöpfe); offen ist das tatsächliche Verhalten der eigenen Leiste und die globale Cmd+Q-/Bearbeiten-Verfügbarkeit des nativen Menüs im gebauten Artefakt.
+4. ~~Playwright: Fensteraktionen brauchen eine erweiterte `shell-shim.ts`~~ **[ersetzt durch Runde 2]** Erledigt: `shell-shim.ts` hat die Option `windowShim`; Fensteraktionen sind per Browser-Test belegt (Teil B von `windowbar-menu.spec.ts`).
+5. E-036: Timer-Rückfrage beim Beenden ist im gemeinsamen Pfad nicht vorhanden (siehe „Fensterkreuz-Weg“), offen, nicht Teil von REQ-029 (E2/E5).
 
 
 ---
 
-# Runde 2 (Review R1, Commit auf f9f7dd9)
+# Runde 2 (Review R1, Commit f1f9c97 auf f9f7dd9)
 
 Behoben sind genau die sechs Punkte des Reviews; Umfang sonst unverändert.
 
@@ -106,3 +124,16 @@ Teil B (nachgebildete Hülle): Knöpfe rufen genau ihren Befehl, Maximieren ↔ 
 Nicht von diesem Auftrag verursacht, aber nicht analysiert: `calendar-day-boundary` (`getByLabel('Ab Tag')` trifft drei Elemente), Fristen-/Mitternachts-/Bewegungssatz-Specs, `update-polling`, `outlook-mail-detail`, `note-separation`, `toast-eviction`, `todo-revival:130`, `pool-movement-sentence`, `kanban:181`, `kanban-card-header-overflow`.
 `no-evidence.spec.ts` war im Gesamtlauf einmal rot (Aufräumschritt `DELETE /todos` → 409 `time_entry_locked`), im Einzellauf 2 von 3 grün; Ursache im Aufräumen per API, nicht in der Oberfläche.
 **Möglicher M2-Bezug, bitte prüfen:** `viewport-fit.spec.ts:630` (A8 bei 1280×820, Tags: `settings-layout` scrollHeight 699 > clientHeight 619) und `:865` (A5 bei 960×640: Vorrat reicht nicht). Beide rot auf f9f7dd9 und jetzt; ob der Test schon auf `c234976` (ohne 52-px-Leiste) rot war, habe ich nicht gemessen.
+
+---
+
+# Runde 3 (Review R2, nur Doku und Bericht, kein Code)
+
+| # | Befund | Änderung |
+|---|---|---|
+| 1 | Handbuch (Z. 41) versprach „Rückfrage zu einem laufenden Timer“ | Zusatz gestrichen; das Handbuch nennt jetzt Beenden-Sicherung, danach Beenden, und sagt ausdrücklich, dass es keine Timer-Rückfrage gibt. |
+| 2 | Fensterkreuz-Weg und E-036-Lücke fehlten im Bericht | Abschnitt „Fensterkreuz-Weg vor REQ-029 und E-036-Lücke (E2/E5)“ ergänzt, am Quelltext von `lib.rs`, `quit.rs`, `connection.ts` geprüft. E-036 ist als offen geführt, M2 entsprechend auf „teilweise“ gesetzt. |
+| 3 | Rundenteil 1 widersprach Runde 2 | Lesehinweis oben, überholte Zeilen (M4, M5, M6, M10, Prüftabelle, offener Punkt 4) auf den Stand `f1f9c97` gebracht oder als **[ersetzt durch Runde 2]** markiert; M6 ehrlich als „eigene Knöpfe, keine Ampeln, Cmd+Q/Bearbeiten zusätzlich nativ“. |
+
+Rückweg Runde 3: `git revert` des Runde-3-Commits (betrifft nur `docs/benutzerhandbuch.md` und diesen Bericht).
+Keine Tests neu gelaufen, weil kein Code geändert wurde; Bezug sind die Läufe von Runde 2 und die eigenen Läufe des Reviewers (R2).
