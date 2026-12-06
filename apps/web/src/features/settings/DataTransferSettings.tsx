@@ -95,8 +95,7 @@ export function DataTransferSettings() {
   const restoreArchive = (): void => {
     if (pendingArchive === null) return;
     void mutation.run(async () => {
-      const summary = await importDataArchive(pendingArchive, restoreKey, skipSafetyBackup);
-      setSkipSafetyBackup(false);
+      const summary = await importDataArchive(pendingArchive, restoreKey);
       setPendingArchive(null);
       setRestoreKey("");
       refreshAfterImport(summary);

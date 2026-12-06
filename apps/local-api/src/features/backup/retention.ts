@@ -19,6 +19,12 @@ export function backupFileName(at: Date): string {
   return `SuperTakt-Sicherung-${stamp}.json`;
 }
 
+/**
+ * Die Namen für denselben Zeitpunkt, falls er schon vergeben ist: `0` ist der Name selbst, jeder weitere Versuch eine
+ * Sekunde später. Der Name bleibt eindeutig, sortiert weiter in der Reihenfolge des Entstehens und passt zum Muster.
+ */
+export const backupNameCandidates = (at: Date) => (attempt: number): string => backupFileName(new Date(at.getTime() + attempt * 1000));
+
 /** Der Zeitpunkt aus dem Namen — oder `null`, wenn die Datei nicht von SuperTakt stammt. */
 export function parseBackupName(name: string): Date | null {
   const match = NAME.exec(name);

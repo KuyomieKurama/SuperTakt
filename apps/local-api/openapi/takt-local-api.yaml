@@ -4637,9 +4637,7 @@ paths:
                   description: |
                     Nur für eine verschlüsselte Sicherung aus einem **anderen** Datenbestand: der
                     Wiederherstellungsschlüssel dieses Bestands. Wird für diesen einen Vorgang benutzt und nicht abgelegt.
-                skipSafetyBackup:
-                  type: boolean
-                  description: Ohne die vorherige Sicherung des aktuellen Stands einspielen (nur nach ausdrücklicher Rückfrage beim Benutzer).
+              additionalProperties: false
       responses:
         '200':
           description: Bestand wiederhergestellt.
@@ -4845,8 +4843,9 @@ paths:
       summary: Eine Sicherung aus dem Ordner „Sicherungen“ einspielen
       description: |
         Sichert zuerst den aktuellen Stand und ersetzt dann den Bestand durch die gewählte Sicherung (wie
-        `importDataArchive`). Scheitert die Sicherung davor, antwortet der Dienst mit `409` und ändert nichts, außer
-        `skipSafetyBackup` ist gesetzt. Eine Sicherung aus fremdem Bestand verlangt `recoveryKey`.
+        `importDataArchive`). Die Sicherung davor ist Pflicht und nicht abschaltbar; scheitert sie, antwortet der Dienst
+        mit `409` und ändert nichts. Ein Feld `skipSafetyBackup` wird mit `422` abgewiesen. Eine Sicherung aus fremdem
+        Bestand verlangt `recoveryKey`.
       requestBody:
         required: true
         content:
@@ -4857,7 +4856,7 @@ paths:
               properties:
                 fileName: { type: string, minLength: 1, maxLength: 260 }
                 recoveryKey: { type: string, maxLength: 512 }
-                skipSafetyBackup: { type: boolean }
+              additionalProperties: false
       responses:
         '200':
           description: Bestand wiederhergestellt.

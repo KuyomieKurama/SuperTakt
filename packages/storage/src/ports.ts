@@ -159,8 +159,12 @@ export interface BackupFileInfo {
  */
 export interface BackupFilesPort {
   ensureDirectory(directory: string): Promise<void>;
-  /** Schreibt in eine temporäre Datei, schreibt sie auf den Datenträger (fsync) und benennt erst dann um. */
-  writeAtomically(directory: string, fileName: string, content: Buffer): Promise<void>;
+  /**
+   * Schreibt in eine temporäre Datei, schreibt sie auf den Datenträger (fsync) und benennt erst dann um. Eine vorhandene
+   * Datei wird **nie** ersetzt: Der Name kommt aus `nameFor(0)`, `nameFor(1)` …, der erste freie gilt und wird
+   * zurückgegeben.
+   */
+  writeAtomically(directory: string, nameFor: (attempt: number) => string, content: Buffer): Promise<string>;
   /** Reguläre Dateien des Ordners, ohne Unterordner. Ein nicht lesbarer Ordner wirft. */
   list(directory: string): Promise<readonly BackupFileInfo[]>;
   read(directory: string, fileName: string): Promise<Buffer>;

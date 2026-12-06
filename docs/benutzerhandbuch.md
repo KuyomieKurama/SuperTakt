@@ -624,9 +624,12 @@ SuperTakt legt von sich aus **verschlüsselte Sicherungen** an, damit Ihre Daten
 dasselbe verschlüsselte Archiv wie „Sicherung herunterladen“ (siehe unten) — keine Kopie der laufenden Datenbankdatei.
 
 **Wann gesichert wird.** Beim ersten Start jedes Kalendertags (war SuperTakt an einem Tag nicht geöffnet, wird beim nächsten Start
-nachgeholt), beim Beenden über „Takt beenden“ (SuperTakt wartet dafür höchstens drei Sekunden und lässt das Beenden nie hängen),
-vor jedem Einspielen einer Sicherung oder eines Fremdimports, und von Hand mit „Jetzt sichern“. Schließen Sie das Fenster nur mit dem
-Kreuz, entfällt die Sicherung beim Beenden; die des nächsten Starts holt es nach.
+nachgeholt), beim Beenden — über „SuperTakt beenden“, das Menü oder das Kreuz im Fenster; alle drei gehen denselben Weg (SuperTakt wartet dafür
+höchstens drei Sekunden und lässt das Beenden nie hängen; antwortet die Oberfläche nicht, beendet die Anwendung nach wenigen
+Sekunden von selbst), vor jedem Einspielen einer Sicherung oder einer Archivdatei und vor jedem Fremdimport, vor der Übernahme Ihrer
+Daten aus dem alten Ordner „Takt“ (den alten Ordner entfernt SuperTakt erst, wenn diese Sicherung gelang; scheitert sie, bleibt er
+stehen und der nächste Start versucht es wieder), und von Hand mit „Jetzt sichern“. Dateien werden nie überschrieben: Entsteht in
+derselben Sekunde eine zweite Sicherung, bekommt sie den Namen der nächsten Sekunde.
 
 **Wo sie liegen.** Im Unterordner `Sicherungen` Ihres Datenordners, unter Windows
 `%LOCALAPPDATA%\SuperTakt\Daten\Sicherungen`. Jede Datei heißt `SuperTakt-Sicherung-<Datum>T<Uhrzeit>Z.json` (Zeit in UTC, alphabetisch
@@ -655,7 +658,7 @@ nachgeholt.
 
 Unter „Vorhandene Sicherungen“ wählen Sie eine Sicherung und „Wiederherstellen“. SuperTakt sichert vorher den **aktuellen Stand** und
 ersetzt dann den gesamten Bestand durch die gewählte Sicherung. Gelingt die Sicherung davor nicht, ändert SuperTakt nichts und sagt es;
-nur mit dem ausdrücklichen Haken „Ohne vorherige Sicherung … einspielen“ geht es trotzdem. Eine Sicherung von einem anderen Rechner
+diese Sicherung lässt sich nicht abschalten, auch nicht beim Wiederherstellen aus einer gewählten Datei. Eine Sicherung von einem anderen Rechner
 oder Konto öffnet sich nur mit dem **Wiederherstellungsschlüssel** (siehe „Verschlüsselung Ihrer Daten“). Eine Datei aus einem anderen
 Ordner spielen Sie über „Sicherung wiederherstellen“ im Abschnitt darunter ein.
 

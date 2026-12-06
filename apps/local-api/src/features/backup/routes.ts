@@ -21,8 +21,8 @@ const runSchema = z.object({ reason: z.enum(['manual', 'exit']) });
 const restoreSchema = z.object({
   fileName: z.string().min(1).max(260),
   recoveryKey: z.string().max(512).optional(),
-  skipSafetyBackup: z.boolean().optional(),
-});
+  // Die Sicherung vor dem Wiederherstellen ist Pflicht: Ein Feld `skipSafetyBackup` wird nicht stillschweigend ignoriert, sondern abgewiesen.
+}).strict();
 
 /** Die Schemas der Anfragerümpfe; `proof:openapi` hält sie gegen die Beschreibung. */
 export const REQUEST_SCHEMAS = Object.freeze({
@@ -53,7 +53,7 @@ export function createBackupRoutes(context: AppContext): Hono<TaktEnv> {
   routes.post('/restore', async (c) => {
     const parsed = restoreSchema.safeParse(await readJson(c.req.raw));
     if (!parsed.success) return failValidation(c, toFieldErrors(parsed.error));
-    const result = await restoreBackup(context, parsed.data.fileName, parsed.data.recoveryKey, parsed.data.skipSafetyBackup ?? false);
+    const result = await restoreBackup(context, parsed.data.fileName, parsed.data.recoveryKey);
     return result.ok ? data(c, result.value) : fail(c, result.error);
   });
 

@@ -15,6 +15,7 @@ import {
   backupWarnings,
   dailyBackupIsDue,
   describeFileFailure,
+  finishMigrationAfterBackup,
   loadBackupStatus,
   restoreBackup,
   retryExtraCopy,
@@ -22,6 +23,7 @@ import {
   safetyBackup,
   updateBackupSettings,
 } from '../../src/features/backup/backup.ts';
+import { createBackupRoutes } from '../../src/features/backup/routes.ts';
 import { runDueBackup } from '../../src/features/backup/scheduler.ts';
 
 const roots: string[] = [];
@@ -140,7 +142,7 @@ describe('Sicherung schreiben und prüfen (REQ-028 A1, A3, A4)', () => {
       ...files,
       async writeAtomically(dir, name, content) {
         if (!crash) return files.writeAtomically(dir, name, content);
-        writeFileSync(join(dir, `${name}.tmp`), content.subarray(0, 10));
+        writeFileSync(join(dir, `${name(0)}.tmp`), content.subarray(0, 10));
         throw errno('EIO');
       },
     }));
@@ -380,7 +382,7 @@ describe('Wiederherstellen (REQ-028 A7)', () => {
 
     await setRounding(context, 'nearest');
     clock.at = '2026-12-06T11:00:00Z';
-    const restored = await restoreBackup(context, chosen, undefined, false);
+    const restored = await restoreBackup(context, chosen, undefined);
     expect(restored.ok).toBe(true);
     expect(await roundingMode(context)).toBe('up');
     // Der Stand von vorher liegt als eigene Sicherung vor.
@@ -391,7 +393,7 @@ describe('Wiederherstellen (REQ-028 A7)', () => {
     expect(await loadBackupStatus(context)).toMatchObject({ extraDirectory: extra, keepDaily: 5 });
   });
 
-  it('scheitert die Sicherung davor, wird nichts verändert — außer der Benutzer will es ausdrücklich', async () => {
+  it('scheitert die Sicherung davor, wird nichts verändert; sie lässt sich weder per Parameter noch per Schnittstelle abschalten', async () => {
     let full = false;
     const { context, directory } = await setup((files) => ({
       ...files,
@@ -403,12 +405,34 @@ describe('Wiederherstellen (REQ-028 A7)', () => {
     await setRounding(context, 'nearest');
 
     full = true;
-    const refused = await restoreBackup(context, chosen, undefined, false);
+    const refused = await restoreBackup(context, chosen, undefined);
     expect(refused).toMatchObject({ ok: false, error: { code: 'conflict', details: [{ code: 'safety_backup_failed' }] } });
+    expect(refused.ok === false && refused.error.message).toContain('Es wurde nichts verändert');
+    expect(await roundingMode(context)).toBe('nearest');
+    expect(restoreBackup.length).toBe(3); // kein vierter Parameter, der die Sicherung abschalten könnte
+
+    // Schnittstelle: Ein Feld `skipSafetyBackup` wird abgewiesen und ändert nichts; ohne das Feld gilt dieselbe Pflicht.
+    const routes = createBackupRoutes(context);
+    const post = (body: unknown): Promise<Response> =>
+      Promise.resolve(routes.request('/restore', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+    expect((await post({ fileName: chosen, skipSafetyBackup: true })).status).toBe(422);
+    expect(await roundingMode(context)).toBe('nearest');
+    expect((await post({ fileName: chosen })).status).toBe(409);
     expect(await roundingMode(context)).toBe('nearest');
 
-    expect((await restoreBackup(context, chosen, undefined, true)).ok).toBe(true);
+    // Ist die Platte wieder frei, geht es — und zwar mit Sicherung davor.
+    full = false;
+    expect((await restoreBackup(context, chosen, undefined)).ok).toBe(true);
     expect(await roundingMode(context)).toBe('up');
+    expect(filesIn(directory)).toHaveLength(2);
+  });
+
+  it('ohne Datenschlüssel wird nicht wiederhergestellt (die Sicherung davor wäre unmöglich)', async () => {
+    const { context, directory } = await setup();
+    await runBackup(context, 'manual');
+    const chosen = filesIn(directory)[0] as string;
+    const without = { ...context, dataKeys: undefined } as unknown as AppContext;
+    expect(await restoreBackup(without, chosen, undefined)).toMatchObject({ ok: false });
   });
 
   it('nimmt nur Namen aus dem Sicherungsordner und nur lesbare Sicherungen', async () => {
@@ -416,10 +440,10 @@ describe('Wiederherstellen (REQ-028 A7)', () => {
     mkdirSync(directory, { recursive: true });
     writeFileSync(join(directory, 'SuperTakt-Sicherung-20261201T100000Z.json'), '{kaputt');
     for (const name of ['../takt.db', 'C:\\Windows\\win.ini', 'notizen.txt']) {
-      expect(await restoreBackup(context, name, undefined, true), name).toMatchObject({ ok: false, error: { code: 'validation_error' } });
+      expect(await restoreBackup(context, name, undefined), name).toMatchObject({ ok: false, error: { code: 'validation_error' } });
     }
-    expect(await restoreBackup(context, 'SuperTakt-Sicherung-20261201T100000Z.json', undefined, true)).toMatchObject({ ok: false, error: { code: 'not_found' } });
-    expect(await restoreBackup(context, 'SuperTakt-Sicherung-20261202T100000Z.json', undefined, true)).toMatchObject({ ok: false, error: { code: 'not_found' } });
+    expect(await restoreBackup(context, 'SuperTakt-Sicherung-20261201T100000Z.json', undefined)).toMatchObject({ ok: false, error: { code: 'not_found' } });
+    expect(await restoreBackup(context, 'SuperTakt-Sicherung-20261202T100000Z.json', undefined)).toMatchObject({ ok: false, error: { code: 'not_found' } });
   });
 
   it('eine Sicherung aus fremdem Bestand verlangt den Wiederherstellungsschlüssel', async () => {
@@ -433,10 +457,10 @@ describe('Wiederherstellen (REQ-028 A7)', () => {
     const other = await setup();
     mkdirSync(other.directory, { recursive: true });
     writeFileSync(join(other.directory, name), readFileSync(join(source.directory, name)));
-    const without = await restoreBackup(other.context, name, undefined, true);
+    const without = await restoreBackup(other.context, name, undefined);
     expect(without.ok).toBe(false);
     if (!without.ok) expect(without.error.message).toContain('Wiederherstellungsschlüssel');
-    expect((await restoreBackup(other.context, name, shown, true)).ok).toBe(true);
+    expect((await restoreBackup(other.context, name, shown)).ok).toBe(true);
     expect(await roundingMode(other.context)).toBe('up');
   });
 });
@@ -458,5 +482,95 @@ describe('Keine Geheimnisse in Meldungen (REQ-028 Q1)', () => {
     expect(everything).not.toContain('takt-backup-');
     expect(everything).not.toMatch(/TAKTENC|recoveryKey|[A-Za-z0-9+/]{80,}/);
     expect(lines.length).toBeGreaterThan(0);
+  });
+});
+
+describe('Eindeutige Namen, nie überschreiben (REQ-028 A3, C2)', () => {
+  const recorded = (names: string[]) => (files: BackupFilesPort): BackupFilesPort => ({
+    ...files,
+    async writeAtomically(dir, nameFor, content) {
+      const name = await files.writeAtomically(dir, nameFor, content);
+      names.push(name);
+      return name;
+    },
+  });
+
+  it('zwei Läufe in derselben Sekunde ergeben zwei verschiedene Namen, die Reihenfolge des Entstehens bleibt sortierbar', async () => {
+    const names: string[] = [];
+    const { context, directory } = await setup(recorded(names));
+    await updateBackupSettings(context, { keepDaily: 5 });
+    const first = await runBackup(context, 'manual');
+    const second = await runBackup(context, 'manual');
+    expect(first).toMatchObject({ ok: true, value: { fileName: 'SuperTakt-Sicherung-20261206T100000Z.json' } });
+    expect(second).toMatchObject({ ok: true, value: { fileName: 'SuperTakt-Sicherung-20261206T100001Z.json' } });
+    expect(names).toEqual(['SuperTakt-Sicherung-20261206T100000Z.json', 'SuperTakt-Sicherung-20261206T100001Z.json']);
+    expect([...names].sort()).toEqual(names);
+    // Beide waren da, bevor die Aufbewahrung (je Tag die jüngste) die ältere abräumte; die neue wurde geprüft.
+    expect(filesIn(directory)).toEqual(['SuperTakt-Sicherung-20261206T100001Z.json']);
+  });
+
+  it('eine vorhandene Datei dieses Namens wird nie überschrieben: Die neue Sicherung bekommt den nächsten freien Namen', async () => {
+    const { context, directory } = await setup();
+    mkdirSync(directory, { recursive: true });
+    const existing = join(directory, 'SuperTakt-Sicherung-20261206T100000Z.json');
+    writeFileSync(existing, 'bestehende Datei, keine Hülle von SuperTakt');
+    writeFileSync(join(directory, 'SuperTakt-Sicherung-20261206T100001Z.json'), 'noch eine');
+    const result = await runBackup(context, 'manual');
+    expect(result).toMatchObject({ ok: true, value: { fileName: 'SuperTakt-Sicherung-20261206T100002Z.json' } });
+    expect(readFileSync(existing, 'utf8')).toBe('bestehende Datei, keine Hülle von SuperTakt');
+    expect(readFileSync(join(directory, 'SuperTakt-Sicherung-20261206T100001Z.json'), 'utf8')).toBe('noch eine');
+  });
+
+  it('am zweiten Ort gilt dasselbe: Eine andere Datei gleichen Namens bleibt, eine identische wird nicht doppelt angelegt', async () => {
+    const { context, extra } = await setup();
+    await updateBackupSettings(context, { extraDirectory: extra });
+    mkdirSync(extra, { recursive: true });
+    const taken = join(extra, 'SuperTakt-Sicherung-20261206T100000Z.json');
+    writeFileSync(taken, 'fremde Kopie gleichen Namens');
+    const first = await runBackup(context, 'manual');
+    expect(first).toMatchObject({ ok: true, value: { extra: 'ok' } });
+    expect(readFileSync(taken, 'utf8')).toBe('fremde Kopie gleichen Namens');
+    expect(filesIn(extra)).toEqual(['SuperTakt-Sicherung-20261206T100000Z.json', 'SuperTakt-Sicherung-20261206T100001Z.json']);
+
+    // Nachholen derselben Sicherung (etwa nach einem Abbruch): Die Kopie liegt schon dort und wird nicht noch einmal angelegt.
+    const before = filesIn(extra);
+    await context.transactions.inTransaction((unit) => unit.backupSettings.recordExtra({ ok: false, error: 'weg' }));
+    await retryExtraCopy(context);
+    expect(filesIn(extra)).toEqual(before);
+    expect((await loadBackupStatus(context)).extraError).toBeNull();
+  });
+
+  it('ein leerer Platzhalter eines abgebrochenen Laufs zählt nicht als Sicherung und wird beim nächsten Lauf weggeräumt', async () => {
+    const { context, directory } = await setup();
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, 'SuperTakt-Sicherung-20261207T100000Z.json'), '');
+    expect((await loadBackupStatus(context)).backups).toEqual([]);
+    expect((await runBackup(context, 'manual')).ok).toBe(true);
+    expect(filesIn(directory)).toEqual(['SuperTakt-Sicherung-20261206T100000Z.json']);
+  });
+});
+
+describe('Datenumzug: alter Ordner erst nach geprüfter Sicherung (REQ-028 A2)', () => {
+  it('gelingt die Sicherung, wird der Umzug abgeschlossen; sie dünnt nichts aus', async () => {
+    const { context, directory } = await setup();
+    let finished = 0;
+    const done = await finishMigrationAfterBackup(context, () => {
+      finished += 1;
+      return 'migrated';
+    });
+    expect(done).toEqual({ finished: true, outcome: 'migrated' });
+    expect(finished).toBe(1);
+    expect(filesIn(directory)).toEqual(['SuperTakt-Sicherung-20261206T100000Z.json']);
+    expect((await loadBackupStatus(context)).localVerifiedAt).toBe('2026-12-06T10:00:00Z');
+  });
+
+  it('scheitert die Sicherung, wird der alte Ordner nicht angerührt und der Fehler steht im Status', async () => {
+    const { context, directory } = await setup((files) => ({ ...files, writeAtomically: () => Promise.reject(errno('ENOSPC')) }));
+    let finished = 0;
+    const done = await finishMigrationAfterBackup(context, () => (finished += 1));
+    expect(done).toMatchObject({ finished: false });
+    expect(finished).toBe(0);
+    expect(filesIn(directory)).toEqual([]);
+    expect((await loadBackupStatus(context)).warnings).toContain('local-failed');
   });
 });

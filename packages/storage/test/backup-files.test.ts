@@ -23,7 +23,7 @@ describe('Dateizugriff der Sicherungen (REQ-028 A4)', () => {
     const dir = join(tempDir(), 'Sicherungen');
     const files = createBackupFilesPort();
     await files.ensureDirectory(dir);
-    await files.writeAtomically(dir, 'a.json', Buffer.from('inhalt'));
+    await files.writeAtomically(dir, () => 'a.json', Buffer.from('inhalt'));
     expect(readdirSync(dir)).toEqual(['a.json']);
     expect(readFileSync(join(dir, 'a.json'), 'utf8')).toBe('inhalt');
     expect(await files.list(dir)).toEqual([{ name: 'a.json', bytes: 6 }]);
@@ -34,10 +34,10 @@ describe('Dateizugriff der Sicherungen (REQ-028 A4)', () => {
   it('scheitert das Schreiben, bleibt eine vorhandene Datei gleichen Namens unverändert und nichts Unfertiges zurück', async () => {
     const dir = tempDir();
     const files = createBackupFilesPort();
-    await files.writeAtomically(dir, 'a.json', Buffer.from('alt'));
+    await files.writeAtomically(dir, () => 'a.json', Buffer.from('alt'));
     // Ein Ordner mit dem Namen der temporären Datei: Das Öffnen zum Schreiben scheitert.
     mkdirSync(join(dir, 'b.json.tmp'));
-    await expect(files.writeAtomically(dir, 'b.json', Buffer.from('neu'))).rejects.toThrow();
+    await expect(files.writeAtomically(dir, () => 'b.json', Buffer.from('neu'))).rejects.toThrow();
     expect(readdirSync(dir).sort()).toEqual(['a.json', 'b.json.tmp']);
     expect(readFileSync(join(dir, 'a.json'), 'utf8')).toBe('alt');
   });
@@ -52,6 +52,44 @@ describe('Dateizugriff der Sicherungen (REQ-028 A4)', () => {
     await files.remove(dir, 'x.json');
     await files.remove(dir, 'x.json'); // schon weg: kein Fehler
     expect(readdirSync(dir)).toEqual(['unter']);
+  });
+});
+
+describe('Namen vergeben, nie überschreiben (REQ-028 A3, C2)', () => {
+  it('nimmt den ersten freien Namen und gibt ihn zurück; vorhandene Dateien bleiben unberührt', async () => {
+    const dir = tempDir();
+    const files = createBackupFilesPort();
+    writeFileSync(join(dir, 'n0.json'), 'null');
+    writeFileSync(join(dir, 'n1.json'), 'eins');
+    const used = await files.writeAtomically(dir, (attempt) => `n${attempt}.json`, Buffer.from('neu'));
+    expect(used).toBe('n2.json');
+    expect(readFileSync(join(dir, 'n0.json'), 'utf8')).toBe('null');
+    expect(readFileSync(join(dir, 'n1.json'), 'utf8')).toBe('eins');
+    expect(readFileSync(join(dir, 'n2.json'), 'utf8')).toBe('neu');
+    expect(readdirSync(dir).sort()).toEqual(['n0.json', 'n1.json', 'n2.json']);
+  });
+
+  it('zwei gleichzeitige Aufrufe mit demselben Namen bekommen zwei verschiedene Dateien', async () => {
+    const dir = tempDir();
+    const files = createBackupFilesPort();
+    const [a, b] = await Promise.all([
+      files.writeAtomically(dir, (attempt) => `s${attempt}.json`, Buffer.from('A')),
+      files.writeAtomically(dir, (attempt) => `s${attempt}.json`, Buffer.from('B')),
+    ]);
+    expect(new Set([a, b]).size).toBe(2);
+    expect([readFileSync(join(dir, a), 'utf8'), readFileSync(join(dir, b), 'utf8')].sort()).toEqual(['A', 'B']);
+    expect(readdirSync(dir).sort()).toEqual([a, b].sort());
+  });
+
+  it('scheitert das Schreiben, verschwindet auch der reservierte Platzhalter; sind alle Namen belegt, wirft der Aufruf', async () => {
+    const dir = tempDir();
+    const files = createBackupFilesPort();
+    mkdirSync(join(dir, 'x.json.tmp'));
+    await expect(files.writeAtomically(dir, () => 'x.json', Buffer.from('neu'))).rejects.toThrow();
+    expect(readdirSync(dir)).toEqual(['x.json.tmp']);
+    writeFileSync(join(dir, 'fest.json'), 'bleibt');
+    await expect(files.writeAtomically(dir, () => 'fest.json', Buffer.from('neu'))).rejects.toMatchObject({ code: 'EEXIST' });
+    expect(readFileSync(join(dir, 'fest.json'), 'utf8')).toBe('bleibt');
   });
 });
 

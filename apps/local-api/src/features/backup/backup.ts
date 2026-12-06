@@ -20,7 +20,7 @@ import { now, type AppContext, type UseCaseResult } from '../../context.ts';
 import { ENCRYPTED_ARCHIVE_FORMAT, openArchive, sealArchive } from '../data-transfer/archive-seal.ts';
 import { exportDataArchive, importDataArchive, parseArchive, type ImportSummary, type TaktDataArchive } from '../data-transfer/data-transfer.ts';
 import {
-  backupFileName,
+  backupNameCandidates,
   isBackupTempName,
   localDay,
   parseBackupName,
@@ -36,7 +36,7 @@ const EXIT_BACKUP_MIN_GAP_MS = 10 * 60 * 1000;
 /** Der Anfang jeder Sicherungsdatei, wie `sealArchive` sie schreibt. Ohne ihn löscht SuperTakt eine Datei nicht. */
 const FORMAT_MARK = `{"format":"${ENCRYPTED_ARCHIVE_FORMAT}"`;
 
-export type BackupReason = 'daily' | 'exit' | 'manual' | 'before-import' | 'before-restore';
+export type BackupReason = 'daily' | 'exit' | 'manual' | 'before-import' | 'before-restore' | 'before-migration';
 
 export interface BackupRunResult {
   /** `null`, wenn beim Beenden keine neue nötig war. */
@@ -82,7 +82,8 @@ async function listOwn(files: BackupFilesPort, directory: string): Promise<(Back
   const found: (BackupEntry & { readonly bytes: number })[] = [];
   for (const file of await files.list(directory)) {
     const at = parseBackupName(file.name);
-    if (at !== null) found.push({ name: file.name, at, bytes: file.bytes });
+    // Eine leere Datei mit unserem Namen ist ein liegengebliebener Platzhalter eines abgebrochenen Laufs, keine Sicherung.
+    if (at !== null && file.bytes > 0) found.push({ name: file.name, at, bytes: file.bytes });
   }
   return found.sort((a, b) => b.at.getTime() - a.at.getTime());
 }
@@ -99,10 +100,10 @@ async function prune(files: BackupFilesPort, directory: string, setting: BackupS
   }
 }
 
-/** Liegengebliebene unfertige Dateien eines abgebrochenen Laufs (eigenes Namensmuster) wegräumen. */
+/** Liegengebliebene unfertige Dateien und leere Platzhalter eines abgebrochenen Laufs (eigenes Namensmuster) wegräumen. */
 async function removeStaleTemporaries(files: BackupFilesPort, directory: string): Promise<void> {
   for (const file of await files.list(directory)) {
-    if (isBackupTempName(file.name)) await files.remove(directory, file.name);
+    if (isBackupTempName(file.name) || (file.bytes === 0 && parseBackupName(file.name) !== null)) await files.remove(directory, file.name);
   }
 }
 
@@ -140,13 +141,32 @@ async function copyToExtra(
 ): Promise<boolean> {
   const directory = setting.extraDirectory;
   if (directory === null) return true;
+  let copyName = fileName;
+  let written = false;
   try {
     await env.files.ensureDirectory(directory);
     await removeStaleTemporaries(env.files, directory);
-    await env.files.writeAtomically(directory, fileName, bytes);
-    const copy = await env.files.read(directory, fileName);
+    // Liegt dort schon genau diese Sicherung (etwa weil ein früherer Lauf nach dem Kopieren abbrach), ist sie da: Dann
+    // wird nichts noch einmal angelegt. Eine andere Datei gleichen Namens wird nie ersetzt; die Kopie bekommt dann den
+    // nächsten freien Namen.
+    const digest = sha256(bytes);
+    let found: string | null = null;
+    const sameSize = (await env.files.list(directory)).filter((file) => file.bytes === bytes.length && parseBackupName(file.name) !== null);
+    for (const candidate of [...sameSize].sort((x) => (x.name === fileName ? -1 : 1))) {
+      if (sha256(await env.files.read(directory, candidate.name)) === digest) {
+        found = candidate.name;
+        break;
+      }
+    }
+    if (found !== null) {
+      copyName = found;
+    } else {
+      copyName = await env.files.writeAtomically(directory, backupNameCandidates(parseBackupName(fileName) ?? new Date(now(context))), bytes);
+      written = true;
+    }
+    const copy = await env.files.read(directory, copyName);
     if (copy.length !== bytes.length || sha256(copy) !== sha256(bytes)) {
-      await env.files.remove(directory, fileName);
+      if (written) await env.files.remove(directory, copyName);
       throw Object.assign(new Error('Prüfsumme'), { code: 'CHECKSUM' });
     }
   } catch (error) {
@@ -160,7 +180,7 @@ async function copyToExtra(
   await context.transactions.inTransaction((unit) => unit.backupSettings.recordExtra({ ok: true, at: now(context) }));
   if (thin) {
     try {
-      await prune(env.files, directory, setting, env.timeZone, fileName);
+      await prune(env.files, directory, setting, env.timeZone, copyName);
     } catch {
       // Die Sicherung ist da und geprüft; das Aufräumen holt der nächste Lauf nach.
     }
@@ -196,14 +216,14 @@ async function doRunBackup(context: AppContext, reason: BackupReason): Promise<U
     }
   }
 
-  const fileName = backupFileName(new Date(at));
+  let fileName = '';
   let bytes: Buffer;
   try {
     await env.files.ensureDirectory(env.directory);
     await removeStaleTemporaries(env.files, env.directory);
     const archive = await exportDataArchive(context);
     bytes = Buffer.from(JSON.stringify(sealArchive(context, archive)), 'utf8');
-    await env.files.writeAtomically(env.directory, fileName, bytes);
+    fileName = await env.files.writeAtomically(env.directory, backupNameCandidates(new Date(at)), bytes);
     if (!(await verifyLocal(context, env, fileName, bytes, archiveCounts(archive)))) {
       await env.files.remove(env.directory, fileName);
       throw Object.assign(new Error('Prüfung'), { code: 'VERIFY' });
@@ -219,7 +239,7 @@ async function doRunBackup(context: AppContext, reason: BackupReason): Promise<U
 
   await context.transactions.inTransaction((unit) => unit.backupSettings.recordLocal({ ok: true, at }));
   // Die Sicherung vor einem Einspielen dünnt nichts aus: Sonst könnte sie die gewählte Sicherung desselben Tages verdrängen.
-  const thin = reason !== 'before-import' && reason !== 'before-restore';
+  const thin = reason !== 'before-import' && reason !== 'before-restore' && reason !== 'before-migration';
   if (thin) {
     try {
       await prune(env.files, env.directory, setting, env.timeZone, fileName);
@@ -374,10 +394,11 @@ export async function restoreBackup(
   context: AppContext,
   fileName: string,
   recoveryKey: string | undefined,
-  skipSafetyBackup: boolean,
 ): Promise<UseCaseResult<ImportSummary>> {
   const env = context.backups;
   if (env === undefined) return fail('Sicherungen sind hier nicht eingerichtet.');
+  // Ohne Datenschlüssel ließe sich der aktuelle Stand nicht sichern; dann wird auch nicht wiederhergestellt.
+  if (context.dataKeys === undefined) return fail('Ohne Verschlüsselung lässt sich der aktuelle Stand nicht vorab sichern. Es wurde nichts verändert.');
   // Nur Namen nach unserem Muster: Damit kann kein Pfad aus dem Sicherungsordner hinausführen.
   if (parseBackupName(fileName) === null) return err(taktError('validation_error', 'Das ist keine Sicherung von SuperTakt.'));
 
@@ -390,7 +411,8 @@ export async function restoreBackup(
   const opened = openArchive(context, raw, recoveryKey);
   if (!opened.ok) return opened;
 
-  const safety = await safetyBackup(context, 'before-restore', skipSafetyBackup);
+  // Pflicht, nicht abschaltbar: Es gibt hier keinen Parameter dafür, weder in der Oberfläche noch in der Schnittstelle.
+  const safety = await safetyBackup(context, 'before-restore', false);
   if (!safety.ok) return safety;
   return importDataArchive(context, opened.archive);
 }
@@ -398,4 +420,23 @@ export async function restoreBackup(
 /** Ist heute (in der Zeitzone des Benutzers) noch keine Sicherung gelungen? — Auslöser „erster Start eines Tages“ samt Nachholen (A2). */
 export function dailyBackupIsDue(setting: BackupSetting, at: Date, timeZone: string): boolean {
   return setting.localVerifiedAt === null || localDay(new Date(setting.localVerifiedAt), timeZone) !== localDay(at, timeZone);
+}
+
+/**
+ * Datenumzug Takt → SuperTakt\Daten (REQ-027): Der alte Ordner wird erst entfernt, wenn der aktuelle Stand als geprüfte
+ * Sicherung vorliegt. Die Übernahme selbst ist dann schon geprüft; `finish` ist ihr letzter Schritt (alte Daten entfernen).
+ *
+ * Scheitert die Sicherung, wird `finish` **nicht** gerufen: Der alte Ordner bleibt, wie er ist, und der nächste Start
+ * versucht es wieder. Das ist nie schlechter als vorher — der alte Ordner war ohnehin bis zu diesem Schritt unberührt.
+ */
+export async function finishMigrationAfterBackup<T>(
+  context: AppContext,
+  finish: () => T,
+): Promise<{ readonly finished: true; readonly outcome: T } | { readonly finished: false; readonly message: string }> {
+  const result = await runBackup(context, 'before-migration');
+  if (!result.ok) {
+    context.logger?.lifecycle('warn', 'Der alte Ordner „Takt“ bleibt, bis eine Sicherung gelingt.', 'backup.before-migration-failed');
+    return { finished: false, message: result.error.message };
+  }
+  return { finished: true, outcome: finish() };
 }

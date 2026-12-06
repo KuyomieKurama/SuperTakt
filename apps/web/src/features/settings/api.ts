@@ -109,13 +109,12 @@ export function exportDataArchive(): Promise<unknown> {
   return request<unknown>("/data-transfer/archive");
 }
 
-export function importDataArchive(archive: unknown, recoveryKey?: string, skipSafetyBackup = false): Promise<DataImportSummary> {
+export function importDataArchive(archive: unknown, recoveryKey?: string): Promise<DataImportSummary> {
   return request<DataImportSummary>("/data-transfer/archive", {
     method: "POST",
     body: {
       archive,
       ...(recoveryKey === undefined || recoveryKey.trim() === "" ? {} : { recoveryKey: recoveryKey.trim() }),
-      ...(skipSafetyBackup ? { skipSafetyBackup: true } : {}),
     },
   });
 }
@@ -170,13 +169,12 @@ export function backupBeforeQuit(signal: AbortSignal): Promise<unknown> {
   return request("/backups/run", { method: "POST", body: { reason: "exit" }, signal });
 }
 
-export function restoreBackup(fileName: string, recoveryKey: string, skipSafetyBackup: boolean): Promise<DataImportSummary> {
+export function restoreBackup(fileName: string, recoveryKey: string): Promise<DataImportSummary> {
   return request<DataImportSummary>("/backups/restore", {
     method: "POST",
     body: {
       fileName,
       ...(recoveryKey.trim() === "" ? {} : { recoveryKey: recoveryKey.trim() }),
-      ...(skipSafetyBackup ? { skipSafetyBackup: true } : {}),
     },
   });
 }

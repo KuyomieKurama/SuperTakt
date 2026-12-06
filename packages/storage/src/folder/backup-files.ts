@@ -21,13 +21,36 @@ async function syncDirectory(directory: string): Promise<void> {
   }
 }
 
+/** Wie viele Namen höchstens probiert werden, bis ein Aufruf aufgibt. Weit mehr, als zwei Läufe je Sekunde je brauchen. */
+const MAX_NAME_ATTEMPTS = 200;
+
+/**
+ * Legt den ersten freien Namen **ausschließlich** an (`wx`: schlägt fehl, wenn es die Datei schon gibt) und gibt ihn zurück.
+ * So überschreibt kein Aufruf je eine bestehende Sicherung (C2) — auch nicht auf einer Netzfreigabe oder einem USB-Stick,
+ * wo Hartverknüpfungen fehlen. Der Platzhalter ist leer; die fertige Datei ersetzt ihn mit einem Umbenennen.
+ */
+async function reserveName(directory: string, nameFor: (attempt: number) => string): Promise<string> {
+  for (let attempt = 0; attempt < MAX_NAME_ATTEMPTS; attempt += 1) {
+    const name = nameFor(attempt);
+    try {
+      const handle = await open(join(directory, name), 'wx');
+      await handle.close();
+      return name;
+    } catch (error) {
+      if ((error as { code?: unknown }).code !== 'EEXIST') throw error;
+    }
+  }
+  throw Object.assign(new Error('Kein freier Dateiname'), { code: 'EEXIST' });
+}
+
 export function createBackupFilesPort(): BackupFilesPort {
   return {
     async ensureDirectory(directory) {
       await mkdir(directory, { recursive: true });
     },
 
-    async writeAtomically(directory, fileName, content) {
+    async writeAtomically(directory, nameFor, content) {
+      const fileName = await reserveName(directory, nameFor);
       const target = join(directory, fileName);
       const temporary = join(directory, `${fileName}${BACKUP_TEMP_SUFFIX}`);
       try {
@@ -38,12 +61,15 @@ export function createBackupFilesPort(): BackupFilesPort {
         } finally {
           await handle.close();
         }
+        // Ersetzt wird hier nur der leere Platzhalter, den dieser Aufruf selbst angelegt hat (siehe `reserveName`).
         await rename(temporary, target);
       } catch (error) {
         await rm(temporary, { force: true }).catch(() => undefined);
+        await rm(target, { force: true }).catch(() => undefined); // der eigene, noch leere Platzhalter
         throw error;
       }
       await syncDirectory(directory);
+      return fileName;
     },
 
     async list(directory) {

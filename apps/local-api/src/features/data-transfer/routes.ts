@@ -19,7 +19,9 @@ const todoistSchema = z.object({
   })).min(1).max(200),
   skipSafetyBackup: z.boolean().optional(),
 });
-const archiveSchema = z.object({ archive: z.unknown(), recoveryKey: z.string().max(512).optional(), skipSafetyBackup: z.boolean().optional() });
+// Ein Archiv einspielen heißt wiederherstellen: Die Sicherung davor ist Pflicht und nicht abschaltbar (REQ-028 A7). Ein Feld
+// `skipSafetyBackup` wird abgewiesen, nicht stillschweigend ignoriert. Nur die Importe fremder Formate haben noch den Ausweg.
+const archiveSchema = z.object({ archive: z.unknown(), recoveryKey: z.string().max(512).optional() }).strict();
 const superProductivitySchema = z.object({
   backup: z.unknown(),
   excludeTransferred: z.boolean().default(true),
@@ -51,7 +53,7 @@ export function createDataTransferRoutes(context: AppContext): Hono<TaktEnv> {
     if (!parsed.success) return failValidation(c, issues(parsed.error));
     const opened = openArchive(context, parsed.data.archive, parsed.data.recoveryKey);
     if (!opened.ok) return fail(c, opened.error);
-    const safety = await safetyBackup(context, 'before-import', parsed.data.skipSafetyBackup ?? false);
+    const safety = await safetyBackup(context, 'before-import', false);
     if (!safety.ok) return fail(c, safety.error);
     const result = await importDataArchive(context, opened.archive);
     return result.ok ? data(c, result.value) : fail(c, result.error);

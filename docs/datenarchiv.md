@@ -32,7 +32,7 @@ Die automatischen Sicherungen sind genau diese verschlüsselte Datei (`exportDat
 - **Größe und Dauer:** Das Archiv enthält Bildkopien und aus E-Mails übernommene Dateien samt Bytes (Base64 im JSON, danach
   verschlüsselt und noch einmal Base64): grob das 1,8-Fache der Rohdaten. Der Dienst baut es im Speicher; bei einem Bestand von
   einigen hundert MB ist mit mehreren Sekunden und dem Mehrfachen davon an Arbeitsspeicher zu rechnen. Die Sicherung beim Beenden
-  wartet deshalb höchstens drei Sekunden; bei einem großen Bestand gelingt sie dort nicht, und der Lauf beim nächsten Start holt sie nach.
+  (Menü, Schaltfläche und Fensterkreuz) wartet deshalb höchstens drei Sekunden; bei einem großen Bestand gelingt sie dort nicht, und der Lauf beim nächsten Start holt sie nach.
 
 ## Format `de.supertakt.data-archive`
 

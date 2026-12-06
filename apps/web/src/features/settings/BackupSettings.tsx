@@ -75,7 +75,6 @@ function BackupBody({
   const [pickerNote, setPickerNote] = useState<string | null>(null);
   const [toRestore, setToRestore] = useState<BackupListEntry | null>(null);
   const [recoveryKey, setRecoveryKey] = useState("");
-  const [skipSafety, setSkipSafety] = useState(false);
 
   if (!status.available) return <p className="field__hint">{text.unavailable}</p>;
 
@@ -116,10 +115,9 @@ function BackupBody({
   const restore = (): void => {
     if (toRestore === null) return;
     void mutation.run(async () => {
-      await restoreBackup(toRestore.name, recoveryKey, skipSafety);
+      await restoreBackup(toRestore.name, recoveryKey);
       setToRestore(null);
       setRecoveryKey("");
-      setSkipSafety(false);
       structure.reload();
       bump();
       toasts.success(text.restored);
@@ -212,10 +210,6 @@ function BackupBody({
           <>
             <p>{text.restoreConsequence}</p>
             <TextField label={text.restoreKey} value={recoveryKey} onChange={setRecoveryKey} maxLength={512} disabled={mutation.busy} />
-            <label className="choice__option">
-              <input type="checkbox" checked={skipSafety} disabled={mutation.busy} onChange={(event) => setSkipSafety(event.target.checked)} />
-              <span>{text.skipSafetyRestore}</span>
-            </label>
           </>
         }
         acknowledgeLabel={text.restoreAcknowledge}
