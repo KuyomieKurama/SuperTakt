@@ -865,10 +865,20 @@ test.describe('T-323 Abschnitt 9 — Meßsatz für fensterfeste Flächen (T-330)
   test('A4/A5 — Kopf bleibt, Laufbereich läuft wirklich: Todos, Buchungen, Tags', async ({ page }) => {
     test.setTimeout(120_000);
 
-    const views: readonly Target[] = [
+    // `runArea`: der Kasten, der in dieser Ansicht tatsächlich läuft. Ohne
+    // Angabe der Rahmen `.screen > .screen__body`. **Tags (REQ-033):** `href('tags')`
+    // ist seit der Zusammenlegung mit den Einstellungen die Route `settings` mit
+    // `?bereich=tags` (`router.ts`, `parseRoute`). Dort ist `.screen__body` der
+    // Rahmen (`--frame`), der nichts zu laufen hat — es läuft die `RunArea` des
+    // Bereichs (`.settings-panel`, `SettingsScreen.tsx`). Die frühere Messung am
+    // Rahmen war bei 1280×820 nur deshalb grün, weil die Bereichsschiene den
+    // Rahmen überlaufen ließ (683 > 643) — ein Fehler, den A8 meldet, kein Lauf
+    // des Tag-Baums; sie maß den Überlauf der Schiene statt der Fläche, die A5
+    // meint.
+    const views: readonly (Target & { readonly runArea?: string })[] = [
       { label: 'Todos', url: `/${href('todos')}` },
       { label: 'Buchungen', url: `/${href('bookings')}` },
-      { label: 'Tags', url: `/${href('tags')}` },
+      { label: 'Tags', url: `/${href('tags')}`, runArea: '.screen__body--frame .settings-panel' },
     ];
     // Nur die getragenen Größen, in denen der Kopf tatsächlich stehen soll —
     // im Rückfall (Abschnitt 7.2/Z6) läuft der Rahmen mit, dort ist "der Kopf
@@ -882,7 +892,7 @@ test.describe('T-323 Abschnitt 9 — Meßsatz für fensterfeste Flächen (T-330)
       for (const view of views) {
         await gotoAndSettle(page, view.url);
 
-        const body = page.locator('.screen > .screen__body').first();
+        const body = page.locator(view.runArea ?? '.screen > .screen__body').first();
         const bodyMetrics = await body.evaluate((element) => ({
           scrollHeight: element.scrollHeight,
           clientHeight: element.clientHeight,
