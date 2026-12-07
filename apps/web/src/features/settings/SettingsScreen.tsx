@@ -39,11 +39,12 @@ import { settingsTexts, themeText } from "./texts";
  * ## Zwei Auskünfte, die keine Einstellungen sind (C-20)
  *
  * `GET /settings` führt neben den Einstellungen den **Benutzernamen**, unter
- * dem abgerechnet wird, und den **Ablageort des Bestandes**. Beide sind hier
- * nicht änderbar; sie stehen auf einer eigenen Karte, damit man sie nachsehen
- * kann, bevor es darauf ankommt — der Name vor dem ersten Export (E-042), der
- * Pfad, bevor jemand nach der Datei mit den Kundendaten sucht (R-13). Der
- * Inhalt liegt in `features/settings/WorkstationFacts.tsx`.
+ * dem abgerechnet wird, und den **Ablageort des Bestandes**. Beide sind nicht
+ * änderbar und stehen auf eigenen Karten, damit man sie nachsehen kann, bevor
+ * es darauf ankommt — der Name vor dem ersten Export (E-042) unter
+ * „Arbeitsplatz“, der Pfad, bevor jemand nach der Datei mit den Kundendaten
+ * sucht (R-13), seit REQ-032 unter „Daten“. Der Inhalt liegt in
+ * `features/settings/WorkstationFacts.tsx`.
  *
  * ## Bereiche statt einer langen Liste (T-057, Punkt 2)
  *
@@ -240,7 +241,7 @@ function SettingsAreaPanel({ area }: { readonly area: SettingsArea }) {
     case "export":
       return <ExportSettings />;
     case "daten":
-      return <><DataProtectionSettings /><BackupSettings /><DataTransferSettings /></>;
+      return <><DataProtectionSettings /><DataFolderSettings /><BackupSettings /><DataTransferSettings /></>;
     case "tags":
       return structure.state.status === "ready" ? <>
         <DefaultTagSettings />
@@ -380,15 +381,16 @@ function DisplaySettings() {
   );
 }
 
-/* Arbeitsplatz — Benutzername und Ablageort (C-20, E-042, R-13)        */
+/* Arbeitsplatz — Benutzername (C-20, E-042); der Ablageort steht unter „Daten“ */
 
 /**
- * Zwei Auskünfte des Dienstes, beide unveränderlich.
+ * Eine Auskunft des Dienstes, unveränderlich: der Abrechnungsname (der Ablageort
+ * steht seit REQ-032 unter „Daten“, `DataFolderSettings`).
  *
  * Eine eigene Karte und keine Zeilen in „Export und Darstellung": Dort steht,
- * was man einstellt, und alles darauf hat einen Speichern-Knopf. Diese beiden
- * Werte haben keinen — sie mit den Einstellungen zu mischen hieße, ein
- * Speichern anzubieten, das sie nicht betrifft.
+ * was man einstellt, und alles darauf hat einen Speichern-Knopf. Dieser Wert
+ * hat keinen — ihn mit den Einstellungen zu mischen hieße, ein Speichern
+ * anzubieten, das ihn nicht betrifft.
  */
 function WorkstationFacts() {
   const structure = useStructure();
@@ -417,8 +419,29 @@ function WorkstationFacts() {
       ) : (
         <div className="workstation">
           <BillingUserFact user={value.windowsUser} />
-          <DatabaseLocationFact path={value.databasePath} filesTooPermissive={value.databaseFilesTooPermissive} />
         </div>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * Der Ablageort des Bestandes steht unter „Daten“ (REQ-032): Dort liegen
+ * Verschlüsselung, Sicherungen und Archiv, und wer sie prüft, will wissen, wo
+ * die Datei liegt. Pfadermittlung, Befunde und Kopieren sind unverändert
+ * (`DatabaseLocationFact`); nur der Ort in der Gliederung ist ein anderer.
+ */
+function DataFolderSettings() {
+  const structure = useStructure();
+  const value = structure.state.status === "ready" ? structure.state.value : null;
+  const text = settingsTexts();
+
+  return (
+    <Card title={text.dataFolderTitle} description={text.workstationLead}>
+      {value === null ? (
+        <p className="muted">{text.factsLoading}</p>
+      ) : (
+        <DatabaseLocationFact path={value.databasePath} filesTooPermissive={value.databaseFilesTooPermissive} />
       )}
     </Card>
   );

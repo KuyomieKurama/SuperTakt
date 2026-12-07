@@ -26,43 +26,51 @@ export function DataProtectionSettings() {
   const [shownKey, setShownKey] = useState<string | null>(null);
   const [replacesEarlier, setReplacesEarlier] = useState(false);
   const [password, setPassword] = useState("");
-  const [current, setCurrent] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
 
   const replace = (status: DataProtectionStatus): void => loaded.replace(status);
 
+  const status = loaded.state.status === "ready" ? loaded.state.value : null;
+
+  const showKey = (current: DataProtectionStatus): void =>
+    void mutation.run(async () => {
+      const earlier = recoveryKeyReplacesEarlier(current);
+      setShownKey((await showRecoveryKey()).recoveryKey);
+      setReplacesEarlier(earlier);
+    });
+
   return (
-    <Card title={text.protectionTitle}>
+    <Card
+      title={text.protectionTitle}
+      description={text.protectionLead}
+      actions={
+        status !== null && recoveryKeyIsDue(status) ? (
+          <Button variant="primary" disabled={mutation.busy} onClick={() => showKey(status)}>
+            {text.showRecoveryKey}
+          </Button>
+        ) : undefined
+      }
+    >
       <AsyncBoundary state={loaded.state} label={text.protectionTitle} rows={3} onRetry={loaded.reload}>
-        {(status) => (
+        {(current) => (
           <>
-            <p className="field__hint">{text.protectionLead}</p>
-            <p>{status.keystoreAvailable ? text.protectionKeystore : text.protectionNoKeystore}</p>
-            <p>{status.passwordSet ? text.protectionPasswordOn : text.protectionPasswordOff}</p>
-            <p>{status.recoveryConfirmed ? text.protectionRecoveryDone : text.protectionRecoveryOpen}</p>
+            <dl className="facts">
+              <dt>{text.protectionKeystoreLabel}</dt>
+              <dd>{current.keystoreAvailable ? text.protectionKeystore : text.protectionNoKeystore}</dd>
+              <dt>{text.protectionPasswordLabel}</dt>
+              <dd>{current.passwordSet ? text.protectionPasswordOn : text.protectionPasswordOff}</dd>
+              <dt>{text.protectionRecoveryLabel}</dt>
+              <dd>{current.recoveryConfirmed ? text.protectionRecoveryDone : text.protectionRecoveryOpen}</dd>
+            </dl>
             <p className="field__hint">{text.protectionBitlocker}</p>
 
             <div className="data-transfer__actions">
-              {recoveryKeyIsDue(status) ? (
-                <Button
-                  variant="primary"
-                  disabled={mutation.busy}
-                  onClick={() =>
-                    void mutation.run(async () => {
-                      const earlier = recoveryKeyReplacesEarlier(status);
-                      setShownKey((await showRecoveryKey()).recoveryKey);
-                      setReplacesEarlier(earlier);
-                    })
-                  }
-                >
-                  {text.showRecoveryKey}
-                </Button>
-              ) : null}
               <Button
                 disabled={mutation.busy}
                 onClick={() =>
                   void mutation.run(async () => {
                     setShownKey((await renewRecoveryKey()).recoveryKey);
-                    setReplacesEarlier(recoveryKeyReplacesEarlier(status));
+                    setReplacesEarlier(recoveryKeyReplacesEarlier(current));
                     toasts.success(text.recoveryRenewed);
                     loaded.reload();
                   })
@@ -72,38 +80,45 @@ export function DataProtectionSettings() {
               </Button>
             </div>
 
-            <PasswordField label={text.passwordNew} value={password} onChange={setPassword} hint={text.passwordHint} disabled={mutation.busy} autoComplete="new-password" />
-            <Button
-              disabled={mutation.busy || password === ""}
-              onClick={() =>
-                void mutation.run(async () => {
-                  replace(await setDataPassword(password));
-                  setPassword("");
-                  toasts.success(text.passwordSaved);
-                })
-              }
-            >
-              {status.passwordSet ? text.passwordChange : text.passwordSet}
-            </Button>
-
-            {status.passwordSet && status.keystoreAvailable ? (
-              <>
-                <PasswordField label={text.passwordCurrent} value={current} onChange={setCurrent} hint={text.passwordRemoveHint} disabled={mutation.busy} autoComplete="current-password" />
+            <section className="form-section">
+              <h4 className="form-section__title">{text.passwordSection}</h4>
+              <PasswordField label={text.passwordNew} value={password} onChange={setPassword} hint={text.passwordHint} disabled={mutation.busy} autoComplete="new-password" />
+              <div className="data-transfer__actions">
                 <Button
-                  variant="danger"
-                  disabled={mutation.busy || current === ""}
+                  disabled={mutation.busy || password === ""}
                   onClick={() =>
                     void mutation.run(async () => {
-                      replace(await removeDataPassword(current));
-                      setCurrent("");
-                      toasts.success(text.passwordRemoved);
+                      replace(await setDataPassword(password));
+                      setPassword("");
+                      toasts.success(text.passwordSaved);
                     })
                   }
                 >
-                  {text.passwordRemove}
+                  {current.passwordSet ? text.passwordChange : text.passwordSet}
                 </Button>
-              </>
-            ) : null}
+              </div>
+
+              {current.passwordSet && current.keystoreAvailable ? (
+                <>
+                  <PasswordField label={text.passwordCurrent} value={currentPassword} onChange={setCurrentPassword} hint={text.passwordRemoveHint} disabled={mutation.busy} autoComplete="current-password" />
+                  <div className="data-transfer__actions">
+                    <Button
+                      variant="danger"
+                      disabled={mutation.busy || currentPassword === ""}
+                      onClick={() =>
+                        void mutation.run(async () => {
+                          replace(await removeDataPassword(currentPassword));
+                          setCurrentPassword("");
+                          toasts.success(text.passwordRemoved);
+                        })
+                      }
+                    >
+                      {text.passwordRemove}
+                    </Button>
+                  </div>
+                </>
+              ) : null}
+            </section>
 
             {mutation.error === null ? null : (
               <InlineMessage tone="danger" title={mutation.error}>

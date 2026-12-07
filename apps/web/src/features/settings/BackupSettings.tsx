@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { TextField } from "../../shared/ui/FormDialog";
 import { AsyncBoundary } from "../../shared/ui/AsyncBoundary";
@@ -44,13 +44,17 @@ function toInteger(value: string): number | undefined {
 export function BackupSettings() {
   const text = backupTexts();
   const loaded = useAsync(getBackups, []);
-  return (
-    <Card title={text.title}>
-      <AsyncBoundary state={loaded.state} label={text.title} rows={4} onRetry={loaded.reload}>
-        {(status) => <BackupBody status={status} replace={loaded.replace} reload={loaded.reload} />}
-      </AsyncBoundary>
-    </Card>
-  );
+  /* Erst mit dem Stand steht die Kopfaktion („Jetzt sichern“) fest; bis dahin zeigt die Karte Titel und Platzhalter. */
+  if (loaded.state.status !== "ready") {
+    return (
+      <Card title={text.title}>
+        <AsyncBoundary state={loaded.state} label={text.title} rows={4} onRetry={loaded.reload}>
+          {() => null}
+        </AsyncBoundary>
+      </Card>
+    );
+  }
+  return <BackupBody status={loaded.state.value} replace={loaded.replace} reload={loaded.reload} />;
 }
 
 function BackupBody({
@@ -76,7 +80,13 @@ function BackupBody({
   const [toRestore, setToRestore] = useState<BackupListEntry | null>(null);
   const [recoveryKey, setRecoveryKey] = useState("");
 
-  if (!status.available) return <p className="field__hint">{text.unavailable}</p>;
+  if (!status.available) {
+    return (
+      <Card title={text.title}>
+        <p className="field__hint">{text.unavailable}</p>
+      </Card>
+    );
+  }
 
   const backupNow = (): void => {
     void mutation.run(async () => {
@@ -126,9 +136,15 @@ function BackupBody({
   };
 
   return (
-    <>
-      <p className="field__hint">{text.lead}</p>
-
+    <Card
+      title={text.title}
+      description={text.lead}
+      actions={
+        <Button variant="primary" iconStart="download" loading={mutation.busy} onClick={backupNow}>
+          {text.backupNow}
+        </Button>
+      }
+    >
       {status.warnings.length === 0 ? null : (
         <InlineMessage tone="warning" title={text.warningsTitle}>
           <ul>
@@ -137,63 +153,72 @@ function BackupBody({
         </InlineMessage>
       )}
 
-      <p>
-        <strong>{text.localLabel}:</strong>{" "}
-        {status.localVerifiedAt === null ? text.neverVerified : text.verifiedAt(formatDateTime(status.localVerifiedAt))}
-      </p>
-      {status.localError === null ? null : (
-        <p className="field__hint"><ServiceText text={status.localError} /></p>
-      )}
-      <p>
-        <strong>{text.extraLabel}:</strong>{" "}
-        {status.extraDirectory === null
-          ? text.extraNone
-          : status.extraVerifiedAt === null
-            ? text.neverVerified
-            : text.verifiedAt(formatDateTime(status.extraVerifiedAt))}
-      </p>
-      {status.extraError === null ? null : (
-        <p className="field__hint"><ServiceText text={status.extraError} /></p>
-      )}
+      <dl className="facts">
+        <dt>{text.localLabel}</dt>
+        <dd>
+          {status.localVerifiedAt === null ? text.neverVerified : text.verifiedAt(formatDateTime(status.localVerifiedAt))}
+          {status.localError === null ? null : (
+            <p className="field__hint"><ServiceText text={status.localError} /></p>
+          )}
+        </dd>
+        <dt>{text.extraLabel}</dt>
+        <dd>
+          {status.extraDirectory === null
+            ? text.extraNone
+            : status.extraVerifiedAt === null
+              ? text.neverVerified
+              : text.verifiedAt(formatDateTime(status.extraVerifiedAt))}
+          {status.extraError === null ? null : (
+            <p className="field__hint"><ServiceText text={status.extraError} /></p>
+          )}
+        </dd>
+      </dl>
 
-      <div className="data-transfer__actions">
-        <Button variant="primary" iconStart="download" loading={mutation.busy} onClick={backupNow}>{text.backupNow}</Button>
-      </div>
+      <section className="form-section">
+        <h4 className="form-section__title">{text.extraTitle}</h4>
+        <p className="form-section__lead">{text.extraHint}</p>
+        <TextField label={text.extraField} value={extra} onChange={setExtra} maxLength={4096} disabled={mutation.busy} />
+        {pickerNote === null ? null : <p className="field__hint">{pickerNote}</p>}
+        <div className="data-transfer__actions">
+          <Button iconStart="folder-open" disabled={mutation.busy} onClick={pickFolder}>{text.chooseFolder}</Button>
+          <Button disabled={mutation.busy} onClick={() => saveSettings(extra.trim() === "" ? null : extra.trim())}>{text.save}</Button>
+          {status.extraDirectory === null ? null : (
+            <Button disabled={mutation.busy} onClick={() => saveSettings(null)}>{text.removeExtra}</Button>
+          )}
+        </div>
+      </section>
 
-      <h4>{text.extraTitle}</h4>
-      <p className="field__hint">{text.extraHint}</p>
-      <TextField label={text.extraField} value={extra} onChange={setExtra} maxLength={4096} disabled={mutation.busy} />
-      {pickerNote === null ? null : <p className="field__hint">{pickerNote}</p>}
-      <div className="data-transfer__actions">
-        <Button iconStart="folder-open" disabled={mutation.busy} onClick={pickFolder}>{text.chooseFolder}</Button>
-        <Button disabled={mutation.busy} onClick={() => saveSettings(extra.trim() === "" ? null : extra.trim())}>{text.save}</Button>
-        {status.extraDirectory === null ? null : (
-          <Button disabled={mutation.busy} onClick={() => saveSettings(null)}>{text.removeExtra}</Button>
+      <section className="form-section">
+        <h4 className="form-section__title">{text.retentionTitle}</h4>
+        <p className="form-section__lead">{text.retentionHint}</p>
+        <TextField label={text.keepDaily} type="number" value={keepDaily} onChange={setKeepDaily} disabled={mutation.busy} />
+        <TextField label={text.keepWeekly} type="number" value={keepWeekly} onChange={setKeepWeekly} disabled={mutation.busy} />
+        <TextField label={text.keepMonthly} type="number" value={keepMonthly} onChange={setKeepMonthly} disabled={mutation.busy} />
+        <TextField label={text.warnAfterDays} type="number" value={warnAfterDays} onChange={setWarnAfterDays} disabled={mutation.busy} />
+        <div className="data-transfer__actions">
+          <Button disabled={mutation.busy} onClick={() => saveSettings(status.extraDirectory)}>{text.save}</Button>
+        </div>
+      </section>
+
+      <section className="form-section">
+        <h4 className="form-section__title">{text.listTitle}</h4>
+        {status.backups.length === 0 ? (
+          <p className="field__hint">{text.listEmpty}</p>
+        ) : (
+          <dl className="facts">
+            {status.backups.map((entry) => (
+              <Fragment key={entry.name}>
+                <dt>{formatDateTime(entry.takenAt)}</dt>
+                <dd className="facts__with-action">
+                  <span>{text.size(entry.bytes)}</span>
+                  <Button size="sm" disabled={mutation.busy} aria-label={`${text.restore} – ${formatDateTime(entry.takenAt)}`} onClick={() => setToRestore(entry)}>{text.restore}</Button>
+                </dd>
+              </Fragment>
+            ))}
+          </dl>
         )}
-      </div>
-
-      <h4>{text.retentionTitle}</h4>
-      <p className="field__hint">{text.retentionHint}</p>
-      <TextField label={text.keepDaily} type="number" value={keepDaily} onChange={setKeepDaily} disabled={mutation.busy} />
-      <TextField label={text.keepWeekly} type="number" value={keepWeekly} onChange={setKeepWeekly} disabled={mutation.busy} />
-      <TextField label={text.keepMonthly} type="number" value={keepMonthly} onChange={setKeepMonthly} disabled={mutation.busy} />
-      <TextField label={text.warnAfterDays} type="number" value={warnAfterDays} onChange={setWarnAfterDays} disabled={mutation.busy} />
-      <Button disabled={mutation.busy} onClick={() => saveSettings(status.extraDirectory)}>{text.save}</Button>
-
-      <h4>{text.listTitle}</h4>
-      {status.backups.length === 0 ? (
-        <p className="field__hint">{text.listEmpty}</p>
-      ) : (
-        <ul>
-          {status.backups.map((entry) => (
-            <li key={entry.name}>
-              {formatDateTime(entry.takenAt)} · {text.size(entry.bytes)}{" "}
-              <Button size="sm" disabled={mutation.busy} onClick={() => setToRestore(entry)}>{text.restore}</Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="field__hint">{text.external}</p>
+        <p className="field__hint">{text.external}</p>
+      </section>
 
       {mutation.error === null ? null : (
         <InlineMessage tone="danger" title={text.backupFailed}>
@@ -218,6 +243,6 @@ function BackupBody({
         onConfirm={restore}
         onCancel={() => setToRestore(null)}
       />
-    </>
+    </Card>
   );
 }

@@ -3,7 +3,7 @@ import { pickTexts } from "../../lib/language";
 /** Texte der wiederkehrenden Sicherungen (REQ-028). `en` hat die Gestalt von `de`. */
 const de = {
   title: "Automatische Sicherungen",
-  lead: "SuperTakt sichert Ihre Daten verschlüsselt: beim ersten Start jedes Tages, beim Beenden und vor jedem Einspielen. Jede Sicherung wird nach dem Schreiben erneut geöffnet und geprüft.",
+  lead: "Verschlüsselte Sicherungen entstehen beim ersten Start jedes Tages, beim Beenden und vor jedem Einspielen. Jede wird nach dem Schreiben erneut geöffnet und geprüft.",
   localLabel: "Im Datenordner (Ordner „Sicherungen“)",
   extraLabel: "Zusätzlicher Ordner",
   verifiedAt: (when: string) => `Letzte geprüfte Sicherung: ${when}`,
@@ -49,7 +49,7 @@ const de = {
 
 const en: typeof de = {
   title: "Automatic backups",
-  lead: "SuperTakt backs up your data encrypted: at the first start of each day, when quitting and before every restore or import. Every backup is opened again and checked after writing.",
+  lead: "Encrypted backups are made at the first start of each day, when quitting and before every restore or import. Each one is opened again and checked after writing.",
   localLabel: "In the data folder (folder “Sicherungen”)",
   extraLabel: "Additional folder",
   verifiedAt: (when) => `Last verified backup: ${when}`,

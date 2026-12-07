@@ -2178,7 +2178,6 @@ body:has(.scrim) .toast {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: var(--space-1) var(--space-3);
-  margin: 0;
   font-size: var(--text-sm);
 }
 

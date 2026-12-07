@@ -616,9 +616,15 @@ Hinweis: „Zu Call … gibt es noch kein Todo."
 
 Unter „Einstellungen" liegen alle dauerhaften Konfigurationen an einer Stelle: Standard-Tags,
 Pools, Exportvorlagen, der Exportordner und der Zugang für das Outlook-Add-in. Zusätzlich zeigt der
-Bereich „Dieser Arbeitsplatz", unter welchem Windows-Benutzernamen künftige Exporte abgerechnet
-werden und wo Takt seine Datenbank auf diesem Rechner ablegt. Beide Werte kommen unmittelbar vom
-Dienst und lassen sich hier nur ansehen, nicht ändern.
+Bereich „Arbeitsplatz", unter welchem Windows-Benutzernamen künftige Exporte abgerechnet werden. Der
+Bereich „Daten" fasst alles zusammen, was Ihren Bestand betrifft, und zwar in dieser Reihenfolge:
+Verschlüsselung der Daten, Datenordner (hier steht, wo SuperTakt seine Datenbank auf diesem Rechner
+ablegt), Automatische Sicherungen, SuperTakt-Datensicherung (Archiv herunterladen und
+wiederherstellen) sowie die Importe aus Todoist und Super Productivity. Abrechnungsname und Datenordner
+kommen unmittelbar vom Dienst und lassen sich nur ansehen, nicht ändern. Jede dieser Karten hat
+höchstens eine Hauptaktion, und zwar im Kartenkopf rechts („Jetzt sichern", „Sicherung herunterladen",
+„Wiederherstellungsschlüssel anzeigen", sobald er fällig ist); folgenreiche Aktionen wie das
+Wiederherstellen stehen darunter als gewöhnliche Knöpfe und verlangen weiterhin Bestätigung.
 
 ## Verschlüsselung Ihrer Daten
 

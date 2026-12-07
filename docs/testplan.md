@@ -5392,11 +5392,11 @@ nachbilden — dieselbe Grenze wie beim Bedrohungsmodell zu diesem Befund).
 
 | ID | Vorbedingung | Schritt | Erwartung |
 |---|---|---|---|
-| TP-A28-36 | Dienst meldet `file_permissions_wide` beim Start | Einstellungen → Arbeitsplatz öffnen | Warnung erscheint **innerhalb** des Fakts „Der Bestand liegt in", direkt unter dem Pfad — nicht als eigene Kachel, kein Pfad und kein Dateiname im Warntext selbst (AK-6.1, AK-6.3) |
+| TP-A28-36 | Dienst meldet `file_permissions_wide` beim Start | Einstellungen → Daten → Karte „Datenordner“ ansehen (seit REQ-032 nicht mehr unter „Arbeitsplatz“) | Warnung erscheint **innerhalb** des Fakts „Der Bestand liegt in", direkt unter dem Pfad — nicht als eigene Kachel, kein Pfad und kein Dateiname im Warntext selbst (AK-6.1, AK-6.3) |
 | TP-A28-37 | wie oben | Liste „Sicherheitsmeldungen" ansehen | Der Befund erscheint dort **nicht** mehr als eigene Zeile — genau eine Stelle zeigt ihn (AK-6.2) |
-| TP-A28-38 | Dienst meldet den Befund **nicht** | Einstellungen → Arbeitsplatz öffnen | Keine Warnung, kein leerer Platzhalter (A-28.8 wörtlich) |
+| TP-A28-38 | Dienst meldet den Befund **nicht** | Einstellungen → Daten → Karte „Datenordner“ ansehen (seit REQ-032 nicht mehr unter „Arbeitsplatz“) | Keine Warnung, kein leerer Platzhalter (A-28.8 wörtlich) |
 | TP-A28-39 | Windows-ACL-Lage, nicht meßbar (`main.ts` liefert keinen Befund, weil er dort nicht ermittelbar ist) | wie oben | Ebenfalls keine Warnung — „nicht meßbar" ist kein Befund, keine Behauptung ins Leere (Zustandstabelle §6.3) |
-| TP-A28-40 | Sicherheitsmeldungen lassen sich nicht laden (Dienstfehler) | Einstellungen → Arbeitsplatz öffnen | Der Fakt-Block zeigt weder Warnung noch Behauptung; die Karte „Sicherheitsmeldungen" zeigt ihren bestehenden Fehler mit Wiederholen-Knopf (§6.3 letzte Zeile) |
+| TP-A28-40 | Sicherheitsmeldungen lassen sich nicht laden (Dienstfehler) | Einstellungen → Daten → Karte „Datenordner“ ansehen (seit REQ-032 nicht mehr unter „Arbeitsplatz“) | Der Fakt-Block zeigt weder Warnung noch Behauptung; die Karte „Sicherheitsmeldungen" zeigt ihren bestehenden Fehler mit Wiederholen-Knopf (§6.3 letzte Zeile) |
 
 ### 36.7 C-22 — Globale Suche mit Herkunft, keine Textausschnitte (T-393, K-1 bis K-17)
 

@@ -372,9 +372,22 @@
     .dirfield,
     .tag-picker,
     .radio-row,
-    .form-section
+    .form-section,
+    .facts,
+    .data-transfer__actions
   )
-  + :where(.field, .field__hint, .field__error, .message, .dirfield, .tag-picker, .radio-row, .form-section) {
+  + :where(
+    .field,
+    .field__hint,
+    .field__error,
+    .message,
+    .dirfield,
+    .tag-picker,
+    .radio-row,
+    .form-section,
+    .facts,
+    .data-transfer__actions
+  ) {
   margin-top: var(--space-4);
 }
 
