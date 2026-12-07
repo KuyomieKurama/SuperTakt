@@ -161,6 +161,14 @@ export interface ShellShimArgs {
    */
   readonly windowShim?: boolean;
   readonly windowFailures?: readonly string[];
+  /** Seit REQ-034: `takt_timer_signal` weist jeden Aufruf ab (die echte Hülle tut das nie; die Oberfläche muss es trotzdem aushalten). */
+  readonly timerSignalFails?: boolean;
+  /**
+   * Seit REQ-034: beantwortet `takt_idle_activity` mit „nicht unterstützt“ (keine Inaktivitätserkennung). Ohne diese Angabe
+   * kennt die Nachbildung den Befehl nicht, und ein Timerstart über die Oberfläche scheitert an der Vorprüfung
+   * (`guardIdle`) — bewusst unverändert für alle Bestandsfälle.
+   */
+  readonly idleUnsupported?: boolean;
 }
 
 /**
@@ -195,6 +203,8 @@ declare global {
     __taktOpenAttachmentLinkCalls__?: RecordedOpenAttachmentLinkCall[];
     /** Seit T-150: jeder Aufruf von `takt_open_attachment_file`. */
     __taktOpenAttachmentFileCalls__?: RecordedOpenAttachmentFileCall[];
+    /** Seit REQ-034: jeder Wert, mit dem die Oberfläche `takt_timer_signal` gerufen hat, in Reihenfolge (roh, ungeprüft). */
+    __taktTimerSignalCalls__?: unknown[];
     /** Seit REQ-029 (`windowShim`): jeder `plugin:window|…`-Befehl, in Reihenfolge. */
     __taktWindowCalls__?: string[];
     /** Seit REQ-029 (`windowShim`): liefert ein Ereignis an die Hörer der Nachbildung. */
@@ -212,7 +222,21 @@ export function installShellShim(args: ShellShimArgs): void {
   const openAttachmentFileCalls: RecordedOpenAttachmentFileCall[] = [];
   (globalThis as Record<string, unknown>)["__taktOpenAttachmentFileCalls__"] = openAttachmentFileCalls;
 
+  // REQ-034: Die Nachbildung zeichnet nur auf (kein Overlay, kein Fenster) — wie bei den Öffnen-Befehlen oben.
+  const timerSignalCalls: unknown[] = [];
+  (globalThis as Record<string, unknown>)["__taktTimerSignalCalls__"] = timerSignalCalls;
+
   const commands: Record<string, (invokeArgs: Record<string, unknown>) => unknown> = {
+    ...(args.idleUnsupported === true
+      ? {
+          takt_idle_activity: () => ({ supported: false, sampledAtMs: Date.now(), lastInputAtMs: Date.now(), periods: [] }),
+        }
+      : {}),
+    takt_timer_signal: (invokeArgs) => {
+      timerSignalCalls.push(invokeArgs["running"]);
+      if (args.timerSignalFails === true) throw new Error("E2E-Testfall: Zeichen nicht setzbar");
+      return null;
+    },
     takt_service_handshake: () => ({
       base_url: args.baseUrl,
       header_name: args.headerName,

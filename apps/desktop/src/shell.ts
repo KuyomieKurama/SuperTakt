@@ -343,6 +343,19 @@ export const windowControls = {
   onFocusChanged: async (handler: (focused: boolean) => void): Promise<() => void> => { requireShell(); return getCurrentWindow().onFocusChanged((event) => handler(event.payload)); },
 };
 
+/**
+ * Meldet der Hülle, ob ein Timer **läuft** (REQ-034): Unter Windows erscheint dann ein Zeichen am Taskleistensymbol,
+ * unter macOS eine Plakette am Dock-Symbol; ohne laufenden Timer verschwindet es. Unter Linux gibt es kein Zeichen.
+ *
+ * Genau ein Wahrheitswert. Weder Aufgabentitel noch Zeit gehen über diese Grenze, und deshalb kann auch nichts davon
+ * ins Symbol oder ins Protokoll der Hülle geraten (Datenschutz bei Bildschirmfreigabe). „Pausiert“ und „unbekannt“
+ * sind `false`: Das Zeichen sagt nur, was gilt.
+ */
+export async function timerSignal(running: boolean): Promise<void> {
+  requireShell();
+  await invoke<null>('takt_timer_signal', { running });
+}
+
 /** Bestätigt der Hülle, dass die Oberfläche die Beenden-Anforderung führt; danach bremst die Hülle nicht mehr. */
 export async function quitAcknowledge(): Promise<void> {
   requireShell();

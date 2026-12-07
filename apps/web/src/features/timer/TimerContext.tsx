@@ -50,6 +50,7 @@ import { useIdleTimer } from "./useIdleTimer";
 import { IdleRecovery } from "./IdleRecovery";
 import { stopMessage } from "./stopMessage";
 import { useReactivation } from "./useReactivation";
+import { taskbarState, useTaskbarSignal } from "./taskbarSignal";
 import { Button } from "../../shared/ui/Primitives";
 import { Icon } from "../../shared/ui/Icon";
 
@@ -200,7 +201,13 @@ export function useTimer(): TimerApi {
 }
 
 const HEARTBEAT_MS = 45_000;
-const POLL_MS = 60_000;
+/**
+ * Ein Timer kann anderswo entstehen oder enden (Outlook-Aufgabenbereich, zweites Fenster): Die lokale API schickt nichts von
+ * sich aus, also fragt die Oberfläche nach. Seit REQ-034 hängt daran das Zeichen am Taskleistensymbol, das gerade dann
+ * gebraucht wird, wenn das Fenster im Hintergrund liegt — 60 Sekunden waren dafür zu lang. Die Abfrage ist ein kleiner
+ * GET gegen den lokalen Dienst.
+ */
+const POLL_MS = 5_000;
 
 interface Anchor {
   readonly atMs: number;
@@ -301,7 +308,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
     return () => window.clearInterval(handle);
   }, [running, pausedForIdle]);
 
-  /** Ein Timer kann auch anderswo entstehen. Selten nachfragen genügt. */
+  /** Ein Timer kann auch anderswo entstehen (`POLL_MS`). */
   useEffect(() => {
     const handle = window.setInterval(refresh, POLL_MS);
     return () => window.clearInterval(handle);
@@ -695,6 +702,8 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
     [pausedForIdle],
   );
   const visibleRunning = pausedForIdle ? null : running;
+  // REQ-034: Das Zeichen am Taskleisten-/Dock-Symbol folgt der Kopfzeile (läuft = true; pausiert oder keiner = false).
+  useTaskbarSignal(taskbarState({ loading, hasRunningTimer: running !== null, pausedForIdle }));
 
   const api = useMemo<TimerApi>(
     () => ({

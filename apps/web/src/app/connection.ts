@@ -107,6 +107,7 @@ interface ShellModule {
   onQuitRequested(handler: () => void): Promise<() => void>;
   quitAcknowledge(): Promise<void>;
   quitCancel(): Promise<void>;
+  timerSignal(running: boolean): Promise<void>;
   unlock(kind: UnlockKind, secret: string): Promise<void>;
   chooseExportDirectory(current: string | null): Promise<ExportDirectoryChoice>;
   installedVersion(): Promise<string>;
@@ -518,6 +519,16 @@ export async function readOutlookCertificate(): Promise<OutlookCertificateResult
 export async function readIdleActivity(wake?: { enabled: boolean; thresholdMinutes: number }): Promise<IdleActivity | null> {
   const shell = await loadShell();
   return shell === null || !shell.isShellAvailable() ? null : shell.idleActivity(wake);
+}
+
+/**
+ * REQ-034 — meldet der Hülle, ob ein Timer läuft (Zeichen am Taskleisten-/Dock-Symbol). Ohne Hülle gibt es nichts zu
+ * zeigen und nichts zu werfen; ein Fehler der Hülle geht an den Aufrufer, der ihn schluckt (das Zeichen blockiert nie).
+ */
+export async function sendTimerSignal(running: boolean): Promise<void> {
+  const shell = await loadShell();
+  if (shell === null || !shell.isShellAvailable()) return;
+  await shell.timerSignal(running);
 }
 
 export async function confirmOutlookCertificate(fingerprint: string): Promise<OutlookCertificateResult> {
