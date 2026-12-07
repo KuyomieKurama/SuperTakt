@@ -66,3 +66,81 @@ Nicht gelaufen: die volle `pnpm check`-Kette, die gesamte E2E-Suite, `cargo` mit
 ## Rückweg
 
 `git revert 7a5b2d0 85b940e f1b0ffb afdf2cd` (in dieser Reihenfolge, oder `git reset --hard 1aa1733`, solange nicht gepusht). Danach ist alles wie vorher: kein Befehl, kein Zeichen, Abfrage 60 s.
+
+---
+
+# Runde 2 / REQ-035
+
+req_id REQ-035 (präzisiert REQ-034, `a97973da98361726`), req_hash `ce40451163afd479` · Branch `feat/db-encryption`, Basis `bb06eea` · kein Push · Rust-Quellen, `Cargo.lock`, `pnpm-lock.yaml`, `package.json`, Capabilities unverändert.
+
+**Vorweg:** Unter Windows und macOS wurde weiterhin **nichts** auf einem echten Desktop gesehen (T1/T3 wie in Runde 1: „nur unter Windows/macOS prüfbar“). Neu hier ist nur die Web-Seite der Zustandslogik; sie ist unter Linux gemessen. **Nicht gemessen:** Verhalten der WebView2-Zeitgeber bei minimiertem Fenster (siehe „Offen“, Punkt 1).
+
+## Commits (auf `bb06eea`)
+
+| Commit | Inhalt |
+|---|---|
+| `2237d19` | `taskbarSignal.ts` (Wartezeit entfernt; `hold`/`release`/`observe`/`drop`; `createTaskbarPoll`), `TimerContext.tsx` (Anbindung, `POLL_MS` wieder 60 000), Vitest |
+| `f3a562a` | E2E `taskbar-signal.spec.ts` (9 Fälle statt 6) |
+| `2807d50` | `docs/benutzerhandbuch.md` (die Aussage „bis zu 1,5 s verzögert“ gestrichen) |
+| (dieser) | dieser Abschnitt |
+
+## 1. Hat local-api einen Push-Kanal? — Nein (belegt)
+
+- Suche über `apps packages` (ohne `node_modules`/`target`) nach `streamSSE`, `text/event-stream`, `EventSource`, `new WebSocket`, `WebSocketServer`, `upgradeWebSocket`, `hono/streaming`, `hono/ws`: **kein Treffer in `apps/local-api/src`**. Die zwei Treffer außerhalb: `apps/desktop/src-tauri/src/idle.rs:140,144` (macOS `CGEventSourceSecondsSinceLastEventType`, Eingabe-Leerlauf — kein Dienstkanal) und `apps/desktop/.sidecar-build/meta.json:39` (Build-Metadatei, **nicht versioniert** — `git check-ignore` bestätigt —, listet `hono/ws` als Import innerhalb von hono selbst, kein Aufruf aus `local-api`).
+- `apps/local-api/src/access/origin-policy.ts:99` erwähnt `websocket` nur als **abgewiesenen** Fetch-Modus (`fetch_context_not_allowed`), nicht als Kanal.
+- Die Timer-Routen sind reines Anfrage/Antwort: `apps/local-api/src/features/timer/routes.ts:293` (`GET /` → `loadRunningTimer`), `:303` (`POST /start`), `:316` (`POST /stop`); `app.ts:20-24` importiert aus hono nur `Hono`, `bodyLimit`, `routePath`, `timeout`, `HTTPException` — nichts aus `hono/streaming` oder `hono/ws`.
+- Der Web-Client hat keinen Hörer: Suche nach `EventSource|WebSocket` in `apps/web/src` ohne Treffer (siehe obige Suche über `apps`).
+- **Folge für T2b:** „sonst eine schmale, nur dem Zeichen dienende Abfrage“. Umgesetzt. Einen Push-Kanal nachzurüsten wäre neue Dienstoberfläche (neue Route, Token-/Origin-Regeln, `proof:route-policy`, OpenAPI) und widerspräche „kleinste Änderung“; ich habe das nicht getan. Das Bedrohungsmodell (`docs/bedrohungsmodell.md:259`) führt WebSockets gegen `127.0.0.1` ausdrücklich als Angriffsweg — ein Schubkanal wäre dort nachzuziehen.
+
+## 2. T2a–T2d mit Beleg
+
+**T2a (eigene Änderungen, ohne Verzögerung).** Die 1,5-s-Wartezeit (`TASKBAR_STOP_GRACE_MS`) ist **entfernt**; es gibt keinen Zeitgeber mehr im Meldeweg. `TimerContext`:
+- `performStop`: `taskbar.confirm(false)` direkt nach der Antwort von `POST /timer/stop` (vor dem Neuzeichnen).
+- `start`: `taskbar.confirm(true)` direkt nach der Antwort von `POST /timer/start`.
+- Wechsel A→B (`performSwitch`): `hold()` vor dem Stopp; „falsch“ aus dem Zwischenzustand wird **gemerkt, nicht gesendet**; die Antwort des Starts löst mit `release(true)` auf (Zustand aus der Antwort, nicht aus Zwischenzuständen). Scheitert Stopp oder Start, gibt `finally { release() }` den gemerkten Zustand frei, ebenfalls ohne Wartezeit.
+- Pause (Rückfrage zur Abwesenheit offen): weiterhin `taskbarState` → `false` (Vitest `taskbarState`; E2E für die Abwesenheitspause nicht ergänzt — der Fall braucht die Nachbildung von Leerlauf-Zeiträumen, siehe `idle-recovery.spec.ts`, und lag nicht im Umfang).
+- Beleg: E2E 1 (nach der Antwort von `/timer/stop` steht „falsch“ binnen 700 ms; Messung), E2E 4 (Start von B wird per `page.route` um 2,5 s verzögert — länger als die frühere Wartezeit; Verlauf bleibt `[false, true]`, Rohaufrufe `[false, true]`), Vitest „Wechsel“ (4 Fälle), „Stopp ohne Wechsel … ohne Zeitgeber“.
+- Probe gegen blindes Grün: `taskbar.hold()` auskommentiert → E2E 4 **rot**.
+
+**T2b (andere Quellen ≤ 5 s).** `createTaskbarPoll`: ein `GET /timer` alle **4 s** (`TASKBAR_POLL_MS`; 4 s + Antwortzeit < 5 s), Ergebnis geht **nur** an das Zeichen (`signal.observe`), kein React-Zustand, keine Anzeige. Veraltete Antworten (Meldung aus dieser Anwendung seit Start der Abfrage) und Abfragen während eines Wechsels werden verworfen (`generation`-Zähler). Ein Timer in der Abwesenheitspause zählt nicht als laufend. `POLL_MS` im `TimerContext` ist wieder **60 000** (Diff gegen `1aa1733`: keine Änderung an der Konstante; nur ein Kommentar weist auf die eigene Abfrage hin).
+- Beleg: E2E 3 — Start und Stopp über die rohe API, jeweils `< 5000 ms` gemessen (Lauf: 8,8 s Gesamtdauer des Falls inkl. 1,2 s Pause). E2E 7 — in 17 s sind es 3–5 Lesezugriffe auf `/timer` (die Zeichen-Abfrage); mit `POLL_MS = 5000` zusätzlich wären es 7 (Probe: **rot**, `Received: 7`).
+
+**T2c (Start, Sperre).** App-Start mit laufendem Timer: kein „falsch“ davor (E2E 2, unverändert grün). Fenster-/Sichtbarkeitswechsel ändern nichts (E2E 9). Kann der Zustand zeitweise nicht gelesen werden (1–2 Fehlversuche): das Zeichen bleibt, es geht nicht einmal ein erneutes „wahr“ hinaus (E2E 6, Rohaufrufe `[true]`; Vitest „Zählung zurückgesetzt“). Fehler der Abfrage werden **still** behandelt (`catch` ohne Ausgabe).
+
+**T2d (Dienst nicht erreichbar).** Die Abfrage erzeugt keine Toasts (sie nutzt `getRunningTimer` direkt, ohne die Fehlerwege der Kopfzeile). Nach `TASKBAR_POLL_FAILURE_LIMIT = 3` Fehlversuchen **hintereinander** (Zeitgrenze je Abfrage 3 s) wird das Zeichen entfernt; die erste gelungene Abfrage stellt es wieder her. E2E 5: Abbruch der Lesezugriffe → nach dem 2. Fehlversuch `[true]`, nach dem 3. `[true, false]`, weitere 4,5 s ohne `.toast`, nach Wiederkehr `[true, false, true]` binnen 6 s.
+
+## 3. T1, T3–T6 (Stand)
+
+| Punkt | Stand | Beleg / Grenze |
+|---|---|---|
+| T1 Windows-Overlay | unverändert aus Runde 1 | Rust/Bild unverändert (`git diff bb06eea -- apps/desktop/src-tauri` leer); **nur unter Windows prüfbar**, nicht gesehen |
+| T3 macOS/Linux | unverändert | macOS nur unter macOS prüfbar; Linux: kein Zeichen, Befehl antwortet ohne Fehler (Handbuch benennt es) |
+| T4 Fehler/Datenschutz | unverändert; E2E 8 (Hülle wirft) grün | Signatur `takt_timer_signal(running: bool)`; Abfrage sendet nur Wahrheitswerte |
+| T5 Minimal-Rechte | unverändert | keine Abhängigkeit, keine Capability; `Cargo.lock`/`pnpm-lock.yaml`/`package.json` ohne Diff; `proof:shell-surface`/`-parity` Exit 0 |
+| T6 Tests/Handbuch | erweitert | Vitest `taskbarSignal.test.ts` 30 Fälle (vorher 17), E2E 9 Fälle (vorher 6), Handbuch aktualisiert (`2807d50`) |
+
+## 4. Befehle mit Ergebnis (diese Runde)
+
+| Befehl | Ergebnis |
+|---|---|
+| `pnpm typecheck` | grün |
+| `pnpm exec vitest run apps/web apps/desktop` | 34 Dateien, 362 Tests grün |
+| `pnpm boundaries` / `proof:shell-surface` / `proof:shell-parity` | Exit 0 / 0 / 0 |
+| `pnpm test:rust` (`cargo test --lib`) | 104 bestanden, **2 rot**, 1 ignoriert — dieselben zwei `outlook_certificate::unix::tests::*` (`toolsAvailable:false`) wie auf der Basis; Rust-Quellen nicht angefasst |
+| `playwright … taskbar-signal.spec.ts --retries=0` | 3 Läufe hintereinander, je **9 von 9 grün** (je 1,4 min) |
+| `playwright … timer-prompt-setting timer-switch-scrim-toast idle-recovery service-startup shell-quit-failure --retries=0` | 9 von 9 grün |
+| `pnpm run test:e2e:timer-stop-announcement` | 6 von 6 grün |
+
+Nicht gelaufen: volle `pnpm check`-Kette, gesamte E2E-Suite, `cargo` mit Windows-/macOS-Ziel, `cargo fmt`.
+
+## 5. Offen / Annahmen / Einwände
+
+1. **[Yui] Hintergrund-Zeitgeber (nicht geprüft).** Die Abfrage läuft als `setInterval` in der Oberfläche. Chromium/WebView2 drosselt Zeitgeber in nicht sichtbaren Seiten (mindestens 1 s, nach längerer Unsichtbarkeit bis zu 1/min). Ob WebView2 in Tauri ein **minimiertes** Fenster als „unsichtbar“ meldet, habe ich nicht verifiziert und unter Linux nicht messbar. Trifft es zu, könnte „≤ 5 s“ bei minimiertem Fenster unter Windows verfehlt werden — genau der Fall, für den das Zeichen gedacht ist. Abhilfe wäre die Abfrage in der Hülle (Rust, mit Sitzungsgeheimnis) — größerer Umfang, nicht umgesetzt. **Bitte unter Windows mit minimiertem Fenster messen.**
+2. **[Yui] Sperrbildschirm vs. T2d.** Die Oberfläche kann einen Windows-Sperrbildschirm nicht erkennen. Gemeint ist: „Zustand nicht lesbar → letzter Zustand bleibt“ (1–2 Fehlversuche, oder gar keine Abfrage, wenn die Zeitgeber ruhen) und „anhaltender Ausfall ≥ 3 → entfernt“. Würde der Dienst bei gesperrter Sitzung tatsächlich Anfragen **abweisen** (nicht nur ruhen), würde das Zeichen nach drei Fehlversuchen verschwinden und erst nach der Entsperrung zurückkehren. Dass der Dienst (lokaler Prozess) unter Sperre erreichbar bleibt, ist **Annahme**, nicht geprüft.
+3. **[Iroha]** Abfrage-Takt 4 s ist meine Wahl (Anforderung: spätestens 5 s). Kosten: ein kleiner GET gegen 127.0.0.1 alle 4 s, solange die Arbeitsfläche steht; ohne Sitzungsgeheimnis (`connection` fehlt) zählt er als Fehlversuch, aber gestartet wird er erst nach dem ersten bekannten Zustand.
+4. Das Wort „Pause“ (T2a) bezieht sich auf die Abwesenheitspause; einen anderen Pausenzustand kennt der Timer nicht (Runde 1, unverändert).
+5. Kein eigener E2E für die Abwesenheitspause (siehe oben).
+
+## Rückweg
+
+`git revert 2807d50 f3a562a 2237d19` (oder `git reset --hard bb06eea`, solange nicht gepusht). Danach ist der Stand von Runde 1 wieder da (Wartezeit 1,5 s, Abfrage 5 s im `TimerContext`).
