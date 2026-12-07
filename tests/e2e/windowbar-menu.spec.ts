@@ -44,6 +44,24 @@ test.describe('REQ-029 Teil A — Menü und Tastatur ohne Hülle', () => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   });
 
+  test('REQ-030: Leiste ohne Symbol und Schriftzug, Menüs beginnen links, Seitenleiste und Titel behalten SuperTakt', async ({ page }) => {
+    await readyApp(page);
+    const bar = page.locator('header.windowbar');
+    await expect(bar.locator('img')).toHaveCount(0);
+    // Einziger sichtbarer Text der Leiste sind die drei Menünamen; kein eigener Schriftzug daneben.
+    await expect(bar.getByRole('menubar', { name: 'Anwendungsmenü' }).getByRole('menuitem')).toHaveText(MENU_LABELS);
+    await expect(bar.locator('.windowbar__brand')).toHaveCount(0);
+    // Zugänglicher Name der Leiste und Fenstertitel bleiben.
+    await expect(bar).toHaveAttribute('aria-label', 'SuperTakt');
+    await expect(page).toHaveTitle('SuperTakt');
+    // Das erste Menü beginnt am linken Rand (Abstand = ein Designabstand, nicht mehr die frühere Markenbreite von 11rem).
+    const barBox = await bar.boundingBox();
+    const firstBox = await trigger(page, 'SuperTakt').boundingBox();
+    expect(firstBox!.x - barBox!.x).toBeLessThan(40);
+    // Die Seitenleiste behält Logo und Name.
+    await expect(page.locator('.brand__mark')).toBeVisible();
+  });
+
   test('Rollen, Namen und aria-Zustände von menubar, menu und menuitem', async ({ page }) => {
     await readyApp(page);
     const bar = page.getByRole('menubar', { name: 'Anwendungsmenü' });

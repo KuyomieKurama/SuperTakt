@@ -35,8 +35,8 @@ steht weiter unten unter „Suchen und filtern".
 ## Fenster- und Anwendungsmenü
 
 Die oberste Leiste ist auf allen Systemen in SuperTakt selbst gezeichnet (auch auf macOS, dort
-ohne die farbigen Ampelknöpfe). Links stehen Marke und die Menüs **SuperTakt**, **Bearbeiten** und
-**Hilfe**; rechts liegen **Minimieren**, **Maximieren/Wiederherstellen** und **Schließen**.
+ohne die farbigen Ampelknöpfe). Links stehen die Menüs **SuperTakt**, **Bearbeiten** und
+**Hilfe** (Logo und Name zeigt nur die Seitenleiste); rechts liegen **Minimieren**, **Maximieren/Wiederherstellen** und **Schließen**.
 Schließen und `Strg+Q` verhalten sich wie das Fensterkreuz früher und führen daher stets den
 geordneten Beenden-Weg der Anwendung aus (Beenden-Sicherung, danach Beenden). Eine Rückfrage zu
 einem laufenden Timer gibt es dabei nicht. Die Leiste

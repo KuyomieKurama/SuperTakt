@@ -177,21 +177,7 @@
   font-family: var(--font-sans);
 }
 
-.windowbar__brand {
-  display: flex;
-  flex: 0 0 11rem;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  padding-inline: var(--space-3);
-  color: var(--text-primary);
-  font-size: var(--text-base);
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-tight);
-}
-
-.windowbar__brand img { width: 1.75rem; height: 1.75rem; flex: none; }
-.windowbar__menubar { display: flex; align-items: center; gap: var(--space-1); padding-inline-start: var(--space-2); }
+.windowbar__menubar { display: flex; align-items: center; gap: var(--space-1); padding-inline-start: var(--space-3); }
 .windowbar__menu-trigger {
   min-height: var(--control-height-md);
   padding-inline: var(--space-2);

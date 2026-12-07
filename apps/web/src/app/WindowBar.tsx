@@ -115,6 +115,7 @@ function insideBar(element: Element | null, bar: HTMLElement | null): boolean {
 /**
  * Einheitliche Fenster- und Menüleiste (REQ-029 M1–M5).
  *
+ * Links beginnen direkt die Menüs (REQ-030: keine eigene Marke, die Seitenleiste trägt Logo und Name).
  * Der freie Kasten ist der einzige Drag-Bereich. Tauri erkennt dort Klick und
  * Doppelklick selbst über `data-tauri-drag-region`; interaktive Nachbarn tragen
  * das Attribut absichtlich nicht.
@@ -356,13 +357,11 @@ export function WindowBar({ onSettings, onAbout, onWindowFailure, onEditFailure 
     <header
       ref={(node) => { rootRef.current = node; }}
       className={windowActive ? "windowbar" : "windowbar windowbar--inactive"}
+      // REQ-030: Kein sichtbares Symbol und kein Schriftzug mehr; der Name der Leiste bleibt für Screenreader.
+      aria-label="SuperTakt"
       // Capture: noch bevor der Klick den Fokus verschiebt, wird das Feld gemerkt, auf das sich ein Bearbeiten-Befehl bezieht.
       onPointerDownCapture={rememberReturnTarget}
     >
-      <div className="windowbar__brand" aria-label="SuperTakt">
-        <img src="/favicon-192.png" alt="" />
-        <span>SuperTakt</span>
-      </div>
       <nav className="windowbar__menubar" role="menubar" aria-label="Anwendungsmenü">
         {menus.map((menu) => (
           <AppMenu
