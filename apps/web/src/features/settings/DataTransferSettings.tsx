@@ -159,7 +159,7 @@ export function DataTransferSettings() {
             disabled={mutation.busy}
             hint={text.restoreRecoveryKeyHint}
           />
-          <label className="choice__option">
+          <label className="choice__option choice__option--sm">
             <input type="checkbox" checked={skipSafetyBackup} disabled={mutation.busy} onChange={event => setSkipSafetyBackup(event.target.checked)} />
             <span>{backupTexts().skipSafety}</span>
           </label>
@@ -191,7 +191,7 @@ export function DataTransferSettings() {
           hint={text.callPatternHint}
         />
         <div className="field">
-          <label className="choice__option">
+          <label className="choice__option choice__option--sm">
             <input type="checkbox" checked={excludeTransferred} disabled={mutation.busy} onChange={event => setExcludeTransferred(event.target.checked)} />
             <span>{text.excludeTransferred}</span>
           </label>

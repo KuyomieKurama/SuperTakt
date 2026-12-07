@@ -1340,6 +1340,11 @@ body:has(.scrim) .toast {
   background-color: var(--bg-hover);
 }
 
+/* Langer Satz als Beschriftung: gleiche Größe wie der Fließtext der Karte (REQ-032). */
+.choice__option--sm {
+  font-size: var(--text-sm);
+}
+
 .choice__option > label {
   display: flex;
   align-items: flex-start;
@@ -2183,6 +2188,12 @@ body:has(.scrim) .toast {
 
 .facts dt {
   color: var(--text-muted);
+}
+
+/* Gleich breite Beschriftungsspalte über mehrere Faktenlisten einer Seite (REQ-032):
+   `auto` richtet sich nach dem Inhalt der einzelnen Liste, hier steht sie fest. */
+.facts--aligned {
+  grid-template-columns: min(14rem, 45%) minmax(0, 1fr);
 }
 
 .facts dd {

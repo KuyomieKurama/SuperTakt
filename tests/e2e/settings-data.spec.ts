@@ -156,3 +156,28 @@ test('Daten: Archiv-Wiederherstellung — Datei, Bestätigung, Fehler unter dem 
   await dialog.getByRole('button', { name: /Abbrechen/ }).click();
   await expect(dialog).toBeHidden();
 });
+
+test('Daten: kurze Zahlenfelder, gleich breite Faktenspalten, Checkbox in Textgröße der Karte', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await openDaten(page);
+  const panel = page.locator('.settings-panel');
+  const backups = panel.locator('.card', { has: page.getByRole('heading', { name: 'Automatische Sicherungen', level: 3 }) });
+
+  // Aufbewahrung: die vier Zahlenfelder füllen nicht die Kartenbreite, sondern stehen paarweise (`field-row`).
+  const body = (await backups.locator('.card__body').boundingBox())?.width ?? 0;
+  for (const label of ['Tägliche Sicherungen', 'Wöchentliche Sicherungen', 'Monatliche Sicherungen']) {
+    const width = (await backups.getByLabel(label).boundingBox())?.width ?? Number.POSITIVE_INFINITY;
+    expect(width).toBeLessThan(body * 0.6);
+  }
+
+  // Beschriftungsspalte der Faktenlisten in Verschlüsselung und Sicherungen ist gleich breit.
+  const columns = await panel.locator('.facts').evaluateAll((lists) =>
+    lists.map((list) => Math.round(Number.parseFloat(getComputedStyle(list).gridTemplateColumns.split(' ')[0] ?? '0'))));
+  expect(columns.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(columns).size).toBe(1);
+
+  // Der Satz zur Pflichtsicherung hat dieselbe Schriftgröße wie die Beschreibung seiner Karte.
+  const archive = panel.locator('.card', { has: page.getByRole('heading', { name: 'SuperTakt-Datensicherung', level: 3 }) });
+  const size = (selector: string) => archive.locator(selector).first().evaluate((node) => getComputedStyle(node).fontSize);
+  expect(await size('.choice__option')).toBe(await size('.card__description'));
+});

@@ -153,7 +153,7 @@ function BackupBody({
         </InlineMessage>
       )}
 
-      <dl className="facts">
+      <dl className="facts facts--aligned">
         <dt>{text.localLabel}</dt>
         <dd>
           {status.localVerifiedAt === null ? text.neverVerified : text.verifiedAt(formatDateTime(status.localVerifiedAt))}
@@ -191,10 +191,14 @@ function BackupBody({
       <section className="form-section">
         <h4 className="form-section__title">{text.retentionTitle}</h4>
         <p className="form-section__lead">{text.retentionHint}</p>
-        <TextField label={text.keepDaily} type="number" value={keepDaily} onChange={setKeepDaily} disabled={mutation.busy} />
-        <TextField label={text.keepWeekly} type="number" value={keepWeekly} onChange={setKeepWeekly} disabled={mutation.busy} />
-        <TextField label={text.keepMonthly} type="number" value={keepMonthly} onChange={setKeepMonthly} disabled={mutation.busy} />
-        <TextField label={text.warnAfterDays} type="number" value={warnAfterDays} onChange={setWarnAfterDays} disabled={mutation.busy} />
+        <div className="field-row">
+          <TextField label={text.keepDaily} type="number" value={keepDaily} onChange={setKeepDaily} disabled={mutation.busy} />
+          <TextField label={text.keepWeekly} type="number" value={keepWeekly} onChange={setKeepWeekly} disabled={mutation.busy} />
+        </div>
+        <div className="field-row">
+          <TextField label={text.keepMonthly} type="number" value={keepMonthly} onChange={setKeepMonthly} disabled={mutation.busy} />
+          <TextField label={text.warnAfterDays} type="number" value={warnAfterDays} onChange={setWarnAfterDays} disabled={mutation.busy} />
+        </div>
         <div className="data-transfer__actions">
           <Button disabled={mutation.busy} onClick={() => saveSettings(status.extraDirectory)}>{text.save}</Button>
         </div>
@@ -205,7 +209,7 @@ function BackupBody({
         {status.backups.length === 0 ? (
           <p className="field__hint">{text.listEmpty}</p>
         ) : (
-          <dl className="facts">
+          <dl className="facts facts--aligned">
             {status.backups.map((entry) => (
               <Fragment key={entry.name}>
                 <dt>{formatDateTime(entry.takenAt)}</dt>

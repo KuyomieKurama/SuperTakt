@@ -54,7 +54,7 @@ export function DataProtectionSettings() {
       <AsyncBoundary state={loaded.state} label={text.protectionTitle} rows={3} onRetry={loaded.reload}>
         {(current) => (
           <>
-            <dl className="facts">
+            <dl className="facts facts--aligned">
               <dt>{text.protectionKeystoreLabel}</dt>
               <dd>{current.keystoreAvailable ? text.protectionKeystore : text.protectionNoKeystore}</dd>
               <dt>{text.protectionPasswordLabel}</dt>
