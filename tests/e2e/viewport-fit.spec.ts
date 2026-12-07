@@ -494,6 +494,69 @@ async function screenStructureCounts(
   });
 }
 
+/**
+ * A4/A5, die Kernmessung (REQ-033): Läuft der Kasten `runArea` wirklich (A5), und bleibt `.screen__header` stehen,
+ * wenn er bis ans Ende läuft (A4)? Als Funktion herausgezogen, damit die Gegenprobe unten **dieselbe** Messung gegen
+ * eine eigene Seite fährt und nicht eine Nachbildung.
+ */
+const RUN_AREA_DEFAULT = '.screen > .screen__body';
+
+async function measureRunAndHeader(
+  page: Page,
+  ansicht: string,
+  groesse: string,
+  runArea: string,
+): Promise<Violation[]> {
+  const body = page.locator(runArea).first();
+  const bodyMetrics = await body.evaluate((element) => ({
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+  }));
+
+  if (!(bodyMetrics.scrollHeight > bodyMetrics.clientHeight)) {
+    return [
+      {
+        ansicht,
+        groesse,
+        zusicherung: 'A5',
+        detail:
+          `Laufbereich läuft nicht: scrollHeight ${bodyMetrics.scrollHeight} <= clientHeight ` +
+          `${bodyMetrics.clientHeight} — der Vorrat reicht nicht, A1/A2 wären hier blind`,
+      },
+    ];
+  }
+
+  const header = page.locator('.screen__header').first();
+  const before = await header.boundingBox();
+  await body.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  const after = await header.boundingBox();
+
+  if (before === null || after === null) {
+    return [
+      {
+        ansicht,
+        groesse,
+        zusicherung: 'A4',
+        detail: `.screen__header nicht meßbar (vorher ${String(before)}, nachher ${String(after)})`,
+      },
+    ];
+  }
+
+  if (Math.abs(before.y - after.y) > TOLERANCE_PX) {
+    return [
+      {
+        ansicht,
+        groesse,
+        zusicherung: 'A4',
+        detail: `Kopf bewegt sich: top vorher ${before.y}, nachher ${after.y}`,
+      },
+    ];
+  }
+  return [];
+}
+
 interface Target {
   readonly label: string;
   readonly url: string;
@@ -892,49 +955,7 @@ test.describe('T-323 Abschnitt 9 — Meßsatz für fensterfeste Flächen (T-330)
       for (const view of views) {
         await gotoAndSettle(page, view.url);
 
-        const body = page.locator(view.runArea ?? '.screen > .screen__body').first();
-        const bodyMetrics = await body.evaluate((element) => ({
-          scrollHeight: element.scrollHeight,
-          clientHeight: element.clientHeight,
-        }));
-
-        if (!(bodyMetrics.scrollHeight > bodyMetrics.clientHeight)) {
-          violations.push({
-            ansicht: view.label,
-            groesse: size.label,
-            zusicherung: 'A5',
-            detail:
-              `Laufbereich läuft nicht: scrollHeight ${bodyMetrics.scrollHeight} <= clientHeight ` +
-              `${bodyMetrics.clientHeight} — der Vorrat reicht nicht, A1/A2 wären hier blind`,
-          });
-          continue;
-        }
-
-        const header = page.locator('.screen__header').first();
-        const before = await header.boundingBox();
-        await body.evaluate((element) => {
-          element.scrollTop = element.scrollHeight;
-        });
-        const after = await header.boundingBox();
-
-        if (before === null || after === null) {
-          violations.push({
-            ansicht: view.label,
-            groesse: size.label,
-            zusicherung: 'A4',
-            detail: `.screen__header nicht meßbar (vorher ${String(before)}, nachher ${String(after)})`,
-          });
-          continue;
-        }
-
-        if (Math.abs(before.y - after.y) > TOLERANCE_PX) {
-          violations.push({
-            ansicht: view.label,
-            groesse: size.label,
-            zusicherung: 'A4',
-            detail: `Kopf bewegt sich: top vorher ${before.y}, nachher ${after.y}`,
-          });
-        }
+        violations.push(...(await measureRunAndHeader(page, view.label, size.label, view.runArea ?? RUN_AREA_DEFAULT)));
       }
     }
 
@@ -1294,5 +1315,77 @@ test.describe('Gegenprobe (T-352, A8) — der Rahmen wird im getragenen Bereich 
       measurement.violations,
       'der Rahmen läuft im getragenen Bereich nicht — sein 62px höheres Kind muß als A8-Verstoß erscheinen',
     ).not.toEqual([]);
+  });
+});
+
+/* Gegenprobe — "Rot zuerst" für A4/A5 an Tags (REQ-033)                  */
+
+/**
+ * Weist nach, daß die Umstellung der A4/A5-Messung für Tags (Einstellungsrahmen `.screen > .screen__body` →
+ * laufende `RunArea` `.screen__body--frame .settings-panel`) nichts lockert, sondern etwas Falsches
+ * berichtigt — mit **derselben** Messfunktion (`measureRunAndHeader`), gegen eine eigene Seite, ohne Dienst:
+ *
+ * - Die Seite bildet den Aufbau der Tags-Ansicht bei 960×640 nach: ein Rahmen (`--frame`), der nichts zu laufen
+ *   hat (sein Kind füllt ihn genau), und darin die `RunArea`, die läuft. Die alte Messung am Rahmen meldet hier
+ *   einen Verstoß („läuft nicht"), obwohl alles richtig läuft; die neue meldet keinen.
+ * - Dieselbe Seite mit einem **echten** Überlauf (die `RunArea` läuft nicht, ihr Inhalt drückt Layout und Rahmen
+ *   auseinander, der Rahmen läuft statt ihrer): Die neue Messung meldet den Verstoß weiter. Die alte hätte hier grün gemeldet — der Rahmen
+ *   lief ja —, genau die Blindheit, die bei 1280×820 bestand.
+ */
+test.describe('Gegenprobe (REQ-033, A4/A5) — Tags: laufende RunArea statt Einstellungsrahmen', () => {
+  const OLD = RUN_AREA_DEFAULT;
+  const NEW = '.screen__body--frame .settings-panel';
+
+  function pageMarkup(runAreaRuns: boolean): string {
+    return `<!doctype html>
+<html><head><style>
+  html, body { margin: 0; height: 100%; }
+  .screen { display: flex; flex-direction: column; block-size: 300px; }
+  .screen__header { flex: none; block-size: 40px; }
+  .screen > .screen__body { flex: 1 1 auto; min-block-size: 0; }
+  .screen__body--frame { display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; }
+  .screen__body--frame > * { flex: 1 1 auto; ${runAreaRuns ? 'min-block-size: 0;' : 'min-block-size: auto;'} }
+  .settings-layout { display: flex; flex-direction: column; ${runAreaRuns ? 'overflow: hidden;' : 'overflow: visible;'} }
+  .settings-panel { flex: 1 1 auto; ${runAreaRuns ? 'min-block-size: 0; overflow-y: auto;' : 'overflow: visible;'} }
+</style></head>
+<body>
+  <div class="screen">
+    <header class="screen__header">Tags</header>
+    <div class="screen__body screen__body--frame">
+      <section class="settings-layout">
+        <div class="settings-panel"><div style="block-size: 800px;">Inhalt, höher als der Rahmen.</div></div>
+      </section>
+    </div>
+  </div>
+</body></html>`;
+  }
+
+  test('Die RunArea läuft richtig: die alte Messung am Rahmen meldet zu Unrecht, die neue nicht', async ({ page }) => {
+    await page.setContent(pageMarkup(true));
+
+    const old = await measureRunAndHeader(page, 'Tags', '960×640 (nachgebildet)', OLD);
+    expect(
+      old.map((v) => v.zusicherung),
+      'die alte Messung (Rahmen) muß hier einen A5-Verstoß melden, obwohl die RunArea läuft — sonst berichtigt die Umstellung nichts',
+    ).toEqual(['A5']);
+
+    const current = await measureRunAndHeader(page, 'Tags', '960×640 (nachgebildet)', NEW);
+    expect(current, reportOf(current)).toEqual([]);
+  });
+
+  test('Die RunArea läuft nicht (echter Überlauf): die neue Messung meldet weiter, die alte bliebe stumm', async ({ page }) => {
+    await page.setContent(pageMarkup(false));
+
+    const current = await measureRunAndHeader(page, 'Tags', '960×640 (nachgebildet)', NEW);
+    expect(
+      current.map((v) => v.zusicherung),
+      'die neue Messung muß eine RunArea, die nicht läuft, als A5-Verstoß melden — sonst wäre sie gelockert',
+    ).toEqual(['A5']);
+
+    const old = await measureRunAndHeader(page, 'Tags', '960×640 (nachgebildet)', OLD);
+    expect(
+      old,
+      'die alte Messung sah hier nur den Rahmen laufen und blieb grün — die Blindheit, die die Umstellung behebt',
+    ).toEqual([]);
   });
 });
