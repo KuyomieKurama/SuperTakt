@@ -178,7 +178,7 @@ test.describe('REQ-034 — Zeichen „Timer läuft“ folgt dem Timer', () => {
         },
       );
 
-      // Die Abfrage tickt alle 4 s: Nach dem zweiten Fehlversuch steht das Zeichen noch …
+      // Die Abfrage tickt alle 2 s: Nach dem zweiten Fehlversuch steht das Zeichen noch …
       await expect.poll(() => refused, { timeout: 15_000, intervals: [100] }).toBeGreaterThanOrEqual(2);
       expect(await history(page)).toEqual([true]);
       // … nach dem dritten ist es weg.
@@ -246,11 +246,11 @@ test.describe('REQ-034 — Zeichen „Timer läuft“ folgt dem Timer', () => {
       await expect.poll(() => history(page)).toEqual([false]);
       const from = reads.length;
       await page.waitForTimeout(17_000);
-      // 17 s: höchstens die Abfrage des Zeichens (alle 4 s → 4 Aufrufe). Eine zweite Abfrage alle 5 s (3–4 weitere)
+      // 17 s: höchstens die Abfrage des Zeichens (alle 2 s → 8 bis 9 Aufrufe). Eine zweite Abfrage alle 5 s (3–4 weitere)
       // läge darüber; die der Kopfzeile ist wieder 60 s.
       const during = reads.length - from;
-      expect(during).toBeGreaterThanOrEqual(3);
-      expect(during).toBeLessThanOrEqual(5);
+      expect(during).toBeGreaterThanOrEqual(6);
+      expect(during).toBeLessThanOrEqual(9);
     } finally {
       await page.unrouteAll({ behavior: 'ignoreErrors' });
     }

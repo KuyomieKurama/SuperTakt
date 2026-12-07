@@ -322,8 +322,9 @@ Bildschirmfreigabe nichts. Es folgt jedem Wechsel: Start, Stopp, Wechsel auf ein
 gestartet wurde (zum Beispiel aus Outlook). Was Sie in SuperTakt selbst tun, zeigt das Zeichen ohne Verzögerung, sobald
 der Dienst geantwortet hat; bei einem Wechsel auf ein anderes Todo bleibt es stehen, es blinkt nicht. Ein Timer, der
 in einem anderen Fenster oder in Outlook gestartet oder beendet wurde, erscheint spätestens nach fünf Sekunden (der lokale
-Dienst meldet Änderungen nicht von selbst, SuperTakt fragt deshalb für das Zeichen kurz nach). Ist der lokale Dienst
-nicht erreichbar, bleibt das Zeichen zunächst stehen; nach drei Fehlversuchen in Folge (etwa zwölf Sekunden) wird es
+Dienst meldet Änderungen nicht von selbst, SuperTakt fragt deshalb für das Zeichen alle zwei Sekunden kurz nach und
+wartet auf eine Antwort höchstens zwei Sekunden; im ungünstigsten Fall dauert es also rund vier Sekunden). Ist der lokale Dienst
+nicht erreichbar, bleibt das Zeichen zunächst stehen; nach drei Fehlversuchen in Folge (je nach Art des Ausfalls etwa sechs bis zwölf Sekunden) wird es
 entfernt und erscheint wieder, sobald der Dienst antwortet. Dabei erscheint keine Fehlermeldung. Ist der Timer wegen
 einer erkannten Abwesenheit angehalten (die Rückfrage dazu steht offen), gilt er nicht als laufend, und das Zeichen
 verschwindet. Kann das Betriebssystem das Zeichen nicht setzen, arbeitet SuperTakt unbeeinträchtigt
