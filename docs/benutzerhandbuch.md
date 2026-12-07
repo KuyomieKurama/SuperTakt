@@ -307,6 +307,24 @@ läuft, fragt Takt zuerst nach, ob der laufende gestoppt werden soll. Ohne diese
 sich nichts; wird sie erteilt, stoppt der alte Timer und der neue beginnt in einem Zug, ohne dass
 dazwischen ein Moment entsteht, in dem gar kein Timer oder aus Versehen zwei Timer laufen.
 
+### Den laufenden Timer am Symbol in der Taskleiste erkennen
+
+Solange ein Timer läuft, sieht man das auch dann, wenn das Fenster von SuperTakt im Hintergrund oder minimiert ist:
+
+- **Windows:** Auf dem SuperTakt-Symbol in der Taskleiste erscheint unten rechts ein kleiner grüner Kreis mit weißem
+  Wiedergabe-Dreieck. Der weiße Rand sorgt dafür, dass er sich auch von einer dunklen Taskleiste abhebt; das Dreieck
+  sagt es ohne Farbe. Läuft kein Timer, ist das Symbol unverändert.
+- **macOS:** Das Dock-Symbol trägt eine Plakette mit einem Punkt.
+- **Linux:** Es gibt kein Zeichen am Symbol. Der laufende Timer steht weiterhin in der Kopfzeile der Anwendung.
+
+Das Zeichen zeigt nur, **dass** ein Timer läuft — keinen Aufgabentitel und keine Zeit. Es verrät also auch bei einer
+Bildschirmfreigabe nichts. Es folgt jedem Wechsel: Start, Stopp, Wechsel auf ein anderes Todo und ein Timer, der anderswo
+gestartet wurde (zum Beispiel aus Outlook). Bei einem Wechsel bleibt das Zeichen stehen, es blinkt nicht. Ein Stopp
+erscheint bis zu eineinhalb Sekunden verzögert, ein von außen gestarteter oder beendeter Timer bis zu fünf Sekunden
+später. Ist der Timer wegen einer erkannten Abwesenheit angehalten (die Rückfrage dazu steht offen), gilt er nicht als
+laufend, und das Zeichen verschwindet. Kann das Betriebssystem das Zeichen nicht setzen, arbeitet SuperTakt unbeeinträchtigt
+weiter; der Vorfall wird ohne Aufgaben- oder Personendaten im Startprotokoll vermerkt.
+
 ### Was passiert, wenn der Timer auf einem erledigten Todo startet
 
 Das ist der Punkt im ganzen Produkt, an dem am häufigsten nachgefragt wird, deshalb ausführlich:
