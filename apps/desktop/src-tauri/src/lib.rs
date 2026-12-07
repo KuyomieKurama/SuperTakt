@@ -11,6 +11,7 @@ mod outlook_certificate;
 mod quit;
 mod release;
 mod sidecar;
+mod taskbar;
 
 use tauri::{Manager, RunEvent, WindowEvent};
 
@@ -180,6 +181,7 @@ pub fn run() {
             let service = Service::new().map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
             app.manage(service);
             app.manage(quit::QuitCoordinator::default());
+            app.manage(taskbar::FailureGate::default());
             app.manage(idle::IdleMonitor::start_with_app(app.handle().clone()));
             menu::install(app.handle())?;
             let handle = app.handle().clone();
@@ -277,6 +279,8 @@ pub fn run() {
             takt_quit_ack,
             takt_quit_cancel,
             idle::takt_idle_activity,
+            // Zeichen „Timer läuft“ am Taskleisten-/Dock-Symbol (REQ-034). Ein Wahrheitswert, kein Titel, keine Zeit.
+            taskbar::takt_timer_signal,
             outlook_certificate::takt_outlook_certificate,
             outlook_certificate::takt_trust_outlook_certificate,
             // Versionsprüfung (Abschnitt 18). Beide Befehle stehen in

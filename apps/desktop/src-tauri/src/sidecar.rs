@@ -155,7 +155,7 @@ impl Service {
         }
     }
 
-    fn write_startup_log(&self, message: &str) {
+    pub(crate) fn write_startup_log(&self, message: &str) {
         if let Ok(log_dir) = self.startup_log_dir.lock() {
             if let Some(dir) = log_dir.as_deref() {
                 crate::appdata::append_startup_log(dir, message);
