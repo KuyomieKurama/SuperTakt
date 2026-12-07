@@ -63,6 +63,32 @@ Nicht gelaufen: die volle `pnpm check`-Kette, die gesamte E2E-Suite, `cargo` mit
 - Die Abfragezeit 5 s ist meine Wahl (Anforderung: „sofort“ für Zustandswechsel der Oberfläche; für externe Quellen gibt es keinen Schub vom Dienst). Eine Alternative wäre ein Schub vom Dienst — größerer Umfang, nicht umgesetzt.
 - [Yui, Einwand] Die 1,5 s Wartezeit und die 5 s Abfrage sind zwei Verzögerungen gegen „sofort“ (T2). Vorschlag steht oben; wenn die Anforderung strenger gemeint ist, braucht es einen Schub vom Dienst.
 
+## Runde 3 / REQ-035 (nur T2b, Orchestrator-Auftrag nach Futaba t_7cb05db9)
+
+**Befund:** 4 s Takt + bis 3 s Zeitgrenze garantierte die 5 s nicht (schlechtester Fall 7 s). Zusätzlich ließ `setInterval` einen Takt aus, wenn die vorige Abfrage noch lief (Wartezeit dann bis 8 s).
+
+**Änderung** (`apps/web/src/features/timer/taskbarSignal.ts`, Commit `2556fa2`):
+- `TASKBAR_POLL_MS` 4 000 → **2 000**, `TASKBAR_POLL_TIMEOUT_MS` 3 000 → **2 000**; neu `TASKBAR_EXTERNAL_LIMIT_MS = 5 000` und `TASKBAR_POLL_WORST_CASE_MS = Takt + Zeitgrenze = 4 000`.
+- Neu `startTaskbarPollLoop`: ersetzt `setInterval`. Die nächste Abfrage beginnt **erst nach dem Ende der vorigen**, frühestens **2 s nach deren Start** (Abstand ab Start gemessen). Ist die vorige langsamer als der Takt, geht es ohne Pause weiter. Nie zwei Abfragen zugleich (zusätzlich zur bestehenden `inFlight`-Sperre in `poll`).
+- Schlechtester Fall: Änderung gleich nach dem Lesen einer Abfrage, deren Antwort knapp unter der Zeitgrenze kommt → nächste Abfrage beginnt 2 s nach dem Start der vorigen, braucht höchstens 2 s → **≈ 4 s**, Spielraum für die Verarbeitung ≈ 1 s.
+- `TimerContext.tsx` unverändert gegenüber Runde 2 (`POLL_MS = 60 000`). Rust, Sperrdateien, `Cargo.lock`: kein Diff gegen `bb06eea`.
+
+**Tests** (`apps/web/test/features/timer/taskbarSignal.test.ts`, Fake-Timer):
+1. Konstanten: Takt = 2 s, Zeitgrenze = 2 s, Takt + Zeitgrenze + 500 ms Verarbeitung < `TASKBAR_EXTERNAL_LIMIT_MS`.
+2. Schlechtester Fall: Änderung 1 ms nach Beginn einer Abfrage, Antwort nach 1 999 ms (veralteter Wert) → das Zeichen kommt nach ≈ 3 998 ms, nicht früher als die zweite Abfrage.
+3. Hängende Abfrage: Zeitgrenze 2 s, die nächste beginnt genau dann, Zeichen < 4,5 s nach der Änderung.
+4. Start-zu-Start-Abstand genau 2 000 ms bei Antworten von 300 und 1 999 ms; `maxRunning = 1`.
+5. Antwort langsamer als der Takt: keine Überlappung, Start je nach Ende der vorigen (0, 250, 500, 750).
+6. Stopp beendet den Takt.
+- Probe gegen blindes Grün: Konstanten zurück auf 4 s / 3 s → 4 dieser Tests **rot**.
+- E2E `taskbar-signal.spec.ts`: Fall „Abfrage ersetzt nicht die der Kopfzeile“ von 3–5 auf 6–9 Lesezugriffe in 17 s (2-s-Takt; eine zweite 5-s-Abfrage läge bei 11–12). Kommentare auf 2 s. Handbuch: „alle zwei Sekunden … höchstens zwei Sekunden … im ungünstigsten Fall rund vier Sekunden“; Ausfall nach drei Fehlversuchen „etwa sechs bis zwölf Sekunden“ (Commit `33a480e`).
+
+**Befehle (Runde 3):** `pnpm typecheck` grün · `vitest run apps/web apps/desktop` 34 Dateien, **368** Tests grün (vorher 362) · `boundaries`, `proof:shell-surface`, `proof:shell-parity` je Exit 0 · `cargo test --lib` 104 bestanden, 2 rot (dieselben `outlook_certificate::unix::tests::*` wie auf der Basis; Rust-Quellen nicht angefasst) · `playwright taskbar-signal.spec.ts --retries=0` 3 Läufe, je **9 von 9 grün** (je 1,0 min).
+
+**Grenzen:** Die 4 s sind Zeit auf der Oberfläche (Fake-Timer, Loopback). Auf echtem Windows nicht gemessen. Eine nach Zeitgrenze verworfene Anfrage wird im Browser nicht abgebrochen (`request()` kennt kein `AbortSignal`; das zu ändern wäre über den Umfang hinaus) und läuft bis zum Ende des Netzwerks weiter — für das Zeichen zählt sie nicht mehr. Offene Punkte 1 (WebView2-Drosselung bei minimiertem Fenster, erst Windows-Messung zeigt es) und 2 (Sperrbildschirm) aus Runde 2 bleiben unverändert; ein Takt von 2 s ändert an der Drosselung nichts. Kein E2E für die Abwesenheitspause (nur Unit).
+
+Rückweg Runde 3: `git revert 33a480e 2556fa2` (nicht gepusht).
+
 ## Rückweg
 
 `git revert 7a5b2d0 85b940e f1b0ffb afdf2cd` (in dieser Reihenfolge, oder `git reset --hard 1aa1733`, solange nicht gepusht). Danach ist alles wie vorher: kein Befehl, kein Zeichen, Abfrage 60 s.
