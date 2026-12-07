@@ -34,6 +34,15 @@ async function readyApp(page: Page): Promise<void> {
   await expect(page.getByRole('searchbox').or(page.getByRole('combobox')).first()).toBeVisible();
 }
 
+/**
+ * Wartet, bis alle bereits angestoßenen Zeitgeber mit Verzögerung 0 gelaufen sind. Zeitgeber derselben Verzögerung
+ * laufen in der Reihenfolge ihres Anlegens; dieser hier wird nach dem Schließen angelegt und läuft deshalb nach der
+ * verzögerten Fokusrückgabe der Leiste. Kein festes Warten — es endet, sobald die Warteschlange bis dorthin leer ist.
+ */
+async function settleFocusReturn(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise<void>((resolve) => { window.setTimeout(resolve, 0); }));
+}
+
 /** Das Eingabefeld der globalen Suche: ein echtes, beschreibbares Textfeld der Anwendung. */
 function field(page: Page) {
   return page.locator('.app__header input').first();
@@ -88,8 +97,15 @@ test.describe('REQ-029 Teil A — Menü und Tastatur ohne Hülle', () => {
     await expect(trigger(page, 'SuperTakt')).toBeFocused();
 
     await trigger(page, 'Hilfe').click();
-    await expect(page.getByRole('menu', { name: 'Hilfe', exact: true }).getByRole('menuitem')).toHaveText(['Über SuperTakt']);
+    const help = page.getByRole('menu', { name: 'Hilfe', exact: true });
+    await expect(help.getByRole('menuitem')).toHaveText(['Über SuperTakt']);
     await page.keyboard.press('Escape');
+    // REQ-033: Erst abwarten, bis die Leiste ihre Rückgabe des Fokus an den Auslöser beendet hat. Sie läuft
+    // absichtlich verzögert (`afterClose` in `WindowBar.tsx`, `setTimeout(0)`); wer das Feld davor fokussiert,
+    // verliert den Fokus an den Auslöser, und „Bearbeiten“ sieht dann kein Textfeld (2 von 10 Läufen rot).
+    await expect(help).toBeHidden();
+    await expect(trigger(page, 'Hilfe')).toBeFocused();
+    await settleFocusReturn(page);
 
     await field(page).focus();
     await trigger(page, 'Bearbeiten').click();
