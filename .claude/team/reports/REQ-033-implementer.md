@@ -103,3 +103,57 @@ A8 (alle Größen) und A5 (Tags 960×640 und 1280×820) grün.
 ## Annahmen / nicht verifiziert
 - Gemessen nur in Chromium (Playwright). Das Verhalten der Bildlaufleiste in der echten Hülle (WebView2, klassische Windows-Bildlaufleiste, 15 px) ist **nicht** geprüft; dort nimmt die Leiste der Schiene Breite von den Einträgen.
 - `docs/design/fensterfeste-flaechen.md` 7.5 ist durch die Messung überholt (Einträge, Trennlinien, 104-px-Hülle); verändert habe ich es nicht (verboten, V3). Nachführung als eigener Auftrag.
+
+---
+
+# Runde 2 (von max. 3) — Rückgabe des Coordinators nach Futaba t_57a4b3cf
+
+Commits (auf `3ab095c`): `ab1c378` (windowbar-menu), `c39c661` (Gegenprobe A4/A5), `696fef8` (update-polling-Fixture). Nur Testdateien, **keine** Anwendungsänderung in Runde 2. Baum sauber, kein Push.
+
+## R2-1 — Gegenprobe zu `0fa8c42` im selben Baum (V2)
+
+**Was:** `viewport-fit.spec.ts`: Die Kernmessung von A4/A5 ist als Funktion `measureRunAndHeader(page, ansicht, groesse, runArea)` herausgezogen (Logik und Meldungstexte unverändert; der A4/A5-Test ruft sie jetzt auf). Neuer Block `Gegenprobe (REQ-033, A4/A5) — Tags: laufende RunArea statt Einstellungsrahmen` nach dem Muster der T-334/T-352-Gegenproben: eigene Seite per `page.setContent()`, kein Dienst, **kein Basis-Checkout** nötig. Die Seite bildet Tags bei 960×640 nach (`.screen` > `.screen__header` + `.screen__body--frame` > `.settings-layout` > `.settings-panel`).
+
+| Fall | Messung | Erwartung / Ergebnis |
+|---|---|---|
+| RunArea läuft richtig | alt (`.screen > .screen__body`) | A5-Verstoß „läuft nicht" zu Unrecht (Rahmen: scrollHeight = clientHeight = 260) — **erfüllt** |
+| RunArea läuft richtig | neu (`.screen__body--frame .settings-panel`) | kein Verstoß — **erfüllt** |
+| RunArea läuft nicht, Inhalt drückt Layout und Rahmen auf (künstlicher Überlauf) | neu | A5-Verstoß bleibt — **erfüllt** (keine Lockerung) |
+| derselbe künstliche Überlauf | alt | kein Verstoß (der Rahmen läuft ja) — das ist die Blindheit bei 1280×820 (Schienenüberlauf), die die Umstellung behebt |
+
+Erster Entwurf des zweiten Falls war falsch gebaut (Layout klemmte den Inhalt ab, Rahmen lief nicht) und ist an der Gegenprobe selbst rot geworden; Korrektur: Layout `overflow: visible`, `min-block-size: auto` — nur im Gegenprobe-Markup.
+
+Lauf: `npx playwright test -c tests/e2e/playwright.config.ts tests/e2e/viewport-fit.spec.ts -g "REQ-033" --retries=0` → 2 passed.
+
+## R2-2 — `windowbar-menu.spec.ts:65` flackert (V4)
+
+**Ursache (belegt, kein Raten):**
+1. Reproduktion auf `3ab095c`: `--repeat-each=10 --retries=0` → 2 von 10 rot, Fehlerbild „Bearbeiten": „Rückgängig/Wiederherstellen/Ausschneiden/Einfügen — Kein Textfeld im Fokus." (`windowbar-menu.spec.ts:97`).
+2. Ablauf im Test: Menü „Hilfe" öffnen → `Escape` → **sofort** `field.focus()` → „Bearbeiten" klicken. Die Leiste gibt den Fokus nach dem Schließen **absichtlich verzögert** an den Auslöser zurück (`WindowBar.tsx`: `afterClose` = `setTimeout(run, 0)`, genutzt in `contentKeyDown`/`leaveMenubar`). Läuft dieser Zeitgeber **nach** `field.focus()`, holt er den Fokus auf „Hilfe" zurück. Beim Klick auf „Bearbeiten" ist dann `document.activeElement` innerhalb der Leiste, `rememberReturnTarget` (`WindowBar.tsx:173-177`) behält den alten Merker (`null`) → `describeEditTarget(null)` → „Kein Textfeld im Fokus".
+3. Messung mit Diagnose-Spec (nicht eingecheckt): 30 × [Hilfe öffnen, `Escape`, `field.focus()`], danach 400 ms Fokus abgetastet → in 9 von 30 Durchläufen lag der Fokus bereits wieder auf `BUTTON[Hilfe]`, bei Abtastung 0–5 ms. Auch nach `toBeFocused()` auf den Auslöser **allein** blieb es bei 5 von 30 — der zweite, später angelegte Zeitgeber ist der Fokusdieb; das Warten auf den Auslöser reicht darum nicht.
+4. Der Mensch kann das nicht auslösen (ein Klick ins Feld ist langsamer als ein 0-ms-Zeitgeber). **Der Test wartet falsch, die Komponente tut, was sie soll** — deshalb Testkorrektur (Auftrag Coordinator: „falls der Test falsch wartet").
+
+**Behebung (`ab1c378`):** Nach `Escape`: `await expect(help).toBeHidden(); await expect(trigger(page, 'Hilfe')).toBeFocused(); await settleFocusReturn(page);` — Letzteres ist ein `setTimeout(0)` im Seitenkontext; Zeitgeber gleicher Verzögerung laufen in Anlegereihenfolge, er läuft also nach der Rückgabe der Leiste. Kein `waitForTimeout`, keine Retries, keine Lockerung einer Zusicherung (die Erwartungen an das Menü „Bearbeiten" sind unverändert).
+
+**Gegenprobe:** Vorher `--repeat-each=10`: 2 rot. Nachher `-g "Rollen, Namen" --repeat-each=30 --retries=0`: **30 passed**. Gesamte Datei `--repeat-each=10 --retries=0`: **160 passed** (16 Fälle × 10).
+
+**Offene Beobachtung (nicht behoben, nicht Teil des Auftrags):** In der Diagnose blieb der Fokus bei sehr schnellem `Escape` unmittelbar nach dem Öffnen (40 Durchläufe, 150 ms später) in 9 von 40 Fällen auf dem Eintrag „Über SuperTakt" des geschlossenen Menüs statt auf dem Auslöser. Das ist Ark-Fokusverschiebung ins Menü, die erst nach dem `Escape` ankommt; in der Praxis nur bei Escape binnen weniger Millisekunden. Falls das für REQ-029 als Mangel gelten soll, ist es ein eigener Auftrag an der Komponente.
+
+## R2-3 — `update-polling.spec.ts:6`
+
+**Ursache:** Die Fixture `tests/e2e/support/update-polling.tsx` rendert `useUpdateNotice` ohne `PreferencesProvider`. `useUpdateNotice` ruft `usePreferences()` (`apps/web/src/features/settings/useUpdateNotice.ts`), das außerhalb des Providers wirft: Seitenfehler `Error: usePreferences is only available inside PreferencesProvider.` → Seite bleibt leer, `/version-check` wird nie gelesen, `expect.poll(() => reads).toBe(1)` läuft in den Zeitablauf (Zeile 34, Ist 0). Vorbestehend (rot auf `c01f6f7` und früher), nicht durch REQ-033.
+**Behebung (trivial, testseitig, `696fef8`):** Fixture in `<PreferencesProvider>` gelegt, wie `kanban-layout.tsx` und `settings-structure.tsx`. Ergebnis: `update-polling.spec.ts --repeat-each=5 --retries=0`: 10 passed (vorher 2 von 2 rot).
+
+## R2-4 — V1–V4 nach Runde 2 (Stand `696fef8`)
+
+- **V1** `viewport-fit.spec.ts --retries=0` dreimal: **12 passed / 12 passed / 12 passed** (je 1,4 min; zwei Gegenproben neu, A8 und A5-Tags grün).
+- **V2** Keine Zusicherung gelockert; Gegenproben (R2-1 im selben Baum, R2-2 rot 2/10 → grün 30/30 und 160/160).
+- **V3** Keine Anwendungsänderung in Runde 2, keine neue Abhängigkeit, `docs/design/**` unberührt.
+- **V4** `windowbar-menu.spec.ts` 160/160 (10×); `update-polling` 10/10; `settings-data priorities startup-appearance timer-prompt-setting kanban-layout unified-export` 14 passed; `playwright.settings-structure.config.ts` 1 passed; `pnpm run typecheck` exit 0; `npx vitest run apps/web` 27 Dateien / 291 Tests; `pnpm run boundaries` exit 0.
+
+## R2 — Rückgängig
+
+`git revert 696fef8 c39c661 ab1c378` (je unabhängig). Danach Stand `3ab095c`.
+
+## R2 — Unverändert offen für den Coordinator (aus Runde 1)
+Bildlaufleiste in der Schiene bei 1280×820 (sichtbare Änderung, Entscheidung beim Coordinator); `docs/design/fensterfeste-flaechen.md` 7.5 Nachführung (eigener Auftrag, `docs/design` hier verboten).
