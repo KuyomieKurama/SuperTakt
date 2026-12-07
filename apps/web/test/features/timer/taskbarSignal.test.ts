@@ -7,9 +7,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  TASKBAR_EXTERNAL_LIMIT_MS,
   TASKBAR_POLL_FAILURE_LIMIT,
+  TASKBAR_POLL_MS,
+  TASKBAR_POLL_TIMEOUT_MS,
+  TASKBAR_POLL_WORST_CASE_MS,
   createTaskbarPoll,
   createTaskbarSignal,
+  startTaskbarPollLoop,
   taskbarState,
 } from "../../../src/features/timer/taskbarSignal";
 
@@ -375,6 +380,146 @@ describe("createTaskbarSignal", () => {
         await vi.advanceTimersByTimeAsync(100);
         await second;
         expect(sent).toEqual([true, false]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe("T2b — Zeitgrenze 5 s: Konstanten und Takt (startTaskbarPollLoop)", () => {
+    const PROCESSING_MARGIN_MS = 500; // Spielraum für Verarbeitung: Weg zur Hülle, Zusagen, Zeichnen
+
+    it("die Konstanten halten die Grenze: Takt + Zeitgrenze + Verarbeitung < 5 s (Vorgabe: 2 s und 2 s)", () => {
+      expect(TASKBAR_POLL_MS).toBe(2_000);
+      expect(TASKBAR_POLL_TIMEOUT_MS).toBe(2_000);
+      expect(TASKBAR_POLL_WORST_CASE_MS).toBe(TASKBAR_POLL_MS + TASKBAR_POLL_TIMEOUT_MS);
+      expect(TASKBAR_POLL_MS + TASKBAR_POLL_TIMEOUT_MS + PROCESSING_MARGIN_MS).toBeLessThan(TASKBAR_EXTERNAL_LIMIT_MS);
+      expect(TASKBAR_EXTERNAL_LIMIT_MS).toBe(5_000);
+    });
+
+    // Ein Dienst, der den Zustand beim Eingang der Anfrage liest und erst nach `latency` antwortet.
+    const slowService = (latencyMs: () => number) => {
+      const state = { remote: false, starts: [] as number[], running: 0, maxRunning: 0 };
+      const read = async (): Promise<boolean> => {
+        const seen = state.remote;
+        state.starts.push(Date.now());
+        state.running += 1;
+        state.maxRunning = Math.max(state.maxRunning, state.running);
+        try {
+          await new Promise((resolve) => setTimeout(resolve, latencyMs()));
+        } finally {
+          state.running -= 1;
+        }
+        return seen;
+      };
+      return { state, read };
+    };
+
+    it("schlechtester Fall: Änderung gleich nach dem Lesen, Antwort knapp unter der Zeitgrenze — das Zeichen kommt vor 5 s", async () => {
+      vi.useFakeTimers();
+      try {
+        const at: number[] = [];
+        const signal = createTaskbarSignal(async (running) => {
+          if (running) at.push(Date.now());
+        });
+        signal.set(false);
+        const { state, read } = slowService(() => TASKBAR_POLL_TIMEOUT_MS - 1);
+        const poll = createTaskbarPoll(signal, read, { paused: () => false });
+        const stop = startTaskbarPollLoop(() => poll.poll());
+        const t0 = Date.now();
+
+        await vi.advanceTimersByTimeAsync(TASKBAR_POLL_MS + 1); // erste Abfrage hat gelesen („läuft nicht“) und ist unterwegs
+        expect(state.starts).toHaveLength(1);
+        const changedAt = Date.now();
+        state.remote = true; // Outlook startet den Timer unmittelbar nach dem Lesen
+        await vi.advanceTimersByTimeAsync(TASKBAR_EXTERNAL_LIMIT_MS + 1_000);
+        stop();
+
+        expect(at).toHaveLength(1);
+        const delay = at[0]! - changedAt;
+        expect(delay).toBeLessThan(TASKBAR_EXTERNAL_LIMIT_MS - PROCESSING_MARGIN_MS);
+        expect(delay).toBeLessThanOrEqual(TASKBAR_POLL_WORST_CASE_MS);
+        expect(at[0]! - t0).toBeGreaterThan(TASKBAR_POLL_MS); // und nicht früher: die erste Antwort war veraltet
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("schlechtester Fall bei hängender Abfrage: Zeitgrenze, dann sofort die nächste — wieder unter 5 s", async () => {
+      vi.useFakeTimers();
+      try {
+        const at: number[] = [];
+        const signal = createTaskbarSignal(async (running) => {
+          if (running) at.push(Date.now());
+        });
+        signal.set(false);
+        let hang = true;
+        let remote = false;
+        const starts: number[] = [];
+        const read = (): Promise<boolean> => {
+          starts.push(Date.now());
+          return hang ? new Promise<boolean>(() => undefined) : Promise.resolve(remote);
+        };
+        const poll = createTaskbarPoll(signal, read, { paused: () => false });
+        const stop = startTaskbarPollLoop(() => poll.poll());
+
+        await vi.advanceTimersByTimeAsync(TASKBAR_POLL_MS + 1); // erste Abfrage hängt
+        const changedAt = Date.now();
+        remote = true;
+        hang = false; // der Dienst antwortet ab jetzt wieder
+        await vi.advanceTimersByTimeAsync(TASKBAR_EXTERNAL_LIMIT_MS);
+        stop();
+
+        expect(starts[1]! - starts[0]!).toBe(TASKBAR_POLL_TIMEOUT_MS); // Ende der ersten (Zeitgrenze) = Beginn der zweiten
+        expect(at).toHaveLength(1);
+        expect(at[0]! - changedAt).toBeLessThan(TASKBAR_EXTERNAL_LIMIT_MS - PROCESSING_MARGIN_MS);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("der Abstand wird ab dem Start der Abfrage gemessen, nie überlappen zwei Abfragen, die nächste beginnt erst nach dem Ende der vorigen", async () => {
+      vi.useFakeTimers();
+      try {
+        const latencies = [300, 1_999, 50, 1_999];
+        let at = 0;
+        const { state, read } = slowService(() => latencies[at++ % latencies.length]!);
+        const loop = startTaskbarPollLoop(async () => void (await read()));
+        await vi.advanceTimersByTimeAsync(TASKBAR_POLL_MS * 4 + 10);
+        loop();
+        const t0 = state.starts[0]!;
+        // Start-zu-Start genau ein Takt, auch wenn die Antwort schon früher da war (300 ms) oder spät (1 999 ms).
+        expect(state.starts.map((start) => start - t0)).toEqual([0, 2_000, 4_000, 6_000]);
+        expect(state.maxRunning).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("ist die Antwort langsamer als der Takt (Takt 100 ms, Antwort 250 ms), beginnt die nächste Abfrage erst nach deren Ende — ohne Pause und ohne Überlappung", async () => {
+      vi.useFakeTimers();
+      try {
+        const { state, read } = slowService(() => 250);
+        const stop = startTaskbarPollLoop(async () => void (await read()), { intervalMs: 100 });
+        await vi.advanceTimersByTimeAsync(1_000);
+        stop();
+        const t0 = state.starts[0]!;
+        expect(state.starts.slice(0, 4).map((start) => start - t0)).toEqual([0, 250, 500, 750]);
+        expect(state.maxRunning).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("der Stopp beendet den Takt: keine Abfrage mehr, auch nicht aus einer laufenden", async () => {
+      vi.useFakeTimers();
+      try {
+        const { state, read } = slowService(() => 500);
+        const stop = startTaskbarPollLoop(async () => void (await read()));
+        await vi.advanceTimersByTimeAsync(TASKBAR_POLL_MS + 100); // eine Abfrage läuft
+        stop();
+        await vi.advanceTimersByTimeAsync(TASKBAR_POLL_MS * 5);
+        expect(state.starts).toHaveLength(1);
       } finally {
         vi.useRealTimers();
       }

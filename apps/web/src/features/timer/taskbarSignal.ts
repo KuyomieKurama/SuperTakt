@@ -16,8 +16,8 @@ import { getRunningTimer } from "./api";
  *    Dazwischen wird „läuft nicht“ **gehalten** (`hold`) und mit der Antwort des Starts aufgelöst (`release(true)`) —
  *    kein Zeitgeber, ein echter Stopp geht ohne Verzögerung hinaus.
  *  - **Andere Quellen** (T2b; Outlook-Aufgabenbereich, zweites Fenster): Der lokale Dienst hat keinen Schubkanal (siehe
- *    Bericht REQ-034, Runde 2), also fragt `createTaskbarPoll` schmal nach — ein `GET /timer`, das **nur** das Zeichen
- *    ändert und nichts rendert. Der globale `TimerContext` fragt weiter nur alle 60 s.
+ *    Bericht REQ-034, Runde 2), also fragt `createTaskbarPoll` schmal nach (Takt: `startTaskbarPollLoop`, höchstens 2 s Takt plus 2 s Zeitgrenze) — ein
+ *    `GET /timer`, das **nur** das Zeichen ändert und nichts rendert. Der globale `TimerContext` fragt weiter nur alle 60 s.
  *
  * Gemeldet wird, was die Kopfzeile zeigt: Ein Timer in einer Pause wegen Inaktivität ist für sie keiner
  * (`TimerContext`: `visibleRunning`), also auch kein Zeichen. Solange der erste Abruf läuft, ist der Zustand unbekannt
@@ -29,10 +29,19 @@ import { getRunningTimer } from "./api";
  *  die ihre Zeichen verloren hat (Explorer neu gestartet). Ein Aufruf mit einem Wahrheitswert kostet nichts. */
 export const TASKBAR_RESEND_MS = 60_000;
 
-/** T2b: Abfrage für Änderungen anderer Quellen. 4 s Takt plus Antwortzeit bleibt unter den geforderten 5 s. */
-export const TASKBAR_POLL_MS = 4_000;
+/** T2b: Grenze aus der Anforderung — eine Änderung aus anderer Quelle erscheint spätestens nach so langer Zeit. */
+export const TASKBAR_EXTERNAL_LIMIT_MS = 5_000;
+/** T2b: Abstand zwischen zwei Abfragen, **ab dem Start** der vorigen gemessen. */
+export const TASKBAR_POLL_MS = 2_000;
 /** Eine Abfrage ohne Antwort nach dieser Zeit gilt als Fehlversuch (ein hängender Dienst blockiert die Abfrage nicht). */
-export const TASKBAR_POLL_TIMEOUT_MS = 3_000;
+export const TASKBAR_POLL_TIMEOUT_MS = 2_000;
+/**
+ * T2b: schlechtester Fall bis zum Zeichen. Eine Änderung fällt unmittelbar nach dem Lesen einer Abfrage an, deren Antwort
+ * knapp vor der Zeitgrenze eintrifft (`TASKBAR_POLL_TIMEOUT_MS`); die nächste Abfrage beginnt einen Takt nach dem Start
+ * der vorigen (`TASKBAR_POLL_MS`) und braucht höchstens wieder die Zeitgrenze. Es bleibt Spielraum für die Verarbeitung
+ * (Weg zur Hülle), siehe Test.
+ */
+export const TASKBAR_POLL_WORST_CASE_MS = TASKBAR_POLL_MS + TASKBAR_POLL_TIMEOUT_MS;
 /** T2d: Nach so vielen Fehlversuchen **hintereinander** gilt der Dienst als ausgefallen, und das Zeichen wird entfernt. */
 export const TASKBAR_POLL_FAILURE_LIMIT = 3;
 
@@ -192,6 +201,41 @@ export function createTaskbarPoll(
 }
 
 /**
+ * T2b: der Takt der Abfrage. Keine festen Intervalle (`setInterval` ließe einen Takt aus, wenn die vorige Abfrage noch
+ * läuft, und verdoppelte damit die Wartezeit), sondern: Die nächste Abfrage beginnt **erst nach dem Ende der vorigen**,
+ * frühestens aber `intervalMs` **nach deren Start** — ist die vorige schneller, wird der Rest gewartet; ist sie
+ * langsamer, geht es ohne Pause weiter. Es läuft nie mehr als eine Abfrage zugleich. Liefert den Stopp.
+ */
+export function startTaskbarPollLoop(
+  poll: () => Promise<void>,
+  options: { readonly intervalMs?: number; readonly now?: () => number } = {},
+): () => void {
+  const intervalMs = options.intervalMs ?? TASKBAR_POLL_MS;
+  const now = options.now ?? Date.now;
+  let stopped = false;
+  let handle: ReturnType<typeof setTimeout> | undefined;
+  const run = async (): Promise<void> => {
+    if (stopped) return;
+    const startedAt = now();
+    try {
+      await poll();
+    } catch {
+      // `poll` wirft nie; was auch geschieht, der Takt reißt nicht ab.
+    }
+    if (stopped) return;
+    // Zwischen 0 und `intervalMs` begrenzt: ein zurückgestellter Uhrzeit-Sprung darf den Takt nicht dehnen.
+    const wait = Math.min(intervalMs, Math.max(0, intervalMs - (now() - startedAt)));
+    if (wait === 0) void run();
+    else handle = setTimeout(() => void run(), wait);
+  };
+  handle = setTimeout(() => void run(), intervalMs);
+  return () => {
+    stopped = true;
+    if (handle !== undefined) clearTimeout(handle);
+  };
+}
+
+/**
  * Der Zustand, der gemeldet wird — eine Quelle, die Kopfzeile (`TimerContext`):
  *
  *  - `loading`: der erste Abruf läuft noch → `null` (unbekannt, nichts melden).
@@ -246,8 +290,7 @@ export function useTaskbarSignal(running: boolean | null, pausedForIdle: boolean
     const poll = createTaskbarPoll(current, async () => (await getRunningTimer()) !== null, {
       paused: () => paused.current,
     });
-    const timer = window.setInterval(() => void poll.poll(), TASKBAR_POLL_MS);
-    return () => window.clearInterval(timer);
+    return startTaskbarPollLoop(() => poll.poll());
   }, [known]);
 
   useEffect(() => {
