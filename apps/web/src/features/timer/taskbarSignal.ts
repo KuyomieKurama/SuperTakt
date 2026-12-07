@@ -1,38 +1,59 @@
 import { useEffect, useRef } from "react";
 import { sendTimerSignal } from "../../app/connection";
+import { getRunningTimer } from "./api";
 
 /**
- * REQ-034 — das Zeichen „Timer läuft“ am Taskleisten-/Dock-Symbol folgt dem Timer der Kopfzeile.
+ * REQ-034/REQ-035 — das Zeichen „Timer läuft“ am Taskleisten-/Dock-Symbol.
  *
  * Die Oberfläche kennt den Zustand, die Hülle zeichnet das Zeichen (`takt_timer_signal`, `src-tauri/src/taskbar.rs`).
  * Über die Grenze geht ein Wahrheitswert — kein Titel, keine Zeit (T4).
  *
- * Gemeldet wird, was die Kopfzeile zeigt: Ein Timer in einer Pause wegen Inaktivität ist für sie keiner (`TimerContext`:
- * `visibleRunning`), also auch kein Zeichen. Solange der erste Abruf läuft, ist der Zustand unbekannt und es wird nichts
- * gemeldet — sonst risse ein Start mit bereits laufendem Timer das Zeichen für einen Augenblick weg. Sperrbildschirm und
- * Fensterwechsel sind kein Anlass: Das Zeichen ändert sich nur, wenn der Timer sich ändert.
+ * Zwei Quellen, eine Regel („der Letzte gewinnt“, ohne Wartezeit):
+ *
+ *  - **Diese Anwendung** (T2a): Start, Stopp, Wechsel und Pause melden **unmittelbar nach der Antwort des Dienstes**.
+ *    Die Kopfzeile (`TimerContext`) ruft `confirm` mit dem, was die Antwort sagt, und ihr Zustand (`taskbarState`)
+ *    meldet dasselbe noch einmal, was dann nichts mehr ändert. Ein Wechsel A → B besteht aus zwei Aufrufen (Stopp, Start):
+ *    Dazwischen wird „läuft nicht“ **gehalten** (`hold`) und mit der Antwort des Starts aufgelöst (`release(true)`) —
+ *    kein Zeitgeber, ein echter Stopp geht ohne Verzögerung hinaus.
+ *  - **Andere Quellen** (T2b; Outlook-Aufgabenbereich, zweites Fenster): Der lokale Dienst hat keinen Schubkanal (siehe
+ *    Bericht REQ-034, Runde 2), also fragt `createTaskbarPoll` schmal nach — ein `GET /timer`, das **nur** das Zeichen
+ *    ändert und nichts rendert. Der globale `TimerContext` fragt weiter nur alle 60 s.
+ *
+ * Gemeldet wird, was die Kopfzeile zeigt: Ein Timer in einer Pause wegen Inaktivität ist für sie keiner
+ * (`TimerContext`: `visibleRunning`), also auch kein Zeichen. Solange der erste Abruf läuft, ist der Zustand unbekannt
+ * und es wird nichts gemeldet — sonst risse ein Start mit bereits laufendem Timer das Zeichen für einen Augenblick weg.
+ * Sperrbildschirm und Fensterwechsel sind kein Anlass: Das Zeichen ändert sich nur, wenn der Timer sich ändert.
  */
 
 /** Wie oft der letzte Zustand erneut gemeldet wird. Fängt zwei Fälle: ein Aufruf, der scheiterte, und eine Taskleiste,
  *  die ihre Zeichen verloren hat (Explorer neu gestartet). Ein Aufruf mit einem Wahrheitswert kostet nichts. */
 export const TASKBAR_RESEND_MS = 60_000;
 
+/** T2b: Abfrage für Änderungen anderer Quellen. 4 s Takt plus Antwortzeit bleibt unter den geforderten 5 s. */
+export const TASKBAR_POLL_MS = 4_000;
+/** Eine Abfrage ohne Antwort nach dieser Zeit gilt als Fehlversuch (ein hängender Dienst blockiert die Abfrage nicht). */
+export const TASKBAR_POLL_TIMEOUT_MS = 3_000;
+/** T2d: Nach so vielen Fehlversuchen **hintereinander** gilt der Dienst als ausgefallen, und das Zeichen wird entfernt. */
+export const TASKBAR_POLL_FAILURE_LIMIT = 3;
+
 export interface TaskbarSignal {
-  /** Meldet den Zustand; ein unveränderter Zustand wird nicht noch einmal gesendet. */
+  /** Meldet den Zustand; ein unveränderter Zustand wird nicht noch einmal gesendet. Während `hold` wird „falsch“ gemerkt, nicht gesendet. */
   set(running: boolean): void;
+  /** Beginnt einen Wechsel: „läuft nicht“ wird gemerkt, aber nicht gesendet. „Läuft“ geht weiter sofort hinaus. */
+  hold(): void;
+  /** Beendet das Halten. Mit `result` (Antwort des Dienstes) gilt dieser Wert; ohne gilt der gemerkte Zustand. Ohne `hold` davor: nur `result`. */
+  release(result?: boolean): void;
+  /** Stand-Zähler: ändert sich mit jeder Meldung aus dieser Anwendung. Eine Abfrage merkt ihn sich vor dem Aufruf. */
+  generation(): number;
+  /** Ergebnis einer Abfrage. Wird verworfen, wenn seit `since` etwas aus dieser Anwendung gemeldet wurde oder ein Wechsel läuft. */
+  observe(running: boolean, since: number): void;
+  /** Anhaltender Ausfall des Dienstes: nimmt das Zeichen zurück (gleiche Regeln wie `observe`). */
+  drop(since: number): void;
   /** Sendet den zuletzt gemeldeten Zustand noch einmal (auch nach einem Fehlschlag). */
   resend(): void;
   /** Nimmt das Zeichen zurück, **falls** eines gemeldet war; wo nie etwas gemeldet wurde, bleibt es still. */
   retract(): void;
 }
-
-/**
- * Wie lange „läuft nicht“ abgewartet wird, bevor es hinausgeht, wenn gerade noch „läuft“ galt. Ein Wechsel des Timers
- * (A → B) stoppt A und startet B in zwei Netzaufrufen hintereinander (`TimerContext.confirmSwitch`); dazwischen ist
- * für einen Augenblick kein Timer da, und die Taskleiste würde das Zeichen aus- und gleich wieder einschalten. „Läuft“
- * geht dagegen **sofort** hinaus. Ein echter Stopp erscheint also um höchstens diese Zeitspanne später.
- */
-export const TASKBAR_STOP_GRACE_MS = 1_500;
 
 /**
  * Die Zustandslogik ohne React. `send` ist der Weg zur Hülle.
@@ -41,14 +62,12 @@ export const TASKBAR_STOP_GRACE_MS = 1_500;
  * wird verschluckt (das Zeichen blockiert nichts; protokolliert wird in der Hülle, ohne Personen- oder Aufgabendaten)
  * und macht den Zustand „nicht übermittelt“, damit die nächste Meldung ihn erneut sendet.
  */
-export function createTaskbarSignal(
-  send: (running: boolean) => Promise<void>,
-  stopGraceMs: number = TASKBAR_STOP_GRACE_MS,
-): TaskbarSignal {
+export function createTaskbarSignal(send: (running: boolean) => Promise<void>): TaskbarSignal {
   let wanted: boolean | null = null;
   let applied: boolean | null = null;
   let chain: Promise<void> = Promise.resolve();
-  let pendingStop: ReturnType<typeof setTimeout> | null = null;
+  let held = false;
+  let stamp = 0;
 
   const enqueue = (running: boolean): void => {
     chain = chain
@@ -56,11 +75,6 @@ export function createTaskbarSignal(
       .catch(() => {
         if (applied === running) applied = null;
       });
-  };
-
-  const cancelPendingStop = (): void => {
-    if (pendingStop !== null) clearTimeout(pendingStop);
-    pendingStop = null;
   };
 
   const commit = (running: boolean): void => {
@@ -71,32 +85,110 @@ export function createTaskbarSignal(
 
   const signal: TaskbarSignal = {
     set(running) {
-      cancelPendingStop();
+      stamp += 1;
       wanted = running;
-      if (running || applied !== true || stopGraceMs <= 0) {
-        commit(running);
+      if (held && !running) return;
+      commit(running);
+    },
+    hold() {
+      stamp += 1;
+      held = true;
+    },
+    release(result) {
+      const wasHeld = held;
+      held = false;
+      if (result !== undefined) {
+        signal.set(result);
         return;
       }
-      // „Läuft nicht“ nach „läuft“: kurz abwarten, ob gleich wieder „läuft“ kommt (Wechsel des Timers).
-      pendingStop = setTimeout(() => {
-        pendingStop = null;
-        commit(false);
-      }, stopGraceMs);
+      stamp += 1;
+      if (wasHeld && wanted !== null) commit(wanted);
+    },
+    generation: () => stamp,
+    observe(running, since) {
+      if (held || since !== stamp) return;
+      wanted = running;
+      commit(running);
+    },
+    drop(since) {
+      if (held || since !== stamp) return;
+      if (wanted !== true && applied !== true) return;
+      wanted = false;
+      commit(false);
     },
     resend() {
-      if (wanted === null || pendingStop !== null) return;
+      if (wanted === null || held) return;
       applied = wanted;
       enqueue(wanted);
     },
     retract() {
       // Wo nie „läuft“ gemeldet wurde, gibt es nichts zurückzunehmen — sofort und ohne Wartezeit: Die Oberfläche geht.
       if (wanted !== true && applied !== true) return;
-      cancelPendingStop();
+      stamp += 1;
+      held = false;
       wanted = false;
       commit(false);
     },
   };
   return signal;
+}
+
+export interface TaskbarPoll {
+  /** Eine Abfrage. Läuft schon eine, kehrt der Aufruf sofort zurück. Wirft nie. */
+  poll(): Promise<void>;
+}
+
+const withTimeout = <T>(work: Promise<T>, ms: number): Promise<T> =>
+  new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timeout")), ms);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (cause: unknown) => {
+        clearTimeout(timer);
+        reject(cause instanceof Error ? cause : new Error("failed"));
+      },
+    );
+  });
+
+/**
+ * T2b/T2d — die schmale Abfrage. `read` sagt, ob beim Dienst ein Timer läuft. Das Ergebnis geht nur an das Zeichen
+ * (`observe`); keine Anzeige, keine Meldung, kein Zustand der Oberfläche. Ein Timer in der Pause wegen Inaktivität
+ * (`paused`) läuft für die Kopfzeile nicht und damit auch nicht für das Zeichen.
+ *
+ * Fehlschläge werden gezählt und still behandelt (kein Fehlerhinweis für den Benutzer). Bis zur Grenze bleibt der letzte
+ * bekannte Zustand stehen — auch dann, wenn der Zustand gerade nicht gelesen werden kann (Sperrbildschirm, kurzer
+ * Aussetzer). Ab `failureLimit` Fehlversuchen hintereinander wird das Zeichen entfernt; die nächste gelungene Abfrage
+ * stellt es wieder her.
+ */
+export function createTaskbarPoll(
+  signal: TaskbarSignal,
+  read: () => Promise<boolean>,
+  options: { readonly paused: () => boolean; readonly timeoutMs?: number; readonly failureLimit?: number },
+): TaskbarPoll {
+  const timeoutMs = options.timeoutMs ?? TASKBAR_POLL_TIMEOUT_MS;
+  const failureLimit = options.failureLimit ?? TASKBAR_POLL_FAILURE_LIMIT;
+  let failures = 0;
+  let inFlight = false;
+  return {
+    async poll() {
+      if (inFlight) return;
+      inFlight = true;
+      const since = signal.generation();
+      try {
+        const running = await withTimeout(read(), timeoutMs);
+        failures = 0;
+        signal.observe(running && !options.paused(), since);
+      } catch {
+        failures += 1;
+        if (failures >= failureLimit) signal.drop(since);
+      } finally {
+        inFlight = false;
+      }
+    },
+  };
 }
 
 /**
@@ -115,24 +207,57 @@ export function taskbarState(view: {
   return view.hasRunningTimer && !view.pausedForIdle;
 }
 
+/** Was die Kopfzeile dem Zeichen mitgeben kann, wenn sie die Antwort des Dienstes in der Hand hat. */
+export interface TaskbarHandle {
+  /** Der Dienst hat geantwortet: so ist der Zustand (Start → `true`, Stopp → `false`). Wirkt sofort. */
+  confirm(running: boolean): void;
+  /** Ein Wechsel beginnt (Stopp, dann Start): „läuft nicht“ wird bis zur Antwort des Starts gehalten. */
+  hold(): void;
+  /** Der Wechsel ist zu Ende; `result`: Antwort des Starts (`true`). Ohne `result` gilt der gemerkte Zustand. */
+  release(result?: boolean): void;
+}
+
 /**
  * `running`: `true` läuft, `false` läuft nicht (auch: pausiert), `null` noch unbekannt.
+ * `pausedForIdle`: für die Abfrage (ein Timer in der Pause zählt nicht als laufend).
  * Beim Abbau (die Oberfläche verlässt die Arbeitsfläche) wird das Zeichen entfernt: Wer nichts weiß, behauptet nichts.
  */
-export function useTaskbarSignal(running: boolean | null): void {
+export function useTaskbarSignal(running: boolean | null, pausedForIdle: boolean): TaskbarHandle {
   const signal = useRef<TaskbarSignal | null>(null);
   signal.current ??= createTaskbarSignal(sendTimerSignal);
+  const paused = useRef(pausedForIdle);
+  paused.current = pausedForIdle;
+  const handle = useRef<TaskbarHandle | null>(null);
+  handle.current ??= {
+    confirm: (value) => signal.current?.set(value),
+    hold: () => signal.current?.hold(),
+    release: (result) => signal.current?.release(result),
+  };
 
   useEffect(() => {
     if (running === null) return;
-    const current = signal.current;
-    current?.set(running);
-    const handle = window.setInterval(() => current?.resend(), TASKBAR_RESEND_MS);
-    return () => window.clearInterval(handle);
+    signal.current?.set(running);
   }, [running]);
+
+  const known = running !== null;
+  useEffect(() => {
+    const current = signal.current;
+    if (!known || current === null) return;
+    const poll = createTaskbarPoll(current, async () => (await getRunningTimer()) !== null, {
+      paused: () => paused.current,
+    });
+    const timer = window.setInterval(() => void poll.poll(), TASKBAR_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [known]);
 
   useEffect(() => {
     const current = signal.current;
-    return () => current?.retract();
+    const timer = window.setInterval(() => current?.resend(), TASKBAR_RESEND_MS);
+    return () => {
+      window.clearInterval(timer);
+      current?.retract();
+    };
   }, []);
+
+  return handle.current;
 }

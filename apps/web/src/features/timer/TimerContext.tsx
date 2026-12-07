@@ -201,13 +201,7 @@ export function useTimer(): TimerApi {
 }
 
 const HEARTBEAT_MS = 45_000;
-/**
- * Ein Timer kann anderswo entstehen oder enden (Outlook-Aufgabenbereich, zweites Fenster): Die lokale API schickt nichts von
- * sich aus, also fragt die Oberfläche nach. Seit REQ-034 hängt daran das Zeichen am Taskleistensymbol, das gerade dann
- * gebraucht wird, wenn das Fenster im Hintergrund liegt — 60 Sekunden waren dafür zu lang. Die Abfrage ist ein kleiner
- * GET gegen den lokalen Dienst.
- */
-const POLL_MS = 5_000;
+const POLL_MS = 60_000;
 
 interface Anchor {
   readonly atMs: number;
@@ -277,6 +271,8 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
   const idle = useIdleTimer({ running, enabled: idleDetectionEnabled, thresholdMinutes: idleThresholdMinutes,
     blocked: busy || stopOpen || conflict !== null || orphan !== null, changed: idleChanged });
   const pausedForIdle = idle.session !== null;
+  // REQ-034/035: Das Zeichen am Taskleisten-/Dock-Symbol folgt der Kopfzeile (läuft = true; pausiert oder keiner = false).
+  const taskbar = useTaskbarSignal(taskbarState({ loading, hasRunningTimer: running !== null, pausedForIdle }), pausedForIdle);
   const actionPending = useRef(false);
   const guardIdle = useCallback((action: () => void) => {
     if (actionPending.current || busy || stopOpen || conflict !== null || orphan !== null) return;
@@ -308,7 +304,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
     return () => window.clearInterval(handle);
   }, [running, pausedForIdle]);
 
-  /** Ein Timer kann auch anderswo entstehen (`POLL_MS`). */
+  /** Ein Timer kann auch anderswo entstehen. Selten nachfragen genügt. Das Zeichen am Taskleistensymbol fragt eigens und schmaler nach (`taskbarSignal.ts`, REQ-035 T2b). */
   useEffect(() => {
     const handle = window.setInterval(refresh, POLL_MS);
     return () => window.clearInterval(handle);
@@ -351,6 +347,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
       const current = runningRef.current;
       if (current === null) return false;
       const result = await stopTimer(note, endedAt);
+      taskbar.confirm(false); // REQ-035 T2a: gleich nach der Antwort des Dienstes (in einem Wechsel wird es bis zum Start gehalten)
       runningRef.current = null;
       setRunning(null);
       setAnchor(null);
@@ -381,7 +378,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
       );
       return true;
     },
-    [bump, refresh, reportStopped, toasts],
+    [bump, refresh, reportStopped, taskbar, toasts],
   );
 
   const openStopDialog = useCallback((current: RunningTimerView, askEnd: boolean, askForNote = promptOnTimerStop) => {
@@ -515,7 +512,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
    * nichts geändert, kein Timer ist beendet, und der Dialog ist die Stelle, an
    * der der Benutzer eben „Wechseln" gedrückt hat.
    */
-  const performSwitch = useCallback(async (pending: StartConflict, note: ForeignText, showDialog: boolean, endedAt?: string) => {
+  const runSwitch = useCallback(async (pending: StartConflict, note: ForeignText, showDialog: boolean, endedAt?: string) => {
     setBusy(true);
     setDialogError(null);
     /* Schritt 1 — der Stopp. Sein Fehler gehört noch in den Dialog. */
@@ -556,6 +553,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
         failed(timerTexts().stillRunning);
         return;
       }
+      taskbar.release(true); // REQ-035 T2a: der Wechsel ist mit der Antwort des Starts vollzogen
       announceStart(
         pending.todoId,
         pending.todoTitle,
@@ -565,7 +563,21 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
     } catch (cause) {
       failed(errorMessage(cause));
     }
-  }, [announceStart, performStop, refresh, toasts]);
+  }, [announceStart, performStop, refresh, taskbar, toasts]);
+
+  /**
+   * REQ-035 T2a — kein Flackern beim Wechsel A → B, ohne Zeitverzögerung: Zwischen Stopp und Start ist für einen
+   * Augenblick kein Timer da. Das Zeichen hält in dieser Zeit „läuft“ (`hold`) und folgt der Antwort des Starts
+   * (`release(true)`); scheitert der Wechsel, gilt, was gilt (`release()` im `finally`) — auch dann ohne Wartezeit.
+   */
+  const performSwitch = useCallback(async (pending: StartConflict, note: ForeignText, showDialog: boolean, endedAt?: string) => {
+    taskbar.hold();
+    try {
+      await runSwitch(pending, note, showDialog, endedAt);
+    } finally {
+      taskbar.release();
+    }
+  }, [runSwitch, taskbar]);
 
   const confirmSwitch = useCallback(() => {
     if (conflict === null || directStopPending.current) return;
@@ -605,6 +617,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
             }
             return;
           }
+          taskbar.confirm(true); // REQ-035 T2a: gleich nach der Antwort des Dienstes
           announceStart(todoId, todoTitle, result.doneCleared, result.poolMovement);
         } catch (cause) {
           toasts.failure(timerTexts().startFailed, errorMessage(cause), isServiceError(cause));
@@ -613,7 +626,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
         }
       })();
     },
-    [announceStart, performSwitch, promptOnTimerStop, toasts],
+    [announceStart, performSwitch, promptOnTimerStop, taskbar, toasts],
   );
 
   const toggle = useCallback(
@@ -702,8 +715,6 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
     [pausedForIdle],
   );
   const visibleRunning = pausedForIdle ? null : running;
-  // REQ-034: Das Zeichen am Taskleisten-/Dock-Symbol folgt der Kopfzeile (läuft = true; pausiert oder keiner = false).
-  useTaskbarSignal(taskbarState({ loading, hasRunningTimer: running !== null, pausedForIdle }));
 
   const api = useMemo<TimerApi>(
     () => ({
