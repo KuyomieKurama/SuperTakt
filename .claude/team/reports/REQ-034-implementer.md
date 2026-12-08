@@ -170,3 +170,53 @@ Nicht gelaufen: volle `pnpm check`-Kette, gesamte E2E-Suite, `cargo` mit Windows
 ## Rückweg
 
 `git revert 2807d50 f3a562a 2237d19` (oder `git reset --hard bb06eea`, solange nicht gepusht). Danach ist der Stand von Runde 1 wieder da (Wartezeit 1,5 s, Abfrage 5 s im `TimerContext`).
+
+---
+
+# REQ-036 (Folge REQ-035)
+
+req_id REQ-036, req_hash `e275d8ebb53c29fa` · Branch `feat/db-encryption`, Basis `741eeeb` · kein Push · Rust, `Cargo.lock`, `pnpm-lock.yaml`, `package.json`, Capabilities: kein Diff.
+
+## Commits
+
+| Commit | Inhalt |
+|---|---|
+| `7be8cba` | A1/A3: `taskbarSignal.ts`, `timer/api.ts`, Tests |
+| `d7b9916` | A2: Benutzerhandbuch (Zielwert statt Zusage) |
+| (dieser Bericht) | Abschnitt REQ-036 |
+
+## API-Client geprüft
+
+`apps/web/src/api/client.ts` kennt `RequestOptions.signal` bereits und reicht es an `fetch` weiter (Z. 191); ein `AbortError` wird unverändert geworfen (Z. 195). Es fehlte nur der Durchgriff an `getRunningTimer()`. Ergänzt: **optionaler** Parameter `signal?: AbortSignal`; ohne Signal geht kein `signal`-Feld an `fetch` (Test belegt es). Die Aufrufer `TimerContext.tsx:253` und `useIdleTimer.ts:56,70` sind unverändert.
+
+## A1–A3 mit Beleg
+
+| | Umsetzung | Beleg |
+|---|---|---|
+| A1 Abbruch | `createTaskbarPoll`: `read(abort: AbortSignal)`. Jede Abfrage hat einen eigenen `AbortController`. An der Zeitgrenze (2 s) wird `abort()` aufgerufen, das Signal geht über `getRunningTimer(signal)` und `request()` bis in `fetch`. `withTimeout` entfällt. | Test „Signal abgebrochen, Fetch-Mock sieht den Abbruch, die Anfrage endet“ (`active` 0 nach Abbruch); Kettentest `getRunningTimer(signal)` → `fetch`-Init trägt dasselbe Signal, Abbruch → `AbortError` |
+| A1 nie zwei zugleich | `inFlight`-Sperre in `poll`, Takt in `startTaskbarPollLoop` (nächste erst nach Ende der vorigen), und die Anfrage selbst endet mit dem Abbruch | Test über 100 Takte (≥ 50 Abfragen, Antworten 60 s / 2 001 ms / 50 ms / 1 999 ms im Wechsel): `maxActive = 1`, jede Anfrage eigenes Signal, abgebrochen == vom Mock gesehene Abbrüche, am Ende `active = 0` |
+| A1 späte Antwort | Nach `await` wird ausgewertet nur, wenn Signal nicht abgebrochen und nicht `cancel`ed. Das gilt auch, wenn `read` das Signal ignoriert (Promise wird an der Zeitgrenze abgelehnt, die späte Auflösung wird verworfen). | Test „verspätete Antwort einer abgebrochenen Abfrage verändert das Zeichen nie“ (`read` ignoriert Signal; `sent` bleibt `[false]`); Test „späte ältere Antwort überschreibt nicht die neuere“ |
+| Zusatz `cancel` | Beim Abbau (Effekt-Cleanup in `useTaskbarSignal`) bricht `poll.cancel()` die laufende Anfrage ab; sonst könnte eine späte Antwort das Zeichen nach `retract()` wieder setzen. Ein Abbruch durch `cancel` zählt nicht als Fehlversuch. | Test „cancel …“ mit `failureLimit: 1`: Zeichen bleibt, nach `cancel` keine neue Abfrage |
+| A2 Zielwert | Konstante `TASKBAR_EXTERNAL_LIMIT_MS` und Kommentare als Zielwert formuliert. Handbuch: „bei reagierendem Dienst typischerweise nach höchstens fünf Sekunden … ein Zielwert, keine Zusage“ (Scheduler/IPC benannt). Takt 2 s ab Start, Zeitgrenze 2 s unverändert. | `d7b9916`; die Konstanten-Tests aus REQ-035 bleiben grün |
+| A3 Tests | 9 neue Fälle in `apps/web/test/features/timer/taskbarSignal.test.ts` (Fake-Timer): 7 Abfrage-Fälle + 2 Client-Kette. Keine neue Abhängigkeit. | Probe gegen blindes Grün: `abort()` an der Zeitgrenze entfernt (stattdessen nur reject) → **3 Tests rot** (Signal nicht abgebrochen, Abbruchzählung, 100-Takte-Test); Original wiederhergestellt, wieder grün |
+
+## Befehle mit Ergebnis
+
+| Befehl | Ergebnis |
+|---|---|
+| `pnpm run typecheck` (inkl. Test- und E2E-tsconfigs) | grün |
+| `pnpm exec vitest run apps/web apps/desktop` | 34 Dateien, **377** Tests grün (vorher 368) |
+| `pnpm run boundaries` | Exit 0 |
+| `playwright test -c tests/e2e/playwright.config.ts tests/e2e/taskbar-signal.spec.ts --retries=0` | 3 Läufe hintereinander, je **9 von 9 grün** (je ≈ 1,0 min) |
+
+Nicht gelaufen: Rust-Tests (kein Rust-Diff), volle `pnpm check`-Kette, übrige E2E-Suite.
+
+## Grenzen / Annahmen / Einwände
+
+1. **[Yui]** Dass die Anfrage im echten WebView2 tatsächlich beim Dienst endet, belegt die Fetch-Kette im Test (Signal kommt in `fetch` an) und der Standard (`fetch` + `AbortSignal`); ein Windows-Lauf mit hängendem Dienst ist nicht gemessen. Ob der Dienst eine abgebrochene Anfrage serverseitig sofort verwirft, ist nicht geprüft — für das Zeichen zählt sie dann nicht mehr.
+2. **[Iroha]** Offene Punkte aus REQ-035 (Zeitgeber-Drosselung bei minimiertem Fenster unter WebView2, Sperrbildschirm) sind unverändert; genau deshalb ist 5 s jetzt ein Zielwert.
+3. Die E2E-Probe belegt nur das Verhalten bei antwortendem Dienst; der Abbruch ist durch den Unit-Test belegt, nicht durch einen E2E mit hängendem Dienst.
+
+## Rückweg
+
+`git revert d7b9916 7be8cba` (nicht gepusht; alternativ `git reset --hard 741eeeb`). Danach: Abfrage ohne Abbruch wie in REQ-035 Runde 3.
