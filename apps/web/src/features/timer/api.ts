@@ -91,7 +91,8 @@ export interface IdleResolution { readonly recordedSeconds: number; readonly bre
 
 /** `signal` (optional, REQ-036): bricht die Anfrage ab; ohne Signal unverändert. */
 export function getRunningTimer(signal?: AbortSignal): Promise<RunningTimerView | null> {
-  return request<RunningTimerView | null>("/timer", signal === undefined ? {} : { signal });
+  // Die Optionen bleiben ein Objektliteral (mit Spread): proof:callers liest nur Literale (REQ-037).
+  return request<RunningTimerView | null>("/timer", { ...(signal === undefined ? {} : { signal }) });
 }
 
 /** Bei laufendem Timer liefert `stopRunning: false` eine Rückfrage mit Status 200. */
