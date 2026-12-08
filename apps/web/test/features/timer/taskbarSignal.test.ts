@@ -1,11 +1,13 @@
 /**
- * REQ-034 T2/T4, REQ-035 T2a–T2d — die Zustandslogik des Zeichens am Taskleisten-/Dock-Symbol, ohne React und ohne Hülle.
+ * REQ-034 T2/T4, REQ-035 T2a–T2d, REQ-036 A1–A3 — die Zustandslogik des Zeichens am Taskleisten-/Dock-Symbol, ohne React und ohne Hülle.
  *
  * Der Zusammenhang mit dem echten Dienst und der Oberfläche (Start, Stopp, Wechsel, Timer von außen, Start mit
  * laufendem Timer, Fensterwechsel) steht in `tests/e2e/taskbar-signal.spec.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { setConnection } from "../../../src/api/client";
+import { getRunningTimer } from "../../../src/features/timer/api";
 import {
   TASKBAR_EXTERNAL_LIMIT_MS,
   TASKBAR_POLL_FAILURE_LIMIT,
@@ -386,7 +388,226 @@ describe("createTaskbarSignal", () => {
     });
   });
 
-  describe("T2b — Zeitgrenze 5 s: Konstanten und Takt (startTaskbarPollLoop)", () => {
+  describe("REQ-036 A1/A3 — Zeitgrenze bricht die Anfrage ab, nie zwei Abfragen zugleich, späte Antwort ändert nichts", () => {
+    // Ein Fetch-Mock, der wie `fetch` auf das Signal hört: Bei Abbruch endet die Anfrage mit einem AbortError.
+    const fetchMock = (latencyMs: () => number, answer: () => boolean) => {
+      const seen = { calls: 0, active: 0, maxActive: 0, signals: [] as AbortSignal[], aborts: 0, completed: 0 };
+      const read = (abort: AbortSignal): Promise<boolean> =>
+        new Promise<boolean>((resolve, reject) => {
+          seen.calls += 1;
+          seen.active += 1;
+          seen.maxActive = Math.max(seen.maxActive, seen.active);
+          seen.signals.push(abort);
+          const value = answer();
+          const done = setTimeout(() => {
+            seen.active -= 1;
+            seen.completed += 1;
+            resolve(value);
+          }, latencyMs());
+          abort.addEventListener("abort", () => {
+            clearTimeout(done);
+            seen.active -= 1;
+            seen.aborts += 1;
+            reject(new DOMException("aborted", "AbortError"));
+          });
+        });
+      return { seen, read };
+    };
+
+    it("A1: an der Zeitgrenze ist das Signal abgebrochen, der Fetch-Mock sieht den Abbruch, die Anfrage endet", async () => {
+      vi.useFakeTimers();
+      try {
+        const signal = createTaskbarSignal(send);
+        signal.set(true);
+        await vi.advanceTimersByTimeAsync(0);
+        const { seen, read } = fetchMock(() => 60_000, () => false);
+        const poll = createTaskbarPoll(signal, read, { paused: () => false });
+        const run = poll.poll();
+        await vi.advanceTimersByTimeAsync(TASKBAR_POLL_TIMEOUT_MS - 1);
+        expect(seen.signals[0]!.aborted).toBe(false); // vor der Zeitgrenze läuft die Anfrage
+        expect(seen.active).toBe(1);
+        await vi.advanceTimersByTimeAsync(1);
+        await run;
+        expect(seen.signals[0]!.aborted).toBe(true);
+        expect(seen.aborts).toBe(1);
+        expect(seen.active).toBe(0); // wirklich beendet, nicht im Hintergrund
+        expect(sent).toEqual([true]); // ein Fehlversuch ändert das Zeichen nicht
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("A1: ein Fehlversuch durch Abbruch zählt — der dritte hintereinander nimmt das Zeichen zurück", async () => {
+      vi.useFakeTimers();
+      try {
+        const signal = createTaskbarSignal(send);
+        signal.set(true);
+        await vi.advanceTimersByTimeAsync(0);
+        const { seen, read } = fetchMock(() => 60_000, () => true);
+        const poll = createTaskbarPoll(signal, read, { paused: () => false });
+        for (let n = 0; n < TASKBAR_POLL_FAILURE_LIMIT; n += 1) {
+          const run = poll.poll();
+          await vi.advanceTimersByTimeAsync(TASKBAR_POLL_TIMEOUT_MS);
+          await run;
+        }
+        expect(seen.aborts).toBe(TASKBAR_POLL_FAILURE_LIMIT);
+        expect(sent).toEqual([true, false]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("A1/A3: viele Zyklen mit langsamen Antworten — nie zwei Anfragen zugleich, jede zu langsame wird abgebrochen", async () => {
+      vi.useFakeTimers();
+      try {
+        const signal = createTaskbarSignal(send);
+        signal.set(false);
+        await vi.advanceTimersByTimeAsync(0);
+        // abwechselnd: hängend, knapp zu langsam, schnell, knapp rechtzeitig
+        const latencies = [60_000, TASKBAR_POLL_TIMEOUT_MS + 1, 50, TASKBAR_POLL_TIMEOUT_MS - 1];
+        let at = 0;
+        const { seen, read } = fetchMock(() => latencies[at++ % latencies.length]!, () => false);
+        const poll = createTaskbarPoll(signal, read, { paused: () => false, failureLimit: 1_000 });
+        const stop = startTaskbarPollLoop(() => poll.poll());
+        await vi.advanceTimersByTimeAsync(TASKBAR_POLL_MS * 100);
+        stop();
+        poll.cancel();
+        expect(seen.calls).toBeGreaterThanOrEqual(50);
+        expect(seen.maxActive).toBe(1);
+        // Jede Anfrage hat ihr eigenes Signal; eine zu langsame ist abgebrochen, eine rechtzeitige nicht.
+        expect(new Set(seen.signals).size).toBe(seen.calls);
+        expect(seen.aborts).toBeGreaterThanOrEqual(Math.floor(seen.calls / 2) - 1);
+        expect(seen.signals.filter((abort) => abort.aborted).length).toBe(seen.aborts);
+        expect(seen.active).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("A1/A3: eine verspätete Antwort einer abgebrochenen Abfrage verändert das Zeichen nie (auch wenn `read` das Signal ignoriert)", async () => {
+      vi.useFakeTimers();
+      try {
+        const signal = createTaskbarSignal(send);
+        signal.set(false);
+        await vi.advanceTimersByTimeAsync(0);
+        let late: (value: boolean) => void = () => undefined;
+        const read = (): Promise<boolean> => new Promise<boolean>((resolve) => (late = resolve)); // hört nicht aufs Signal
+        const poll = createTaskbarPoll(signal, read, { paused: () => false });
+        const run = poll.poll();
+        await vi.advanceTimersByTimeAsync(TASKBAR_POLL_TIMEOUT_MS);
+        await run;
+        late(true); // die Antwort kommt nach der Zeitgrenze
+        await vi.advanceTimersByTimeAsync(0);
+        expect(sent).toEqual([false]);
+        // die nächste Abfrage ist unabhängig und wird ausgewertet
+        const next = poll.poll();
+        late(true);
+        await next;
+        await vi.advanceTimersByTimeAsync(0);
+        expect(sent).toEqual([false, true]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("A1/A3: das späte Ergebnis einer älteren Abfrage überschreibt nicht das Ergebnis der neueren", async () => {
+      vi.useFakeTimers();
+      try {
+        const signal = createTaskbarSignal(send);
+        signal.set(false);
+        await vi.advanceTimersByTimeAsync(0);
+        const resolvers: Array<(value: boolean) => void> = [];
+        const read = (): Promise<boolean> => new Promise<boolean>((resolve) => resolvers.push(resolve));
+        const poll = createTaskbarPoll(signal, read, { paused: () => false });
+        const first = poll.poll();
+        await vi.advanceTimersByTimeAsync(TASKBAR_POLL_TIMEOUT_MS);
+        await first;
+        const second = poll.poll();
+        resolvers[1]!(true); // neuere Abfrage: läuft
+        await second;
+        resolvers[0]!(false); // ältere, abgebrochene Abfrage meldet danach „läuft nicht“
+        await vi.advanceTimersByTimeAsync(0);
+        expect(sent).toEqual([false, true]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("A1: cancel (Abbau der Oberfläche) bricht die laufende Anfrage ab; ihr Ergebnis ändert das Zeichen nicht und zählt nicht als Ausfall", async () => {
+      vi.useFakeTimers();
+      try {
+        const signal = createTaskbarSignal(send);
+        signal.set(true);
+        await vi.advanceTimersByTimeAsync(0);
+        const { seen, read } = fetchMock(() => 1_000, () => false);
+        const poll = createTaskbarPoll(signal, read, { paused: () => false, failureLimit: 1 });
+        const run = poll.poll();
+        await vi.advanceTimersByTimeAsync(10);
+        poll.cancel();
+        await run;
+        expect(seen.signals[0]!.aborted).toBe(true);
+        expect(seen.active).toBe(0);
+        await poll.poll(); // nach cancel beginnt keine Abfrage mehr
+        expect(seen.calls).toBe(1);
+        await vi.advanceTimersByTimeAsync(TASKBAR_POLL_MS * 3);
+        expect(sent).toEqual([true]); // limit 1: wäre `cancel` ein Fehlversuch, wäre das Zeichen weg
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("A1: ein `read`, das synchron wirft, ist ein Fehlversuch und blockiert nichts", async () => {
+      const signal = createTaskbarSignal(send);
+      signal.set(true);
+      await settle();
+      const poll = createTaskbarPoll(
+        signal,
+        () => {
+          throw new Error("sofort");
+        },
+        { paused: () => false, failureLimit: 1 },
+      );
+      await poll.poll();
+      await settle();
+      expect(sent).toEqual([true, false]);
+    });
+  });
+
+  describe("REQ-036 A1 — das Signal geht durch den API-Client bis in den Fetch", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("getRunningTimer(signal) reicht das Signal an fetch; ein Abbruch beendet die Anfrage mit AbortError", async () => {
+      setConnection({ baseUrl: "http://127.0.0.1:1/api/v1", headerName: "X-Test", secret: "fixture" });
+      const seen: Array<RequestInit | undefined> = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          (_url: string, init?: RequestInit) =>
+            new Promise<Response>((_resolve, reject) => {
+              seen.push(init);
+              init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+            }),
+        ),
+      );
+      const controller = new AbortController();
+      const pending = getRunningTimer(controller.signal);
+      expect(seen[0]?.signal).toBe(controller.signal);
+      controller.abort();
+      await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    });
+
+    it("ohne Signal bleibt die Anfrage wie vorher (kein `signal` im Aufruf von fetch)", async () => {
+      setConnection({ baseUrl: "http://127.0.0.1:1/api/v1", headerName: "X-Test", secret: "fixture" });
+      const fetchSpy = vi.fn(async (_url: string, _init?: RequestInit) =>
+        new Response(JSON.stringify({ data: null }), { status: 200 }),
+      );
+      vi.stubGlobal("fetch", fetchSpy);
+      await expect(getRunningTimer()).resolves.toBeNull();
+      expect(fetchSpy.mock.calls[0]![1]).not.toHaveProperty("signal");
+    });
+  });
+
+  describe("T2b — Zielwert 5 s: Konstanten und Takt (startTaskbarPollLoop)", () => {
     const PROCESSING_MARGIN_MS = 500; // Spielraum für Verarbeitung: Weg zur Hülle, Zusagen, Zeichnen
 
     it("die Konstanten halten die Grenze: Takt + Zeitgrenze + Verarbeitung < 5 s (Vorgabe: 2 s und 2 s)", () => {

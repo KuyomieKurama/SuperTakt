@@ -89,8 +89,9 @@ export interface IdleResolution { readonly recordedSeconds: number; readonly bre
 
 /* Die Routen                                                           */
 
-export function getRunningTimer(): Promise<RunningTimerView | null> {
-  return request<RunningTimerView | null>("/timer");
+/** `signal` (optional, REQ-036): bricht die Anfrage ab; ohne Signal unverändert. */
+export function getRunningTimer(signal?: AbortSignal): Promise<RunningTimerView | null> {
+  return request<RunningTimerView | null>("/timer", signal === undefined ? {} : { signal });
 }
 
 /** Bei laufendem Timer liefert `stopRunning: false` eine Rückfrage mit Status 200. */

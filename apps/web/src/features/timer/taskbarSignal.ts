@@ -16,7 +16,7 @@ import { getRunningTimer } from "./api";
  *    Dazwischen wird „läuft nicht“ **gehalten** (`hold`) und mit der Antwort des Starts aufgelöst (`release(true)`) —
  *    kein Zeitgeber, ein echter Stopp geht ohne Verzögerung hinaus.
  *  - **Andere Quellen** (T2b; Outlook-Aufgabenbereich, zweites Fenster): Der lokale Dienst hat keinen Schubkanal (siehe
- *    Bericht REQ-034, Runde 2), also fragt `createTaskbarPoll` schmal nach (Takt: `startTaskbarPollLoop`, höchstens 2 s Takt plus 2 s Zeitgrenze) — ein
+ *    Bericht REQ-034, Runde 2), also fragt `createTaskbarPoll` schmal nach (Takt: `startTaskbarPollLoop`, Zielwert: 2 s Takt plus 2 s Zeitgrenze; bei Zeitüberschreitung wird die Anfrage abgebrochen) — ein
  *    `GET /timer`, das **nur** das Zeichen ändert und nichts rendert. Der globale `TimerContext` fragt weiter nur alle 60 s.
  *
  * Gemeldet wird, was die Kopfzeile zeigt: Ein Timer in einer Pause wegen Inaktivität ist für sie keiner
@@ -29,11 +29,11 @@ import { getRunningTimer } from "./api";
  *  die ihre Zeichen verloren hat (Explorer neu gestartet). Ein Aufruf mit einem Wahrheitswert kostet nichts. */
 export const TASKBAR_RESEND_MS = 60_000;
 
-/** T2b: Grenze aus der Anforderung — eine Änderung aus anderer Quelle erscheint spätestens nach so langer Zeit. */
+/** T2b/REQ-036 A2: Zielwert — eine Änderung aus anderer Quelle erscheint bei reagierendem Dienst typischerweise nach höchstens so langer Zeit (keine Garantie über Scheduler/IPC hinaus). */
 export const TASKBAR_EXTERNAL_LIMIT_MS = 5_000;
 /** T2b: Abstand zwischen zwei Abfragen, **ab dem Start** der vorigen gemessen. */
 export const TASKBAR_POLL_MS = 2_000;
-/** Eine Abfrage ohne Antwort nach dieser Zeit gilt als Fehlversuch (ein hängender Dienst blockiert die Abfrage nicht). */
+/** Eine Abfrage ohne Antwort nach dieser Zeit wird abgebrochen (REQ-036 A1) und gilt als Fehlversuch. */
 export const TASKBAR_POLL_TIMEOUT_MS = 2_000;
 /**
  * T2b: schlechtester Fall bis zum Zeichen. Eine Änderung fällt unmittelbar nach dem Lesen einer Abfrage an, deren Antwort
@@ -145,57 +145,76 @@ export function createTaskbarSignal(send: (running: boolean) => Promise<void>): 
 export interface TaskbarPoll {
   /** Eine Abfrage. Läuft schon eine, kehrt der Aufruf sofort zurück. Wirft nie. */
   poll(): Promise<void>;
+  /** Bricht die laufende Abfrage ab (Signal) und verwirft ihr Ergebnis; danach beginnt keine neue mehr. */
+  cancel(): void;
 }
 
-const withTimeout = <T>(work: Promise<T>, ms: number): Promise<T> =>
-  new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("timeout")), ms);
-    work.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (cause: unknown) => {
-        clearTimeout(timer);
-        reject(cause instanceof Error ? cause : new Error("failed"));
-      },
-    );
-  });
-
 /**
- * T2b/T2d — die schmale Abfrage. `read` sagt, ob beim Dienst ein Timer läuft. Das Ergebnis geht nur an das Zeichen
- * (`observe`); keine Anzeige, keine Meldung, kein Zustand der Oberfläche. Ein Timer in der Pause wegen Inaktivität
- * (`paused`) läuft für die Kopfzeile nicht und damit auch nicht für das Zeichen.
+ * T2b/T2d — die schmale Abfrage. `read` sagt, ob beim Dienst ein Timer läuft, und reicht das Signal an die HTTP-Anfrage
+ * weiter. Das Ergebnis geht nur an das Zeichen (`observe`); keine Anzeige, keine Meldung, kein Zustand der Oberfläche.
+ * Ein Timer in der Pause wegen Inaktivität (`paused`) läuft für die Kopfzeile nicht und damit auch nicht für das Zeichen.
+ *
+ * REQ-036 A1: Erreicht eine Abfrage die Zeitgrenze, wird ihr Signal **abgebrochen** — die Anfrage endet wirklich, sie
+ * läuft nicht im Hintergrund weiter und überlappt nicht mit der nächsten. Ein Ergebnis, das danach (oder nach `cancel`)
+ * dennoch eintrifft, erreicht das Zeichen nie: Jede Abfrage hat ihr eigenes Signal, und nur eine nicht abgebrochene
+ * Abfrage wird ausgewertet. Auch ein `read`, das das Signal ignoriert, hält die Abfrage nicht länger als die Zeitgrenze.
  *
  * Fehlschläge werden gezählt und still behandelt (kein Fehlerhinweis für den Benutzer). Bis zur Grenze bleibt der letzte
  * bekannte Zustand stehen — auch dann, wenn der Zustand gerade nicht gelesen werden kann (Sperrbildschirm, kurzer
  * Aussetzer). Ab `failureLimit` Fehlversuchen hintereinander wird das Zeichen entfernt; die nächste gelungene Abfrage
- * stellt es wieder her.
+ * stellt es wieder her. Ein Abbruch durch `cancel` ist kein Fehlversuch.
  */
 export function createTaskbarPoll(
   signal: TaskbarSignal,
-  read: () => Promise<boolean>,
+  read: (abort: AbortSignal) => Promise<boolean>,
   options: { readonly paused: () => boolean; readonly timeoutMs?: number; readonly failureLimit?: number },
 ): TaskbarPoll {
   const timeoutMs = options.timeoutMs ?? TASKBAR_POLL_TIMEOUT_MS;
   const failureLimit = options.failureLimit ?? TASKBAR_POLL_FAILURE_LIMIT;
   let failures = 0;
   let inFlight = false;
+  let cancelled = false;
+  let active: AbortController | null = null;
   return {
     async poll() {
-      if (inFlight) return;
+      if (inFlight || cancelled) return;
       inFlight = true;
+      const controller = new AbortController();
+      active = controller;
       const since = signal.generation();
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const running = await withTimeout(read(), timeoutMs);
+        const running = await new Promise<boolean>((resolve, reject) => {
+          let timedOut = false;
+          controller.signal.addEventListener("abort", () => reject(new Error(timedOut ? "timeout" : "aborted")), {
+            once: true,
+          });
+          timer = setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+          }, timeoutMs);
+          try {
+            read(controller.signal).then(resolve, reject);
+          } catch (cause) {
+            reject(cause instanceof Error ? cause : new Error("failed"));
+          }
+        });
+        if (controller.signal.aborted || cancelled) return;
         failures = 0;
         signal.observe(running && !options.paused(), since);
       } catch {
+        if (cancelled) return;
         failures += 1;
         if (failures >= failureLimit) signal.drop(since);
       } finally {
+        if (timer !== undefined) clearTimeout(timer);
+        if (active === controller) active = null;
         inFlight = false;
       }
+    },
+    cancel() {
+      cancelled = true;
+      active?.abort();
     },
   };
 }
@@ -287,10 +306,14 @@ export function useTaskbarSignal(running: boolean | null, pausedForIdle: boolean
   useEffect(() => {
     const current = signal.current;
     if (!known || current === null) return;
-    const poll = createTaskbarPoll(current, async () => (await getRunningTimer()) !== null, {
+    const poll = createTaskbarPoll(current, async (abort) => (await getRunningTimer(abort)) !== null, {
       paused: () => paused.current,
     });
-    return startTaskbarPollLoop(() => poll.poll());
+    const stop = startTaskbarPollLoop(() => poll.poll());
+    return () => {
+      stop();
+      poll.cancel(); // REQ-036 A1: eine laufende Abfrage endet mit dem Takt, ihr spätes Ergebnis ändert das Zeichen nicht mehr
+    };
   }, [known]);
 
   useEffect(() => {
