@@ -321,9 +321,12 @@ Das Zeichen zeigt nur, **dass** ein Timer läuft — keinen Aufgabentitel und ke
 Bildschirmfreigabe nichts. Es folgt jedem Wechsel: Start, Stopp, Wechsel auf ein anderes Todo und ein Timer, der anderswo
 gestartet wurde (zum Beispiel aus Outlook). Was Sie in SuperTakt selbst tun, zeigt das Zeichen ohne Verzögerung, sobald
 der Dienst geantwortet hat; bei einem Wechsel auf ein anderes Todo bleibt es stehen, es blinkt nicht. Ein Timer, der
-in einem anderen Fenster oder in Outlook gestartet oder beendet wurde, erscheint spätestens nach fünf Sekunden (der lokale
-Dienst meldet Änderungen nicht von selbst, SuperTakt fragt deshalb für das Zeichen alle zwei Sekunden kurz nach und
-wartet auf eine Antwort höchstens zwei Sekunden; im ungünstigsten Fall dauert es also rund vier Sekunden). Ist der lokale Dienst
+in einem anderen Fenster oder in Outlook gestartet oder beendet wurde, erscheint bei reagierendem Dienst typischerweise nach
+höchstens fünf Sekunden (der lokale Dienst meldet Änderungen nicht von selbst, SuperTakt fragt deshalb für das Zeichen alle
+zwei Sekunden kurz nach, gerechnet ab dem Start der letzten Abfrage, und wartet auf eine Antwort höchstens zwei Sekunden;
+danach wird die Anfrage abgebrochen, und eine spät eintreffende Antwort ändert das Zeichen nicht). Das ist ein Zielwert,
+keine Zusage: Wie schnell das Betriebssystem SuperTakt Rechenzeit gibt und wie schnell die Verbindung zum lokalen
+Dienst antwortet, kann SuperTakt nicht beeinflussen. Ist der lokale Dienst
 nicht erreichbar, bleibt das Zeichen zunächst stehen; nach drei Fehlversuchen in Folge (je nach Art des Ausfalls etwa sechs bis zwölf Sekunden) wird es
 entfernt und erscheint wieder, sobald der Dienst antwortet. Dabei erscheint keine Fehlermeldung. Ist der Timer wegen
 einer erkannten Abwesenheit angehalten (die Rückfrage dazu steht offen), gilt er nicht als laufend, und das Zeichen
