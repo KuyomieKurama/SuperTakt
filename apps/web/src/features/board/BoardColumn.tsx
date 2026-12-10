@@ -1,3 +1,4 @@
+import type { DragEvent } from "react";
 import { EMPTY_SUMMARY } from "../../app/exportSummary";
 import { navigate } from "../../app/router";
 import { useStructure } from "../../app/StructureContext";
@@ -85,7 +86,7 @@ interface BoardColumnProps {
   readonly drag: { readonly todoId: Id; readonly fromColumnId: Id; readonly overId: Id | null } | null;
   readonly canMove: boolean;
   readonly onDragStart: (todo: Todo, columnId: Id) => void;
-  readonly onDragEnd: () => void;
+  readonly onDragEnd: (event: DragEvent<HTMLElement>) => void;
   readonly onDragOver: (columnId: Id | null) => void;
   readonly onDropOn: (column: Pool) => void;
   readonly onMove: (todo: Todo, columnId: Id) => void;

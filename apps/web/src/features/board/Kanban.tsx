@@ -150,7 +150,7 @@ export interface KanbanCardProps {
   readonly draggable?: boolean;
   readonly dragging?: boolean;
   readonly onDragStart?: () => void;
-  readonly onDragEnd?: () => void;
+  readonly onDragEnd?: (event: DragEvent<HTMLElement>) => void;
 }
 
 /** Bedienelemente in der Karte bleiben Klickflächen: Von dort aus beginnt kein Ziehen. */
@@ -206,7 +206,7 @@ export function KanbanCard({
               event.dataTransfer.setData("text/plain", card.id);
               onDragStart?.();
             },
-            onDragEnd: () => onDragEnd?.(),
+            onDragEnd: (event: DragEvent<HTMLElement>) => onDragEnd?.(event),
           }
         : {})}
     >

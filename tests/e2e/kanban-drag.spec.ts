@@ -114,7 +114,7 @@ test.describe('D2/D5 — mit der Maus auf eine Spalte mit Ablage-Aktion ziehen',
     }
   });
 
-  test('Loslassen auf einer Spalte ohne Ablage-Aktion ändert nichts', async ({ page }) => {
+  test('Loslassen auf einer Spalte ohne Ablage-Aktion ändert nichts und sagt es', async ({ page }) => {
     const run = Date.now();
     const statusA = await createStatus(`E2E-Drag-NA-${run}`);
     const statusB = await createStatus(`E2E-Drag-NB-${run}`);
@@ -129,9 +129,10 @@ test.describe('D2/D5 — mit der Maus auf eine Spalte mit Ablage-Aktion ziehen',
       await createPool({ name: other, placement: 'board', statusIds: [statusB.id], dropAction: { statusId: statusB.id } });
       await gotoBoard(page);
       await dragCard(page, todo.title, source, noTarget);
-      // Der Browser löst auf einer Spalte ohne Ablage-Aktion kein „drop“ aus: nichts ändert sich,
-      // die Karte springt zurück, der Zustand „Ziehen“ endet.
+      // Der Browser löst auf einer Spalte ohne Ablage-Aktion kein „drop“ aus; das Ende des Ziehens
+      // (`dragend`) sagt es: nichts ändert sich, die Meldung nennt den Grund, der Zustand „Ziehen“ endet.
       await expect(page.locator('.board')).not.toHaveClass(/board--dragging/);
+      await expect(page.locator('.toast')).toContainText('Kein Ablageziel');
       expect((await loadTodoDetail(todo.id)).todo.statusId).toBe(statusA.id);
       await expect(boardColumn(page, source).locator('.kcard', { hasText: todo.title })).toBeVisible();
     } finally {

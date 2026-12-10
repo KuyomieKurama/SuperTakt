@@ -213,6 +213,22 @@ export function BoardScreen() {
     dragStartTimer.current = null;
     setDrag(null);
   }, []);
+  /**
+   * Ende des Ziehens. Ohne Ablage (`dropEffect === "none"`) über einer Spalte ohne Ablage-Aktion
+   * sagt eine Meldung, dass nichts geändert wurde — das `drop`-Ereignis gibt es dort nicht.
+   * (Esc über einer solchen Spalte endet gleich und meldet dasselbe; die Meldung ist nur eine Info.)
+   */
+  const finishDrag = useCallback(
+    (event: { readonly dataTransfer: DataTransfer }) => {
+      const current = drag;
+      endDrag();
+      if (current === null || current.overId === null || event.dataTransfer.dropEffect !== "none") return;
+      const over = columnsOfBoard.find((column) => column.id === current.overId);
+      if (over === undefined || over.id === current.fromColumnId || hasDropAction(over.dropAction)) return;
+      cardDrop.notTarget(current.todo, over);
+    },
+    [cardDrop, columnsOfBoard, drag, endDrag],
+  );
   const dragOver = useCallback((columnId: Id | null) => {
     setDrag((current) => (current === null || current.overId === columnId ? current : { ...current, overId: columnId }));
   }, []);
@@ -221,8 +237,8 @@ export function BoardScreen() {
       const current = drag;
       endDrag();
       if (current === null || column.id === current.fromColumnId) return;
-      // Auf Spalten ohne Ablage-Aktion löst der Browser kein `drop` aus (kein `preventDefault` in
-      // `onDragOver`); der Schutz hier gilt der Vollständigkeit.
+      // Der Browser löst auf Spalten ohne Ablage-Aktion kein `drop` aus (kein `preventDefault` in
+      // `onDragOver`, der Zeiger zeigt „nein“); der Schutz hier gilt der Vollständigkeit.
       if (!hasDropAction(column.dropAction)) return;
       cardDrop.drag(current.todo, column);
     },
@@ -597,7 +613,7 @@ export function BoardScreen() {
                       drag={drag === null ? null : { todoId: drag.todo.id, fromColumnId: drag.fromColumnId, overId: drag.overId }}
                       canMove={dropColumns.some((candidate) => candidate.id !== view.column.id)}
                       onDragStart={startDrag}
-                      onDragEnd={endDrag}
+                      onDragEnd={finishDrag}
                       onDragOver={dragOver}
                       onDropOn={dropOn}
                       onMove={(todo, columnId) => setMoving({ todo, fromColumnId: columnId })}

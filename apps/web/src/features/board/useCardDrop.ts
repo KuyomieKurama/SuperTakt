@@ -104,5 +104,19 @@ export function useCardDrop() {
     [commit, toasts],
   );
 
-  return { commit, drag };
+  /** Loslassen auf einer Spalte ohne Ablage-Aktion: nichts ändert sich, die Meldung sagt warum. */
+  const notTarget = useCallback(
+    (todo: Todo, column: Pool) => {
+      const text = boardTexts();
+      toasts.show({
+        tone: "info",
+        replaceKey: TOAST_KEY,
+        title: text.notTargetTitle,
+        body: text.notTargetBody(quotedName(column.name), quotedName(todo.title)),
+      });
+    },
+    [toasts],
+  );
+
+  return { commit, drag, notTarget };
 }
