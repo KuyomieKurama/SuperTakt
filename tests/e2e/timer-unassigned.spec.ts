@@ -77,7 +77,10 @@ test('"Später zuweisen" keeps the time under Nicht zugeordnet, and the list spl
   const kept = list.entries[0];
   expect(kept?.durationSeconds).toBeGreaterThanOrEqual(2);
 
-  await expect(page.getByRole('link', { name: /nicht zugeordnet/i })).toBeVisible();
+  // The permanent tab carries the counter bubble once the count is above 0 (AC-14).
+  const tab = page.getByRole('navigation', { name: 'Bereiche der Zeiterfassung' }).getByRole('link', { name: /^Nicht zugeordnet, \d+ Zeit/ });
+  await expect(tab).toBeVisible();
+  await expect(tab.locator('.nav__badge')).toHaveText(String(startCount + 1));
   await page.getByRole('button', { name: 'Ansehen' }).click();
   await expect(page.getByRole('heading', { name: 'Nicht zugeordnet' })).toBeVisible();
   await page.getByRole('button', { name: /Zeit vom .* zuweisen/ }).first().click();
@@ -148,4 +151,35 @@ test('the export screen says that unassigned time is not exported', async ({ pag
 
   await page.goto('/#/export');
   await expect(page.getByText(/nicht zugeordnete Zeit(en)? (wird|werden) nicht exportiert/)).toBeVisible();
+});
+
+test('the entry Nicht zugeordnet stays visible at 0 and opens the empty state (AC-14, AC-16)', async ({ page }) => {
+  // The shared database cannot be emptied (unassigned time is never deleted), so only the list answer is
+  // replaced: the screen under test is the real one, the service says "nothing waiting".
+  await page.route(
+    (url) => url.pathname.endsWith('/time-entries/unassigned'),
+    (route) => (route.request().method() === 'GET' ? route.fulfill({ json: { data: { count: 0, entries: [] } } }) : route.continue()),
+  );
+  await gotoTime(page);
+
+  const areas = page.getByRole('navigation', { name: 'Bereiche der Zeiterfassung' });
+  const tab = areas.getByRole('link', { name: 'Nicht zugeordnet, 0 Zeiten' });
+  await expect(tab).toBeVisible();
+  // No bubble at 0, and no stray notice on the time tracking either.
+  await expect(tab.locator('.nav__badge')).toHaveCount(0);
+  await expect(page.getByText(/nicht zugeordnete Zeiten? (wartet|warten)/)).toHaveCount(0);
+
+  await tab.click();
+  await expect(page).toHaveURL(/#\/zeiterfassung\?ansicht=nicht-zugeordnet$/);
+  await expect(page.getByRole('heading', { name: 'Nicht zugeordnet' })).toBeVisible();
+  await expect(page.getByText('Keine nicht zugeordneten Zeiten')).toBeVisible();
+  await expect(page.getByText('Zeit ohne Aufgabe erscheint hier')).toBeVisible();
+  await expect(page.locator('.empty__icon')).toBeVisible();
+  // Still reachable from the empty state itself, and exactly one way back.
+  await expect(areas.getByRole('link', { name: 'Nicht zugeordnet, 0 Zeiten' })).toHaveAttribute('aria-current', 'page');
+  const back = page.getByRole('button', { name: 'Zur Zeiterfassung' });
+  await expect(back).toHaveCount(1);
+  await back.click();
+  await expect(page).toHaveURL(/#\/zeiterfassung$/);
+  await expect(areas.getByRole('link', { name: 'Zeiterfassung' })).toHaveAttribute('aria-current', 'page');
 });
