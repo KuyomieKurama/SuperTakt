@@ -665,10 +665,24 @@ export interface TimeEntry {
 /** Eine laufende Buchung: kein Ende, keine Dauer, nie exportierbar. */
 export interface RunningTimeEntry {
   readonly id: Id;
-  readonly todoId: Id;
+  /** `null`: a timer without a todo (A-6.10). */
+  readonly todoId: Id | null;
   readonly startedAt: Timestamp;
   readonly note: ForeignText;
   readonly source: "timer";
+}
+
+/** Closed time without a todo (A-6.10): not exported until it is assigned. */
+export interface UnassignedTimeEntry {
+  readonly id: Id;
+  readonly todoId: null;
+  readonly startedAt: Timestamp;
+  readonly endedAt: Timestamp;
+  readonly durationSeconds: number;
+  readonly note: ForeignText;
+  readonly source: "timer" | "manual";
+  readonly createdAt: Timestamp;
+  readonly updatedAt: Timestamp;
 }
 
 export interface TimeEntryFilter {

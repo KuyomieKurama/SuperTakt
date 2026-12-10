@@ -1,3 +1,4 @@
+import { assignTexts } from "../features/timer/assignTexts";
 import { Icon, type IconName } from "../shared/ui/Icon";
 import { cx } from "../lib/cx";
 import { handleRouteLinkClick, href, type RouteName } from "./router";
@@ -53,9 +54,11 @@ export interface NavigationProps {
   readonly openTodoCount: number | null;
   /** Zahl noch nicht exportierter Buchungen am Punkt „Export“. */
   readonly openEntryCount: number | null;
+  /** A-6.10 — time without a todo waiting for an assignment, at the point „Zeiterfassung“. */
+  readonly unassignedCount: number | null;
 }
 
-export function Navigation({ active, openTodoCount, openEntryCount, installedVersion, availableVersion, onOpenUpdate }: NavigationProps) {
+export function Navigation({ active, openTodoCount, openEntryCount, unassignedCount, installedVersion, availableVersion, onOpenUpdate }: NavigationProps) {
   const texts = appTexts().nav;
   return (
     <nav className="nav" aria-label={texts.label}>
@@ -68,13 +71,16 @@ export function Navigation({ active, openTodoCount, openEntryCount, installedVer
           const current =
             active === item.route ||
             (item.route === "todos" && active === "todo") ||
+            (item.route === "time" && active === "unassigned") ||
             (item.route === "export" && (active === "bookings" || active === "templates" || active === "exportAudit"));
           const badge =
             item.route === "todos"
               ? openTodoCount
               : item.route === "export"
                 ? openEntryCount
-                : null;
+                : item.route === "time"
+                  ? unassignedCount
+                  : null;
 
           return (
             <li key={item.route} className={cx(
@@ -105,7 +111,9 @@ export function Navigation({ active, openTodoCount, openEntryCount, installedVer
                     <span className="visually-hidden">
                       {item.route === "todos"
                         ? texts.openTodos(formatCount(badge))
-                        : texts.unexportedEntries(formatCount(badge))}
+                        : item.route === "time"
+                          ? assignTexts().tabUnassignedCount(badge)
+                          : texts.unexportedEntries(formatCount(badge))}
                     </span>
                   </span>
                 )}

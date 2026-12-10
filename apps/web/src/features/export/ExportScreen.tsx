@@ -63,6 +63,8 @@ import { AsyncBoundary } from "../../shared/ui/AsyncBoundary";
 import { ScreenBody } from "../../shared/ui/ScreenBody";
 import { ScreenHeader } from "../../shared/ui/ScreenHeader";
 import { ExportTabs } from "./ExportTabs";
+import { listUnassignedTimeEntries } from "../timer/api";
+import { assignTexts } from "../timer/assignTexts";
 import { GroupRowDetail, type TemplateFieldsResult } from "./GroupRowDetail";
 import { ExportRunList } from "./ExportRunList";
 import { RunResult } from "./RunResult";
@@ -462,6 +464,9 @@ export function ExportScreen({ query = {} }: { readonly query?: Readonly<Record<
   }, [totalsState.kind]);
 
   const templates = useAsync(() => listExportTemplates(), [], [version]);
+  // A-6.10, Z7: time without a todo is never exported; the screen says so while there is some.
+  const unassigned = useAsync(() => listUnassignedTimeEntries(), [], [version]);
+  const unassignedCount = unassigned.state.status === "ready" ? unassigned.state.value.count : 0;
 
   /*
    * Die Auswahlliste des Dienstes (E-049). Sie beschriftet Quelle und
@@ -706,6 +711,20 @@ export function ExportScreen({ query = {} }: { readonly query?: Readonly<Record<
         Designs (T-322 4.7, OF-2).
       */}
       <ScreenBody label={text.screenTitle}>
+        {unassignedCount === 0 ? null : (
+          <InlineMessage
+            tone="info"
+            title={assignTexts().exportNotice(unassignedCount)}
+            className="message--inline-action"
+            action={
+              <Button size="sm" variant="secondary" onClick={() => navigate("unassigned")}>
+                {assignTexts().view}
+              </Button>
+            }
+          >
+            {assignTexts().exportNoticeBody}
+          </InlineMessage>
+        )}
         {result === null ? null : (
           <RunResult result={result} rowCount={resultRows} onDismiss={() => setResult(null)} />
         )}

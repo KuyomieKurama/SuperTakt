@@ -1,5 +1,6 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { listTimeEntries } from "../features/bookings/api";
+import { listUnassignedTimeEntries } from "../features/timer/api";
 import {
   listTodos,
 } from "../features/todos/api";
@@ -41,6 +42,7 @@ const ExportAuditScreen = lazy(() => import("../features/export/ExportAuditScree
 const ExportScreen = lazy(() => import("../features/export/ExportScreen").then(module => ({ default: module.ExportScreen })));
 const SettingsScreen = lazy(() => import("../features/settings/SettingsScreen").then(module => ({ default: module.SettingsScreen })));
 const TemplatesScreen = lazy(() => import("../features/export/TemplatesScreen").then(module => ({ default: module.TemplatesScreen })));
+const UnassignedScreen = lazy(() => import("../features/timer/UnassignedScreen").then(module => ({ default: module.UnassignedScreen })));
 const TimeScreen = lazy(() => import("../features/timer/TimeScreen").then(module => ({ default: module.TimeScreen })));
 const TodoDetailScreen = lazy(() => import("../features/todos/TodoDetailScreen").then(module => ({ default: module.TodoDetailScreen })));
 const TodoListScreen = lazy(() => import("../features/todos/TodoListScreen").then(module => ({ default: module.TodoListScreen })));
@@ -350,16 +352,18 @@ function Workspace({
   useDataFreshness(revisit);
 
   const counters = useAsync(async () => {
-    const [todos, entries] = await Promise.all([
+    const [todos, entries, unassigned] = await Promise.all([
       listTodos({ onlyOpen: true }, { limit: 1 }),
       listTimeEntries({ exportStatus: "open" }, { limit: 1 }),
+      listUnassignedTimeEntries(),
     ]);
-    return { openTodos: todos.total, openEntries: entries.total };
+    return { openTodos: todos.total, openEntries: entries.total, unassigned: unassigned.count };
     // Zählt neu, sobald irgendwo etwas geschrieben wurde.
   }, [], [version]);
 
   const openTodoCount = counters.state.status === "ready" ? counters.state.value.openTodos : null;
   const openEntryCount = counters.state.status === "ready" ? counters.state.value.openEntries : null;
+  const unassignedCount = counters.state.status === "ready" ? counters.state.value.unassigned : null;
 
   const texts = appTexts();
   return (
@@ -406,6 +410,7 @@ function Workspace({
           active={route.name}
           openTodoCount={openTodoCount}
           openEntryCount={openEntryCount}
+          unassignedCount={unassignedCount}
         />
       </aside>
 
@@ -478,6 +483,8 @@ function Screen({ route }: { readonly route: Route }) {
       return <BoardScreen />;
     case "time":
       return <TimeScreen />;
+    case "unassigned":
+      return <UnassignedScreen />;
     case "bookings":
       return <ExportScreen query={{ status: "", von: "", bis: "", ...route.query }} />;
     case "export":

@@ -6,12 +6,14 @@ import type {
   RunningTimeEntry,
   TimeEntry,
   Timestamp,
+  UnassignedTimeEntry,
 } from "../../api/types";
 
 /* Was der Dienst über den Timer antwortet                              */
 
 export interface RunningTimerView {
   readonly entry: RunningTimeEntry;
+  /** Empty for a timer without a todo (A-6.10). */
   readonly todoTitle: ForeignText;
   /** Sekunden seit dem Start, zum Zeitpunkt der Anfrage. Vom Dienst gerechnet. */
   readonly elapsedSeconds: number;
@@ -22,7 +24,7 @@ export type StartTimerResult =
   | {
       readonly kind: "started";
       readonly started: RunningTimeEntry;
-      readonly stopped: TimeEntry | null;
+      readonly stopped: TimeEntry | UnassignedTimeEntry | null;
       /** A-2.5: war das Todo erledigt und ist durch den Start wieder aktiv? */
       readonly doneCleared: boolean;
       /** Nur beim Wiederöffnen oder der ersten abgeschlossenen Buchung kann eine Poolbewegung entstehen. */
@@ -48,7 +50,7 @@ export type StopTimerResult =
 /** Der gebuchte Ausgang. Wortgleich an beiden Routen und deshalb einmal. */
 interface RecordedStop {
   readonly kind: "recorded";
-  readonly entry: TimeEntry;
+  readonly entry: TimeEntry | UnassignedTimeEntry;
   /** Wie diese Buchung das Todo durch die Pools bewegt — oder `null`. */
   readonly poolMovement: PoolMovement | null;
 }
@@ -78,7 +80,7 @@ export type OrphanResolution = "book_until_heartbeat" | "discard";
 export interface IdleSession {
   readonly previousPeriods?: readonly Omit<IdleSession, "previousPeriods" | "todoTitle">[];
   readonly id: Id;
-  readonly todoId: Id;
+  readonly todoId: Id | null;
   readonly todoTitle: ForeignText;
   readonly note: ForeignText;
   readonly startedAt: Timestamp;
@@ -96,7 +98,7 @@ export function getRunningTimer(signal?: AbortSignal): Promise<RunningTimerView 
 }
 
 /** Bei laufendem Timer liefert `stopRunning: false` eine Rückfrage mit Status 200. */
-export function startTimer(todoId: Id, stopRunning = false): Promise<StartTimerResult> {
+export function startTimer(todoId: Id | null, stopRunning = false): Promise<StartTimerResult> {
   return request<StartTimerResult>("/timer/start", {
     method: "POST",
     body: { todoId, stopRunning },
@@ -134,3 +136,51 @@ export const getIdleSession = () => request<IdleSession | null>('/timer/idle');
 export const beginIdleSession = (input: { entryId: Id; startedAt: Timestamp; returnedAt?: Timestamp }) => request<IdleSession | null>('/timer/idle/begin', { method: 'POST', body: input });
 export const returnFromIdle = (id: Id, returnedAt?: Timestamp) => request<IdleSession | null>('/timer/idle/return', { method: 'POST', body: { id, ...(returnedAt === undefined ? {} : { returnedAt }) } });
 export const resolveIdleSession = (id: Id, allocations: readonly IdleAllocation[], resume: boolean) => request<IdleResolution>('/timer/idle/resolve', { method: 'POST', body: { id, allocations, resume } });
+
+/* A-6.10 — Zeit ohne Aufgabe                                           */
+
+/** A target: an existing todo, or a new one the service creates in the same step (Z6). */
+export type AssignmentTarget =
+  | { readonly todoId: Id }
+  | { readonly newTodo: { readonly title: string; readonly callNumber: string | null } };
+
+export type AssignmentPart = AssignmentTarget & { readonly seconds: number; readonly note: ForeignText };
+
+export interface UnassignedTimeList {
+  readonly count: number;
+  readonly entries: readonly UnassignedTimeEntry[];
+}
+
+export interface AssignedRunningTimer {
+  readonly running: RunningTimeEntry;
+  readonly todoTitle: ForeignText;
+  readonly doneCleared: boolean;
+  readonly poolMovement: PoolMovement | null;
+}
+
+export type StopAndAssignResult =
+  | { readonly kind: "assigned"; readonly entries: readonly TimeEntry[] }
+  | { readonly kind: "discarded"; readonly reason: "timer_too_short" };
+
+export function assignRunningTimer(target: AssignmentTarget): Promise<AssignedRunningTimer> {
+  return request<AssignedRunningTimer>("/timer/assign", { method: "POST", body: target });
+}
+
+/** `endedAt`: the moment of the stop click; the timer keeps running until this call succeeds. */
+export function stopAndAssignTimer(parts: readonly AssignmentPart[], endedAt?: Timestamp): Promise<StopAndAssignResult> {
+  return request<StopAndAssignResult>("/timer/stop-and-assign", {
+    method: "POST",
+    body: endedAt === undefined ? { parts } : { endedAt, parts },
+  });
+}
+
+export function listUnassignedTimeEntries(signal?: AbortSignal): Promise<UnassignedTimeList> {
+  return request<UnassignedTimeList>("/time-entries/unassigned", { ...(signal === undefined ? {} : { signal }) });
+}
+
+export function assignUnassignedTimeEntry(id: Id, parts: readonly AssignmentPart[]): Promise<{ readonly entries: readonly TimeEntry[] }> {
+  return request<{ readonly entries: readonly TimeEntry[] }>(`/time-entries/unassigned/${encodeURIComponent(id)}/assign`, {
+    method: "POST",
+    body: { parts },
+  });
+}

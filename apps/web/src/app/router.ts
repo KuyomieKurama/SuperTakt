@@ -25,6 +25,8 @@ export type RouteName =
   | "todo"
   | "board"
   | "time"
+  /** A-6.10 — closed time without a todo, waiting for an assignment. */
+  | "unassigned"
   | "bookings"
   | "export"
   /** S-14 — die Vorlagen sind der zweite Bereich des Exports, nicht der Einstellungen. */
@@ -61,6 +63,7 @@ const ROUTE_NAME_BY_NAME: { readonly [Name in RouteName]: Name } = {
   todo: "todo",
   board: "board",
   time: "time",
+  unassigned: "unassigned",
   bookings: "bookings",
   export: "export",
   templates: "templates",
@@ -96,6 +99,7 @@ const SEGMENT: Readonly<Record<RouteName, string>> = {
   todo: "todos",
   board: "kanban",
   time: "zeiterfassung",
+  unassigned: "zeiterfassung/nicht-zugeordnet",
   bookings: "export",
   export: "export",
   // Zwei Segmente, weil S-14 zum Export gehört und nicht neben ihn: Die
@@ -147,7 +151,7 @@ export function parseRoute(hash: string): Route {
     case "kanban":
       return { name: "board", id: null, query };
     case "zeiterfassung":
-      return { name: "time", id: null, query };
+      return tail === "nicht-zugeordnet" ? { name: "unassigned", id: null, query } : { name: "time", id: null, query };
     case "buchungen":
       return { name: "export", id: null, query: { status: "", von: "", bis: "", ...query } };
     case "export":

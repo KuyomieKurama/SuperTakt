@@ -31,7 +31,7 @@ export function parseIdleDuration(value: string): number | null {
 export function IdleRecovery({ session, changed, running, resumeAfter = false }: { readonly session: IdleSession; readonly changed: () => void; readonly running: boolean; readonly resumeAfter?: boolean }) {
   const [open, setOpen] = useState(true);
   const [mode, setMode] = useState<Mode>('break');
-  const [rows, setRows] = useState<Row[]>([{ key: 0, todoId: session.todoId, title: session.todoTitle, duration: '', note: session.note }]);
+  const [rows, setRows] = useState<Row[]>([{ key: 0, todoId: session.todoId ?? '', title: session.todoTitle, duration: '', note: session.note }]);
   const sequence = useRef(1);
   const mutation = useMutation();
   const toasts = useToasts();

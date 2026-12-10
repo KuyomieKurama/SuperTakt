@@ -6,6 +6,7 @@ import { href, navigate } from "../../app/router";
 import { useTimer } from "./TimerContext";
 import { Foreign } from "../../shared/ui/Foreign";
 import { timerTexts } from "./texts";
+import { assignTexts } from "./assignTexts";
 
 /**
  * Takt — der Timer in der Kopfleiste (A-13.4).
@@ -46,6 +47,17 @@ export function TimerBar() {
         >
           {text.recordTime}
         </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          iconStart="play"
+          loading={timer.starting}
+          disabled={timer.starting}
+          aria-label={assignTexts().startWithoutTodoLabel}
+          onClick={timer.startWithoutTodo}
+        >
+          {timer.starting ? assignTexts().starting : assignTexts().startWithoutTodo}
+        </Button>
       </div>
     );
   }
@@ -66,12 +78,24 @@ export function TimerBar() {
         actionStyle="labelled"
         display={formatStopwatch(timer.elapsedSeconds)}
         detail={text.since(formatTime(running.entry.startedAt))}
-        actionTitle={running.todoTitle}
+        {...(running.entry.todoId === null ? {} : { actionTitle: running.todoTitle })}
         trailing={
-          <a className="timerbar__todo truncate" href={href("todo", running.entry.todoId)}>
-            <span className="visually-hidden">{text.timerRunsOn}</span>
-            <Foreign value={running.todoTitle} />
-          </a>
+          running.entry.todoId === null ? (
+            <>
+              <span className="timerbar__todo truncate">
+                <span className="visually-hidden">{text.timerRunsOn}</span>
+                {assignTexts().withoutTodo}
+              </span>
+              <Button size="sm" variant="secondary" onClick={timer.assignRunning}>
+                {assignTexts().assignTodo}
+              </Button>
+            </>
+          ) : (
+            <a className="timerbar__todo truncate" href={href("todo", running.entry.todoId)}>
+              <span className="visually-hidden">{text.timerRunsOn}</span>
+              <Foreign value={running.todoTitle} />
+            </a>
+          )
         }
         onStop={timer.requestStop}
       />

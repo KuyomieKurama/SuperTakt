@@ -10,16 +10,19 @@ import {
 } from "react";
 import { errorCode, errorMessage, isServiceError } from "../../api/client";
 import {
+  assignRunningTimer,
   getOrphanedTimer,
   getRunningTimer,
   resolveOrphanedTimer,
   startTimer,
+  stopAndAssignTimer,
   stopTimer,
   touchTimerHeartbeat,
   type OrphanedTimerView,
   type RunningTimerView,
 } from "./api";
 import type { ForeignText, Id } from "../../api/types";
+import type { AssignmentPart, AssignmentTarget } from "./api";
 import { getTodo } from "../todos/api";
 import { FormDialog, TextField } from "../../shared/ui/FormDialog";
 import { NoteField } from "../../shared/ui/NoteField";
@@ -50,6 +53,8 @@ import { useIdleTimer } from "./useIdleTimer";
 import { IdleRecovery } from "./IdleRecovery";
 import { stopMessage } from "./stopMessage";
 import { useReactivation } from "./useReactivation";
+import { AssignDialog } from "./AssignTimeDialog";
+import { assignTexts } from "./assignTexts";
 import { taskbarState, useTaskbarSignal } from "./taskbarSignal";
 import { Button } from "../../shared/ui/Primitives";
 import { Icon } from "../../shared/ui/Icon";
@@ -89,10 +94,16 @@ export interface TimerApi {
   /** Sekunden seit dem Start, fortgezählt. Nur für die Anzeige. */
   readonly elapsedSeconds: number;
   readonly loading: boolean;
+  /** A start without a todo is on its way (A-6.10): the bar button shows its busy state. */
+  readonly starting: boolean;
   /** Läuft der Timer auf genau diesem Todo? */
   readonly isRunningFor: (todoId: Id) => boolean;
   /** I-04 — startet den Timer. Kümmert sich um A-6.8 und A-2.5 selbst. */
   readonly start: (todoId: Id, todoTitle: ForeignText) => void;
+  /** A-6.10, Z1 — startet einen Timer ohne Aufgabe; A-6.8 gilt wie beim Start auf einem Todo. */
+  readonly startWithoutTodo: () => void;
+  /** A-6.10, Z2 — öffnet den Zuweisungsdialog für den laufenden Timer ohne Aufgabe. */
+  readonly assignRunning: () => void;
   /** A-22.1 — fragt je nach Einstellung nach der Leistung oder stoppt direkt. */
   readonly requestStop: () => void;
   /** Startet oder stoppt, je nachdem was gerade gilt. */
@@ -200,6 +211,11 @@ export function useTimer(): TimerApi {
   return api;
 }
 
+/** The timestamp `seconds` after `startedAt`, in the exact form the service accepts for a named end. */
+function secondsAfter(startedAt: string, seconds: number): string {
+  return new Date(Date.parse(startedAt) + seconds * 1000).toISOString().replace(".000Z", "Z");
+}
+
 const HEARTBEAT_MS = 45_000;
 const POLL_MS = 60_000;
 
@@ -209,7 +225,8 @@ interface Anchor {
 }
 
 interface StartConflict {
-  readonly todoId: Id;
+  /** `null`: the timer to start has no todo (A-6.10). */
+  readonly todoId: Id | null;
   readonly todoTitle: ForeignText;
   readonly runningTitle: ForeignText;
 }
@@ -232,7 +249,17 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
   const [stopEnd, setStopEnd] = useState<EndQuestion | null>(null);
   /** With the Leistung prompt off, the long-stop dialog asks only for the end (A-22). */
   const [stopAsksNote, setStopAsksNote] = useState(true);
+  /**
+   * A-6.10: the assignment dialog. While it is open the timer keeps running. `endedAt` is the moment of the
+   * stop click, fixed at whole seconds after the start so the parts add up to exactly the booked duration.
+   */
+  const [assignOpen, setAssignOpen] = useState<
+    | { readonly mode: "running" }
+    | { readonly mode: "stop"; readonly seconds: number; readonly endedAt: string; readonly note: ForeignText; readonly askForNote: boolean }
+    | null
+  >(null);
   const [busy, setBusy] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [dialogError, setDialogError] = useState<DialogFailure | null>(null);
 
   const [conflict, setConflict] = useState<StartConflict | null>(null);
@@ -269,18 +296,18 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
 
   const idleChanged = useCallback(() => { refresh(); bump(); }, [refresh, bump]);
   const idle = useIdleTimer({ running, enabled: idleDetectionEnabled, thresholdMinutes: idleThresholdMinutes,
-    blocked: busy || stopOpen || conflict !== null || orphan !== null, changed: idleChanged });
+    blocked: busy || stopOpen || assignOpen !== null || conflict !== null || orphan !== null, changed: idleChanged });
   const pausedForIdle = idle.session !== null;
   // REQ-034/035: Das Zeichen am Taskleisten-/Dock-Symbol folgt der Kopfzeile (läuft = true; pausiert oder keiner = false).
   const taskbar = useTaskbarSignal(taskbarState({ loading, hasRunningTimer: running !== null, pausedForIdle }), pausedForIdle);
   const actionPending = useRef(false);
   const guardIdle = useCallback((action: () => void) => {
-    if (actionPending.current || busy || stopOpen || conflict !== null || orphan !== null) return;
+    if (actionPending.current || busy || stopOpen || assignOpen !== null || conflict !== null || orphan !== null) return;
     actionPending.current = true;
     void idle.check().then(pending => { if (pending === null) action(); })
       .catch((cause: unknown) => toasts.failure(timerTexts().checkFailed, errorMessage(cause), isServiceError(cause)))
       .finally(() => { actionPending.current = false; });
-  }, [idle.check, busy, stopOpen, conflict, orphan, toasts]);
+  }, [idle.check, busy, stopOpen, assignOpen, conflict, orphan, toasts]);
 
   useEffect(() => {
     refresh();
@@ -354,6 +381,15 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
       refresh();
       bump();
 
+      if (current.entry.todoId === null) {
+        toasts.show(
+          result.kind === "discarded"
+            ? { tone: "info", title: timerTexts().nothingBooked, body: assignTexts().underOneSecond }
+            : { tone: "success", title: assignTexts().savedForLater, body: assignTexts().savedForLaterBody(formatDuration(result.entry.durationSeconds)) },
+        );
+        return true;
+      }
+
       if (result.kind === "discarded") {
         /*
           Kein Bewegungssatz, und zwar nicht aus Nachlässigkeit: Ohne Buchung
@@ -393,6 +429,32 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
     const current = runningRef.current;
     if (current === null || directStopPending.current || busy || stopOpen || conflict !== null) return;
     const askEnd = exceedsBookingLimit(elapsedRef.current);
+    if (current.entry.todoId === null) {
+      // A-6.10, Z3: no todo to look at. Over 24 hours the end question comes first, so the time lands under "Nicht zugeordnet".
+      const seconds = elapsedRef.current;
+      if (askEnd || seconds < 1) {
+        if (askEnd) openStopDialog(current, true, false);
+        else {
+          directStopPending.current = true;
+          setBusy(true);
+          void performStop(current.entry.note)
+            .catch((cause: unknown) => toasts.failure(timerTexts().stopFailed, errorMessage(cause), isServiceError(cause)))
+            .finally(() => {
+              directStopPending.current = false;
+              setBusy(false);
+            });
+        }
+        return;
+      }
+      setAssignOpen({
+        mode: "stop",
+        seconds,
+        endedAt: secondsAfter(current.entry.startedAt, seconds),
+        note: current.entry.note,
+        askForNote: promptOnTimerStop,
+      });
+      return;
+    }
     setBusy(true);
     void getTodo(current.entry.todoId)
       .then(({ todo }) => {
@@ -543,7 +605,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
     /* Schritt 3 — der Start. Ab hier meldet nur noch der Stapel. */
     const failed = (detail: string) => {
       toasts.failure(
-        timerTexts().switchStartFailed(quotedName(pending.todoTitle)),
+        timerTexts().switchStartFailed(pending.todoId === null ? assignTexts().withoutTodo : quotedName(pending.todoTitle)),
         timerTexts().switchStartFailedBody(detail),
       );
     };
@@ -554,6 +616,12 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
         return;
       }
       taskbar.release(true); // REQ-035 T2a: der Wechsel ist mit der Antwort des Starts vollzogen
+      if (pending.todoId === null) {
+        refresh();
+        bump();
+        toasts.show({ tone: "success", title: assignTexts().startedWithoutTodo, body: assignTexts().startedWithoutTodoBody });
+        return;
+      }
       announceStart(
         pending.todoId,
         pending.todoTitle,
@@ -563,7 +631,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
     } catch (cause) {
       failed(errorMessage(cause));
     }
-  }, [announceStart, performStop, refresh, taskbar, toasts]);
+  }, [announceStart, bump, performStop, refresh, taskbar, toasts]);
 
   /**
    * REQ-035 T2a — kein Flackern beim Wechsel A → B, ohne Zeitverzögerung: Zwischen Stopp und Start ist für einen
@@ -597,9 +665,10 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
   /* Starten                                                           */
 
   const start = useCallback(
-    (todoId: Id, todoTitle: ForeignText) => {
+    (todoId: Id | null, todoTitle: ForeignText) => {
       if (directStopPending.current || runningRef.current?.entry.todoId === todoId) return;
       directStopPending.current = true;
+      if (todoId === null) setStarting(true);
       void (async () => {
         try {
           const result = await startTimer(todoId, false);
@@ -618,15 +687,22 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
             return;
           }
           taskbar.confirm(true); // REQ-035 T2a: gleich nach der Antwort des Dienstes
+          if (todoId === null) {
+            refresh();
+            bump();
+            toasts.show({ tone: "success", title: assignTexts().startedWithoutTodo, body: assignTexts().startedWithoutTodoBody });
+            return;
+          }
           announceStart(todoId, todoTitle, result.doneCleared, result.poolMovement);
         } catch (cause) {
           toasts.failure(timerTexts().startFailed, errorMessage(cause), isServiceError(cause));
         } finally {
           directStopPending.current = false;
+          setStarting(false);
         }
       })();
     },
-    [announceStart, performSwitch, promptOnTimerStop, taskbar, toasts],
+    [announceStart, bump, performSwitch, promptOnTimerStop, refresh, taskbar, toasts],
   );
 
   const toggle = useCallback(
@@ -635,6 +711,68 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
       else start(todoId, todoTitle);
     },
     [requestStop, start],
+  );
+
+  /* A-6.10 — Zuweisen                                                */
+
+  const assignRunning = useCallback(() => {
+    if (runningRef.current?.entry.todoId === null) setAssignOpen({ mode: "running" });
+  }, []);
+
+  /** Z2 — the timer keeps running, now on the target; nothing is stopped and no time is lost. */
+  const submitRunningAssignment = useCallback(
+    async (parts: readonly AssignmentPart[]) => {
+      const part = parts[0];
+      if (part === undefined) return;
+      const target: AssignmentTarget = "todoId" in part ? { todoId: part.todoId } : { newTodo: part.newTodo };
+      const result = await assignRunningTimer(target);
+      setAssignOpen(null);
+      refresh();
+      bump();
+      if (result.doneCleared) {
+        announceStart(result.running.todoId as Id, result.todoTitle, true, result.poolMovement);
+        return;
+      }
+      toasts.show({
+        tone: "success",
+        title: assignTexts().timerAssigned,
+        body: assignTexts().timerAssignedBody(quotedName(result.todoTitle)),
+      });
+    },
+    [announceStart, bump, refresh, toasts],
+  );
+
+  /** Z3 — stop and distribute in one call; a refusal leaves the timer running. */
+  const submitStopAssignment = useCallback(
+    async (parts: readonly AssignmentPart[], endedAt: string) => {
+      const result = await stopAndAssignTimer(parts, endedAt);
+      taskbar.confirm(false);
+      runningRef.current = null;
+      setRunning(null);
+      setAnchor(null);
+      setAssignOpen(null);
+      refresh();
+      bump();
+      toasts.show(
+        result.kind === "discarded"
+          ? { tone: "info", title: timerTexts().nothingBooked, body: assignTexts().underOneSecond }
+          : {
+              tone: "success",
+              title: assignTexts().assignedTitle,
+              body: assignTexts().assignedBody(result.entries.length, formatDuration(result.entries.reduce((sum, entry) => sum + entry.durationSeconds, 0))),
+            },
+      );
+    },
+    [bump, refresh, taskbar, toasts],
+  );
+
+  /** „Später zuweisen“ — the plain stop; the time waits under „Nicht zugeordnet“. */
+  const stopForLater = useCallback(
+    async (endedAt: string, note: ForeignText) => {
+      await performStop(note, endedAt);
+      setAssignOpen(null);
+    },
+    [performStop],
   );
 
   /* E-036 — die verwaiste Buchung                                     */
@@ -721,8 +859,11 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
       running: visibleRunning,
       elapsedSeconds: pausedForIdle ? 0 : elapsedSeconds,
       loading,
+      starting,
       isRunningFor,
       start: (id, title) => guardIdle(() => start(id, title)),
+      startWithoutTodo: () => guardIdle(() => start(null, "" as ForeignText)),
+      assignRunning: () => guardIdle(assignRunning),
       requestStop: () => guardIdle(requestStop),
       toggle: (id, title) => guardIdle(() => toggle(id, title)),
       refresh,
@@ -735,8 +876,10 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
       pausedForIdle,
       elapsedSeconds,
       loading,
+      starting,
       isRunningFor,
       start,
+      assignRunning,
       requestStop,
       toggle,
       refresh,
@@ -755,13 +898,28 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
       {idle.session === null ? null : <IdleRecovery key={idle.session.previousPeriods?.[0]?.id ?? idle.session.id} session={idle.session} changed={idle.refresh} running={false} resumeAfter />}
       <div role="alert">{idle.error === null ? null : <aside className="idle-reminder">{text.idleCheckFailed}<ServiceText text={idle.error} fromService={idle.errorFromService} /><Button onClick={idle.refresh}>{text.checkAgain}</Button></aside>}</div>
 
+      <AssignDialog
+        source={
+          assignOpen === null
+            ? null
+            : assignOpen.mode === "running"
+              ? { mode: "running", seconds: 0 }
+              : { mode: "stop", seconds: assignOpen.seconds, note: assignOpen.note }
+        }
+        askForNote={assignOpen?.mode === "stop" && assignOpen.askForNote}
+        onSubmit={(parts) => (assignOpen?.mode === "stop" ? submitStopAssignment(parts, assignOpen.endedAt) : submitRunningAssignment(parts))}
+        {...(assignOpen?.mode === "stop" ? { onLater: () => stopForLater(assignOpen.endedAt, assignOpen.note) } : {})}
+        onCancel={() => setAssignOpen(null)}
+        onAlreadyAssigned={() => setAssignOpen(null)}
+      />
+
       <FormDialog
         open={stopOpen}
         title={text.stopTitle}
         description={
           running === null
             ? undefined
-            : text.runningFor(formatStopwatch(elapsedSeconds), quotedName(running.todoTitle))
+            : text.runningFor(formatStopwatch(elapsedSeconds), running.entry.todoId === null ? assignTexts().withoutTodo : quotedName(running.todoTitle))
         }
         submitLabel={text.stopAndBook}
         cancelLabel={text.keepRunning}
@@ -806,7 +964,11 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
         description={
           conflict === null
             ? undefined
-            : text.switchLead(quotedName(conflict.runningTitle), quotedName(conflict.todoTitle))
+            : conflict.todoId === null
+              ? assignTexts().switchToWithoutTodo(quotedName(conflict.runningTitle))
+              : runningRef.current?.entry.todoId === null
+                ? assignTexts().switchLeadWithoutTodo(quotedName(conflict.todoTitle))
+                : text.switchLead(quotedName(conflict.runningTitle), quotedName(conflict.todoTitle))
         }
         submitLabel={text.stopAndSwitch}
         cancelLabel={labels().cancel}
