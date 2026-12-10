@@ -12,7 +12,6 @@ import type {
   PoolMovement,
   StatusId,
   TagId,
-  Timestamp,
   Todo,
   TodoId,
 } from '@takt/domain';
@@ -53,7 +52,6 @@ import {
   readJson,
   readPagination,
   textSchema,
-  timestampSchema,
   titleSchema,
   toFieldErrors,
 } from '../../http/input.ts';
