@@ -890,6 +890,58 @@ const pairs = [
   { group: "Prioritaet (REQ-038)", fg: "--text-on-solid", bg: "--prio-magenta", min: 3, presets: true, note: "Haken im Farbfeld magenta" },
   { group: "Prioritaet (REQ-038)", fg: "--text-on-solid", bg: "--prio-purple", min: 3, presets: true, note: "Haken im Farbfeld purple" },
   { group: "Prioritaet (REQ-038)", fg: "--border-strong", bg: "--bg-subtle", min: 1, presets: true, note: "Gepunktete Linie der Nicht-Ablageziele — Zierde, Text und Symbol tragen die Auskunft" },
+  // Tag-Farbe (REQ-039 T4): der Punkt vor dem Namen, der Zaehler-Punkt an Karte/Liste, das Baumsymbol und das
+  // Farbfeld im Detail sind Grafikobjekte (SC 1.4.11, 3:1) auf jeder Flaeche, auf der eine Marke steht. Der Text der
+  // Marke bleibt unveraendert (Name in --text-secondary auf --bg-subtle, 4,5:1, schon oben gemessen); die Farbe
+  // tritt nie an seine Stelle und faerbt ihn nicht. `presets: true` misst jedes Paar in allen Theme-Laeufen.
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-blue", bg: "--bg-surface", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld blue auf Karte/Popover, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-blue", bg: "--bg-subtle", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld blue auf Marke/Spalte/Listenzeile, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-blue", bg: "--bg-canvas", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld blue auf Seitengrund, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-blue", bg: "--bg-hover", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld blue auf Zeile oder Vorschlag unter dem Zeiger, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-blue", bg: "--bg-selected", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld blue auf gewaehlte Baumzeile oder gewaehlter Vorschlag, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-teal", bg: "--bg-surface", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld teal auf Karte/Popover, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-teal", bg: "--bg-subtle", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld teal auf Marke/Spalte/Listenzeile, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-teal", bg: "--bg-canvas", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld teal auf Seitengrund, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-teal", bg: "--bg-hover", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld teal auf Zeile oder Vorschlag unter dem Zeiger, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-teal", bg: "--bg-selected", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld teal auf gewaehlte Baumzeile oder gewaehlter Vorschlag, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-green", bg: "--bg-surface", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld green auf Karte/Popover, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-green", bg: "--bg-subtle", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld green auf Marke/Spalte/Listenzeile, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-green", bg: "--bg-canvas", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld green auf Seitengrund, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-green", bg: "--bg-hover", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld green auf Zeile oder Vorschlag unter dem Zeiger, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-green", bg: "--bg-selected", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld green auf gewaehlte Baumzeile oder gewaehlter Vorschlag, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-ochre", bg: "--bg-surface", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld ochre auf Karte/Popover, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-ochre", bg: "--bg-subtle", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld ochre auf Marke/Spalte/Listenzeile, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-ochre", bg: "--bg-canvas", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld ochre auf Seitengrund, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-ochre", bg: "--bg-hover", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld ochre auf Zeile oder Vorschlag unter dem Zeiger, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-ochre", bg: "--bg-selected", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld ochre auf gewaehlte Baumzeile oder gewaehlter Vorschlag, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-orange", bg: "--bg-surface", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld orange auf Karte/Popover, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-orange", bg: "--bg-subtle", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld orange auf Marke/Spalte/Listenzeile, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-orange", bg: "--bg-canvas", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld orange auf Seitengrund, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-orange", bg: "--bg-hover", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld orange auf Zeile oder Vorschlag unter dem Zeiger, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-orange", bg: "--bg-selected", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld orange auf gewaehlte Baumzeile oder gewaehlter Vorschlag, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-red", bg: "--bg-surface", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld red auf Karte/Popover, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-red", bg: "--bg-subtle", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld red auf Marke/Spalte/Listenzeile, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-red", bg: "--bg-canvas", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld red auf Seitengrund, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-red", bg: "--bg-hover", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld red auf Zeile oder Vorschlag unter dem Zeiger, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-red", bg: "--bg-selected", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld red auf gewaehlte Baumzeile oder gewaehlter Vorschlag, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-magenta", bg: "--bg-surface", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld magenta auf Karte/Popover, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-magenta", bg: "--bg-subtle", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld magenta auf Marke/Spalte/Listenzeile, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-magenta", bg: "--bg-canvas", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld magenta auf Seitengrund, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-magenta", bg: "--bg-hover", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld magenta auf Zeile oder Vorschlag unter dem Zeiger, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-magenta", bg: "--bg-selected", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld magenta auf gewaehlte Baumzeile oder gewaehlter Vorschlag, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-purple", bg: "--bg-surface", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld purple auf Karte/Popover, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-purple", bg: "--bg-subtle", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld purple auf Marke/Spalte/Listenzeile, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-purple", bg: "--bg-canvas", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld purple auf Seitengrund, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-purple", bg: "--bg-hover", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld purple auf Zeile oder Vorschlag unter dem Zeiger, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-purple", bg: "--bg-selected", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld purple auf gewaehlte Baumzeile oder gewaehlter Vorschlag, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--text-on-solid", bg: "--prio-blue", min: 3, presets: true, note: "Haken im gewaehlten Tag-Punkt blue" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--text-on-solid", bg: "--prio-teal", min: 3, presets: true, note: "Haken im gewaehlten Tag-Punkt teal" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--text-on-solid", bg: "--prio-green", min: 3, presets: true, note: "Haken im gewaehlten Tag-Punkt green" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--text-on-solid", bg: "--prio-ochre", min: 3, presets: true, note: "Haken im gewaehlten Tag-Punkt ochre" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--text-on-solid", bg: "--prio-orange", min: 3, presets: true, note: "Haken im gewaehlten Tag-Punkt orange" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--text-on-solid", bg: "--prio-red", min: 3, presets: true, note: "Haken im gewaehlten Tag-Punkt red" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--text-on-solid", bg: "--prio-magenta", min: 3, presets: true, note: "Haken im gewaehlten Tag-Punkt magenta" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--text-on-solid", bg: "--prio-purple", min: 3, presets: true, note: "Haken im gewaehlten Tag-Punkt purple" },
 ];
 
 /* Ausfuehrung                                                         */
@@ -907,14 +959,17 @@ const themeBaseTokens = parseDeclarations(
     ':root[data-design-theme]:not([data-design-theme="classic"]):not([data-design-theme="clear"])',
   ),
 );
-const priorityPairs = pairs.filter((pair) => /--prio-/.test(`${pair.fg} ${pair.bg}`));
+const priorityPairs = pairs.filter(
+  (pair) => /--prio-/.test(`${pair.fg} ${pair.bg}`) && pair.group.startsWith("Prioritaet"),
+);
+const tagColorPairs = pairs.filter((pair) => pair.group.startsWith("Tag-Farbe"));
 const statusPairs = pairs.filter((pair) => /--(info|success|warning|danger)-/.test(`${pair.fg} ${pair.bg}`));
 /**
  * Design-Themes leiten Statusfarben ab; Prioritätsfarben bleiben feste, für hell
  * und dunkel getrennte Palettenwerte. Beide Gruppen müssen in jeder Preset-Variante
  * gegen deren tatsächlich abgeleitete Flächen gemessen werden.
  */
-const presetPairs = [...statusPairs, ...priorityPairs];
+const presetPairs = [...statusPairs, ...priorityPairs, ...tagColorPairs];
 
 /** Liest die Presets und die passende helle/dunkle Variante jeder Theme-Datei. */
 for (const filename of readdirSync(themeDirectory).filter((entry) => entry.endsWith(".css") && entry !== "classic.css")) {
@@ -1514,6 +1569,33 @@ probe("alle Prioritaetspaare werden in jedem der 27 Themes gemessen (REQ-038 P4)
     }
   }
   return `${themes.length} Themes × ${priorityPairs.length} Prioritaetspaare`;
+});
+
+probe("alle Tag-Farbpaare werden in jedem der 27 Themes gemessen (REQ-039 T4)", () => {
+  expect(themes.length === 27, `erwartet 27 Theme-Varianten, gefunden ${themes.length}`);
+  expect(tagColorPairs.length === 48, `erwartet 48 Tag-Farbpaare, gefunden ${tagColorPairs.length}`);
+  for (const theme of themes) {
+    for (const pair of tagColorPairs) {
+      const value = measure(theme.tokens, pair, `Tag-Farbe ${theme.label}`);
+      expect(value >= pair.min, `${theme.label}: ${pair.fg} auf ${pair.bg} misst nur ${value.toFixed(2)}:1`);
+    }
+  }
+  return `${themes.length} Themes × ${tagColorPairs.length} Tag-Farbpaare`;
+});
+
+probe("eine zu helle Tag-Farbe im hellen und eine zu dunkle im dunklen Thema wird rot (REQ-039 T4)", () => {
+  const found = [];
+  for (const [label, tokens, broken] of [
+    ["hell", lightTokens, "#ffd0d0"],
+    ["dunkel", darkTokens, "#401010"],
+  ]) {
+    const changed = new Map(tokens);
+    changed.set("--prio-red", broken);
+    const failed = tagColorPairs.filter((pair) => measure(changed, pair, `Gegenprobe ${label}`) < pair.min);
+    expect(failed.length > 0, `${label}: eine unbrauchbare Tag-Farbe laesst alle Tag-Paare gruen`);
+    found.push(`${label} ${failed.length} Paare rot`);
+  }
+  return found.join("; ");
 });
 
 probe("eine zu helle Prioritaetsfarbe im hellen und eine zu dunkle im dunklen Thema wird rot (REQ-038 P4)", () => {

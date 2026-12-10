@@ -3,6 +3,7 @@ import { Combobox as Ark, createListCollection } from "@ark-ui/react/combobox";
 import { Portal } from "@ark-ui/react/portal";
 import { normalizeTagName, tagNameKey } from "@takt/domain";
 import type { ForeignText, Id } from "../../api/types";
+import { isPaletteColor } from "@takt/domain";
 import { useStructure, type TagInfo } from "../../app/StructureContext";
 import { href } from "../../app/router";
 import { cx } from "../../lib/cx";
@@ -82,6 +83,8 @@ interface Suggestion {
   readonly label: ForeignText;
   readonly path: readonly ForeignText[];
   readonly isDefault: boolean;
+  /** Paletten-Schlüssel des Tags (REQ-039); steht als Punkt vor dem Namen. */
+  readonly color: string | null;
 }
 
 interface TagInputBaseProps {
@@ -194,6 +197,7 @@ export function TagCombobox(props: TagComboboxProps) {
         label: info.tag.name,
         path: info.path,
         isDefault: defaultTagIds.has(info.tag.id),
+        color: info.tag.color,
       })),
     };
   }, [allTags, query, defaultTagIds]);
@@ -207,7 +211,7 @@ export function TagCombobox(props: TagComboboxProps) {
     allowCreate && pendingName.length > 0 && exactMatch === undefined && !alreadyPending;
 
   const createItem = useMemo<Suggestion>(
-    () => ({ value: NEW_TAG_VALUE, label: pendingName, path: [], isDefault: false }),
+    () => ({ value: NEW_TAG_VALUE, label: pendingName, path: [], isDefault: false, color: null }),
     [pendingName],
   );
 
@@ -262,6 +266,7 @@ export function TagCombobox(props: TagComboboxProps) {
               label={info?.tag.name ?? tagTexts().unknownTag}
               {...(info === undefined ? {} : { path: info.path })}
               size="sm"
+              color={info?.tag.color ?? null}
               isDefault={defaultTagIds.has(id)}
               disabled={disabled}
               onRemove={() => onChange(value.filter((other) => other !== id))}
@@ -357,7 +362,11 @@ export function TagCombobox(props: TagComboboxProps) {
                   </Ark.ItemGroupLabel>
                   {suggestions.map((item) => (
                     <Ark.Item key={item.value} item={item} className="combobox__option">
-                      <span className="combobox__option-dot" aria-hidden />
+                      <span
+                        className="combobox__option-dot"
+                        aria-hidden
+                        {...(item.color !== null && isPaletteColor(item.color) ? { "data-tag-color": item.color } : {})}
+                      />
                       <span className="combobox__option-text">
                         <Ark.ItemText className="combobox__option-label">
                           {item.path.length > 0 ? (

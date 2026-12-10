@@ -1,4 +1,4 @@
-import type { ForeignText, Id, TagFolderNode, TagTree } from "../../api/types";
+import type { ForeignText, Id, Tag, TagFolderNode, TagTree } from "../../api/types";
 import type { TagTreeNode } from "./TagTree";
 import { tagTexts } from "./texts";
 
@@ -28,6 +28,8 @@ export type Selection =
       readonly id: Id;
       readonly name: ForeignText;
       readonly folderId: Id | null;
+      readonly color: Tag["color"];
+      readonly legacyColor: ForeignText | null;
     }
   | null;
 
@@ -39,13 +41,13 @@ export function toTreeNodes(tree: TagTree): readonly TagTreeNode[] {
     tagCount: countTags(node),
     children: [
       ...node.subfolders.map(folderNode),
-      ...node.tags.map<TagTreeNode>((tag) => ({ id: tag.id, label: tag.name, kind: "tag" })),
+      ...node.tags.map<TagTreeNode>((tag) => ({ id: tag.id, label: tag.name, kind: "tag", color: tag.color })),
     ],
   });
 
   return [
     ...tree.rootFolders.map(folderNode),
-    ...tree.rootTags.map<TagTreeNode>((tag) => ({ id: tag.id, label: tag.name, kind: "tag" })),
+    ...tree.rootTags.map<TagTreeNode>((tag) => ({ id: tag.id, label: tag.name, kind: "tag", color: tag.color })),
   ];
 }
 
@@ -55,7 +57,7 @@ function countTags(node: TagFolderNode): number {
 
 export function findSelection(tree: TagTree, id: Id): Selection {
   for (const tag of tree.rootTags) {
-    if (tag.id === id) return { kind: "tag", id, name: tag.name, folderId: null };
+    if (tag.id === id) return { kind: "tag", id, name: tag.name, folderId: null, color: tag.color, legacyColor: tag.legacyColor };
   }
   const walk = (nodes: readonly TagFolderNode[], parentId: Id | null): Selection => {
     for (const node of nodes) {
@@ -64,7 +66,7 @@ export function findSelection(tree: TagTree, id: Id): Selection {
       }
       for (const tag of node.tags) {
         if (tag.id === id) {
-          return { kind: "tag", id, name: tag.name, folderId: node.folder.id };
+          return { kind: "tag", id, name: tag.name, folderId: node.folder.id, color: tag.color, legacyColor: tag.legacyColor };
         }
       }
       const deeper = walk(node.subfolders, node.folder.id);

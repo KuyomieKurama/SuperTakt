@@ -51,6 +51,8 @@ import { Foreign } from "../../shared/ui/Foreign";
 export interface KanbanTagRef {
   readonly label: ForeignText;
   readonly path?: readonly ForeignText[];
+  /** Paletten-Schlüssel (REQ-039); die Karte zeigt ihn als Punkt am Zähler. */
+  readonly color?: PriorityColor | null;
 }
 
 /**
@@ -247,7 +249,7 @@ export function KanbanCard({
               <Foreign value={card.priority.name} />
             </span>
           ) : null}
-          <TodoTagsCell count={card.tagCount ?? card.tags.length} tags={card.tags.map(tag => ({ name: tag.label, path: tag.path ?? [] }))} open={tagsOpen} onOpenChange={setTagsOpen} />
+          <TodoTagsCell count={card.tagCount ?? card.tags.length} tags={card.tags.map(tag => ({ name: tag.label, path: tag.path ?? [], color: tag.color ?? null }))} open={tagsOpen} onOpenChange={setTagsOpen} />
         </div>
 
         {others.length > 0 ? (

@@ -570,7 +570,7 @@ export function TodoListScreen({ query }: TodoListScreenProps) {
                       const info = structure.tagInfo(id);
                       return info === undefined
                         ? { name: text.unknown, path: [] }
-                        : { name: info.tag.name, path: info.path };
+                        : { name: info.tag.name, path: info.path, color: info.tag.color };
                     }),
                     menu: rowMenu(todo),
                     onToggleDone: () => toggleDone(todo),

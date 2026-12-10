@@ -117,7 +117,7 @@
   --border-strong: #5d6879; /* Bedienelement unter dem Zeiger */
   --border-accent: #2159da;
 
-  /* Prioritaetsfarben (REQ-038, A-27.13): Palettenschluessel, nie Hex in Klassen */
+  /* Palette fuer Prioritaet und Tag (REQ-038, REQ-039; A-27.13, A-27.14): Palettenschluessel, nie Hex in Klassen */
   --prio-blue: #3061b6;
   --prio-teal: #196a6a;
   --prio-green: #227f3e;
@@ -137,6 +137,10 @@
   --color-tile-min-width: 5rem;
   --color-swatch-size: 1.75rem;
   --color-swatch-size-sm: 1rem;
+  /* Tag-Farbe (REQ-039): Punkt in Marken, Zaehler, Vorschlagsliste und Add-in; keine Farben, nur Masse */
+  --tag-dot-size: 0.5rem;
+  --tag-dot-size-selected: 0.625rem;
+  --tag-dots-gap: 2px;
   /* 5. Semantisch — Aktion                                             */
 
   --accent-bg: #2159da;

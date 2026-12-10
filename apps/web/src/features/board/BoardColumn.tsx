@@ -456,7 +456,7 @@ function toCard(
     tags: todo.tagIds
       .map((id) => structure.tagInfo(id))
       .filter((info): info is NonNullable<typeof info> => info !== undefined)
-      .map((info) => ({ label: info.tag.name, path: info.path })),
+      .map((info) => ({ label: info.tag.name, path: info.path, color: info.tag.color })),
     trackedDisplay: formatDuration(summaries.secondsByTodo.get(todo.id) ?? 0),
     trackedSeconds: summaries.secondsByTodo.get(todo.id) ?? 0,
     exportSummary: summaries.byTodo.get(todo.id) ?? EMPTY_SUMMARY,

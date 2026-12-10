@@ -1,4 +1,4 @@
-import { MAX_NAME_LENGTH } from "@takt/domain";
+import { MAX_NAME_LENGTH, isPaletteColor } from "@takt/domain";
 import { useCallback, useMemo, useState } from "react";
 import {
   createTag,
@@ -15,6 +15,7 @@ import { navigate } from "../../app/router";
 import { useStructure } from "../../app/StructureContext";
 import { useToasts } from "../../app/ToastContext";
 import { useMutation } from "../../app/useAsync";
+import { ColorTilePicker, type ColorTileChoice } from "../../shared/ui/ColorTilePicker";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { Foreign } from "../../shared/ui/Foreign";
 import { FormDialog, TextField } from "../../shared/ui/FormDialog";
@@ -70,6 +71,8 @@ export function TagAdministration({ tree }: { readonly tree: TagTreeData }) {
    */
   const [nameTouched, setNameTouched] = useState(false);
   const [targetFolder, setTargetFolder] = useState<string>("");
+  /** Farbwahl im Anlegen- (vorn „Automatisch“) und im Bearbeiten-Dialog eines Tags (REQ-039, T1). `null` = keine Kachel. */
+  const [colorChoice, setColorChoice] = useState<ColorTileChoice | null>("auto");
   /*
    * Eigener Vorgang neben `mutation`: Der Dialog zeigt seinen Fehler im
    * Dialog, das Ziehen hat keinen Dialog, in dem er stehen koennte. Beides
@@ -139,6 +142,7 @@ export function TagAdministration({ tree }: { readonly tree: TagTreeData }) {
               iconStart="plus"
               onClick={() => {
                 beginNaming("");
+                setColorChoice("auto");
                 setTagDialog(true);
               }}
             >
@@ -158,6 +162,7 @@ export function TagAdministration({ tree }: { readonly tree: TagTreeData }) {
                 iconStart="plus"
                 onClick={() => {
                   beginNaming("");
+                  setColorChoice("auto");
                   setTagDialog(true);
                 }}
               >
@@ -233,6 +238,25 @@ export function TagAdministration({ tree }: { readonly tree: TagTreeData }) {
                     <TagPath segments={pathOf(tree, selected.id)} />
                   </p>
 
+                  {selected.kind === "tag" ? (
+                    <p
+                      className="tags-detail__color"
+                      {...(selected.color !== null && isPaletteColor(selected.color)
+                        ? { "data-tag-color": selected.color }
+                        : {})}
+                    >
+                      <span className="tags-detail__color-label">{text.tagColor}</span>
+                      {selected.color !== null && isPaletteColor(selected.color) ? (
+                        <>
+                          <span className="tag-swatch" aria-hidden />
+                          <span>{labels().priorityColors[selected.color]}</span>
+                        </>
+                      ) : (
+                        <span>{text.tagColorNone}</span>
+                      )}
+                    </p>
+                  ) : null}
+
                   <div className="tags-detail__actions">
                     <Button
                       size="sm"
@@ -240,10 +264,11 @@ export function TagAdministration({ tree }: { readonly tree: TagTreeData }) {
                       iconStart="pencil"
                       onClick={() => {
                         beginNaming(selected.name);
+                        setColorChoice(selected.kind === "tag" ? selected.color : null);
                         setRenameDialog(true);
                       }}
                     >
-                      {text.rename}
+                      {selected.kind === "tag" ? text.editTag : text.rename}
                     </Button>
                     <Button
                       size="sm"
@@ -299,7 +324,11 @@ export function TagAdministration({ tree }: { readonly tree: TagTreeData }) {
         errorFromService={mutation.errorFromService}
         onSubmit={() => {
           void mutation.run(async () => {
-            await createTag({ name: name.trim(), folderId: currentFolderId, color: null });
+            await createTag({
+              name: name.trim(),
+              folderId: currentFolderId,
+              color: colorChoice === "auto" || colorChoice === null ? null : colorChoice,
+            });
             setTagDialog(false);
             after();
             toasts.success(tagTexts().tagCreated);
@@ -315,6 +344,15 @@ export function TagAdministration({ tree }: { readonly tree: TagTreeData }) {
           required
           maxLength={MAX_NAME_LENGTH}
           {...(nameError === undefined ? {} : { error: nameError })}
+        />
+        <ColorTilePicker
+          value={colorChoice}
+          onChange={setColorChoice}
+          allowAuto
+          legend={text.tagColor}
+          hint={text.tagColorHint}
+          autoHint={text.tagColorAutoHint}
+          autoLabel={text.tagColorAuto}
         />
       </FormDialog>
 
@@ -352,7 +390,8 @@ export function TagAdministration({ tree }: { readonly tree: TagTreeData }) {
       {/* Umbenennen */}
       <FormDialog
         open={renameDialog}
-        title={text.rename}
+        title={selected?.kind === "tag" ? text.editTagTitle : text.rename}
+        {...(selected?.kind === "tag" ? { description: text.editTagLead } : {})}
         submitLabel={text.save}
         submitDisabled={name.trim().length === 0}
         busy={mutation.busy}
@@ -362,12 +401,18 @@ export function TagAdministration({ tree }: { readonly tree: TagTreeData }) {
           const target = selected;
           if (target === null) return;
           void mutation.run(async () => {
-            if (target.kind === "tag") await updateTag(target.id, { name: name.trim() });
-            else await renameTagFolder(target.id, name.trim());
+            if (target.kind === "tag") {
+              // Die Farbe geht nur mit, wenn eine Kachel gewählt ist (REQ-039); „keine“ ändert nichts.
+              const color = colorChoice === null || colorChoice === "auto" ? undefined : colorChoice;
+              await updateTag(target.id, { name: name.trim(), ...(color === undefined ? {} : { color }) });
+              setSelected({ ...target, name: name.trim(), color: color ?? target.color });
+            } else {
+              await renameTagFolder(target.id, name.trim());
+              setSelected({ ...target, name: name.trim() });
+            }
             setRenameDialog(false);
-            setSelected({ ...target, name: name.trim() });
             after();
-            toasts.success(tagTexts().renamed);
+            toasts.success(target.kind === "tag" ? tagTexts().tagSaved : tagTexts().renamed);
           });
         }}
         onCancel={() => setRenameDialog(false)}
@@ -381,6 +426,24 @@ export function TagAdministration({ tree }: { readonly tree: TagTreeData }) {
           maxLength={MAX_NAME_LENGTH}
           {...(nameError === undefined ? {} : { error: nameError })}
         />
+        {selected?.kind === "tag" ? (
+          <ColorTilePicker
+            value={colorChoice}
+            onChange={setColorChoice}
+            allowAuto={false}
+            legend={text.tagColor}
+            hint={colorChoice === null ? text.tagColorUnset : text.tagColorHint}
+            autoHint={text.tagColorAutoHint}
+            autoLabel={text.tagColorAuto}
+            extra={
+              selected.legacyColor !== null && selected.color !== null ? (
+                <p className="field__hint">
+                  {text.tagColorLegacy(selected.legacyColor, labels().priorityColors[selected.color])}
+                </p>
+              ) : null
+            }
+          />
+        ) : null}
       </FormDialog>
 
       {/* Verschieben — I-07 und I-08 */}

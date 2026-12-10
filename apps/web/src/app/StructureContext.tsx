@@ -256,7 +256,7 @@ export function useRuleLookup(): RuleLookup {
     () => ({
       tag: (id) => {
         const info = tagInfo(id);
-        return info === undefined ? undefined : { name: info.tag.name, path: info.path };
+        return info === undefined ? undefined : { name: info.tag.name, path: info.path, color: info.tag.color };
       },
       folder: (id) => folderPaths.get(id),
       status: (id) => statusNames.get(id),

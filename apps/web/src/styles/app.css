@@ -1761,7 +1761,7 @@ body:has(.scrim) .toast {
 .todo-col--call { width: 4.5rem; }
 .todo-col--status { width: 7rem; }
 .todo-col--deadline { width: 7.5rem; }
-.todo-col--tags { width: 3.5rem; }
+.todo-col--tags { width: 4.5rem; }
 .todo-col--bookings { width: 6.5rem; }
 .todo-col--actions { width: 5.5rem; }
 
@@ -1924,6 +1924,20 @@ body:has(.scrim) .toast {
   border-color: var(--border-control);
   background-color: var(--bg-hover);
   color: var(--text-primary);
+}
+
+/* Tag-Farbe (REQ-039, D4): bis zu drei stille Punkte hinter der Zahl. Sie sind Zierde (aria-hidden); die Zahl
+   traegt die Auskunft, die Namen stehen in der Flaeche. Rund, 8 px, im Knopf — nie Balken oder Kante. */
+.todo-tags__dots {
+  display: inline-flex;
+  gap: var(--tag-dots-gap);
+  margin-inline-start: var(--space-1);
+}
+.todo-tags__dot {
+  inline-size: var(--tag-dot-size);
+  block-size: var(--tag-dot-size);
+  border-radius: var(--radius-pill);
+  background-color: var(--tag-current, var(--text-muted));
 }
 
 /* Der Fuß der Tabelle trägt „Weitere laden" und spannt über alle Spalten —
@@ -4475,6 +4489,27 @@ body:has(.scrim) .toast {
   font-size: var(--text-xs);
 }
 
+/* Tag-Farbe (REQ-039): Farbfeld und Farbname als Text im Detailfeld. */
+.tags-detail__color {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.tags-detail__color-label {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.tag-swatch {
+  flex: none;
+  inline-size: var(--color-swatch-size-sm);
+  block-size: var(--color-swatch-size-sm);
+  border-radius: var(--radius-sm);
+  background-color: var(--tag-current);
+}
+
 .tags-detail__actions {
   display: flex;
   flex-wrap: wrap;
@@ -5502,6 +5537,16 @@ body:has(.scrim) .toast {
 [data-priority-color="magenta"] { --prio-current: var(--prio-magenta); }
 [data-priority-color="purple"] { --prio-current: var(--prio-purple); }
 
+/* Tag-Farbe (REQ-039, A-27.14): dieselbe Palette, ein eigener Name am Element. Hex steht nie in einer Klasse. */
+[data-tag-color="blue"] { --tag-current: var(--prio-blue); }
+[data-tag-color="teal"] { --tag-current: var(--prio-teal); }
+[data-tag-color="green"] { --tag-current: var(--prio-green); }
+[data-tag-color="ochre"] { --tag-current: var(--prio-ochre); }
+[data-tag-color="orange"] { --tag-current: var(--prio-orange); }
+[data-tag-color="red"] { --tag-current: var(--prio-red); }
+[data-tag-color="magenta"] { --tag-current: var(--prio-magenta); }
+[data-tag-color="purple"] { --tag-current: var(--prio-purple); }
+
 /* Inhalt aller Boardkarten beginnt ab 16px, auch ohne Balken: Karten mit und ohne
    Prioritaet sitzen so auf derselben Linie. */
 .board .kcard { padding-inline-start: var(--board-card-padding-inline-start); }
@@ -5640,4 +5685,14 @@ body:has(.scrim) .toast {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Windows-Kontrastmodus (REQ-039, AK-27): die Farbe entfaellt, die Form bleibt; der Name traegt die Auskunft. */
+@media (forced-colors: active) {
+  .chip__dot,
+  .todo-tags__dot,
+  .combobox__option-dot,
+  .tag-swatch {
+    background-color: CanvasText;
+  }
 }

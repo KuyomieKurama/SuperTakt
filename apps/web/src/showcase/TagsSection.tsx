@@ -29,6 +29,7 @@ const DEMO_TAGS: readonly TagInfo[] = [
     folderId: null,
     name: String(name),
     color: null,
+    legacyColor: null,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
   },

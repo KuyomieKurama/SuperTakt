@@ -1,4 +1,5 @@
-import type { ForeignText } from "../../api/types";
+import { isPaletteColor } from "@takt/domain";
+import type { ForeignText, PriorityColor } from "../../api/types";
 import { cx } from "../../lib/cx";
 import { foreignText } from "../../lib/foreign";
 import { Foreign } from "./Foreign";
@@ -50,6 +51,13 @@ export interface TagChipProps {
   readonly onRemove?: () => void;
   readonly disabled?: boolean;
   readonly className?: string;
+  /**
+   * Paletten-Schlüssel des Tags (REQ-039, A-27.14). Gesetzt, zeichnet der Punkt vor dem Namen diese Farbe
+   * (`data-tag-color` wählt das Token `--prio-*`). Ohne Schlüssel, bei `null`, bei einem unbekannten
+   * Wert und bei `isNew` bleibt der alte neutrale Punkt — es gibt keine Vorschau einer künftigen Farbe.
+   * Die Farbe ist nie das einzige Merkmal: der Name steht als Text daneben und wird nicht vorgelesen.
+   */
+  readonly color?: PriorityColor | string | null;
 }
 
 export function TagChip({
@@ -64,7 +72,9 @@ export function TagChip({
   onRemove,
   disabled = false,
   className,
+  color,
 }: TagChipProps) {
+  const tagColor = !isNew && color !== undefined && color !== null && isPaletteColor(color) ? color : undefined;
   const classes = cx(
     "chip",
     `chip--${tone}`,
@@ -138,6 +148,7 @@ export function TagChip({
         aria-pressed={selected}
         disabled={disabled}
         onClick={onToggle}
+        data-tag-color={tagColor}
       >
         {content}
       </button>
@@ -147,6 +158,7 @@ export function TagChip({
   return (
     <span
       className={classes}
+      data-tag-color={tagColor}
       title={
         hasPath
           ? `${foreignText(path.join(" / "))} / ${foreignText(label)}`

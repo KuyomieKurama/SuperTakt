@@ -349,7 +349,13 @@ export interface Tag {
   readonly id: Id;
   readonly folderId: Id | null;
   readonly name: ForeignText;
-  readonly color: ColorValue | null;
+  /**
+   * Paletten-Schlüssel (REQ-039, A-27.14); die Farbe selbst steht in `--prio-*`. Nach dem Update nie ein
+   * Hexwert. `null` nur für eine Zeile, die an der Anwendung vorbei geschrieben wurde.
+   */
+  readonly color: PriorityColor | null;
+  /** Der Farbwert vor der Migration 0035, solange `color` noch der Abbildung entspricht; nur zur Anzeige. */
+  readonly legacyColor: ForeignText | null;
   readonly createdAt: Timestamp;
   readonly updatedAt: Timestamp;
 }

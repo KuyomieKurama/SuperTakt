@@ -609,6 +609,16 @@
   font-size: 0.92em;
 }
 
+/* Tag-Farbe (REQ-039, A-27.14): der Punkt vor dem Namen zeichnet den Palettenschluessel des Tags. Keine
+   Toenung der Flaeche, keine farbige Kontur, keine farbige Schrift; der Name bleibt Text. Ohne Schluessel
+   (Ordner, unbekannte Kennung, unbekannter Wert) bleibt der alte neutrale Punkt. */
+.chip[data-tag-color] .chip__dot {
+  width: var(--tag-dot-size);
+  height: var(--tag-dot-size);
+  background-color: var(--tag-current);
+  opacity: 1;
+}
+
 .chip__label {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -682,6 +692,17 @@
   border-inline-start: 1.5px solid var(--text-on-accent);
   border-block-end: 1.5px solid var(--text-on-accent);
   transform: rotate(-45deg);
+}
+/* Gewaehlt mit Tag-Farbe: Farbquadrat mit Haken. Gewaehlt ist der Chip an Kontur, Flaeche und Haken, nie an der Farbe. */
+.chip--selected[data-tag-color] .chip__dot {
+  width: var(--tag-dot-size-selected);
+  height: var(--tag-dot-size-selected);
+  border-radius: var(--radius-xs);
+  background-color: var(--tag-current);
+}
+.chip--selected[data-tag-color] .chip__dot::after {
+  border-inline-start-color: var(--text-on-solid);
+  border-block-end-color: var(--text-on-solid);
 }
 
 .chip--disabled {
@@ -1962,6 +1983,16 @@
   background-color: var(--text-muted);
 }
 
+/* Tag-Farbe (REQ-039): der Punkt eines vorhandenen Tags in seiner Farbe. */
+.combobox__option-dot[data-tag-color] {
+  width: var(--tag-dot-size);
+  height: var(--tag-dot-size);
+  background-color: var(--tag-current);
+}
+.combobox__option[data-disabled] .combobox__option-dot {
+  opacity: 0.55;
+}
+
 .combobox__option-path {
   color: var(--text-muted);
   font-weight: var(--weight-regular);
@@ -2707,6 +2738,12 @@
 }
 .tree__row--selected .tree__icon {
   color: inherit;
+}
+/* Tag-Farbe (REQ-039): nur Tag-Zeilen, auch ausgewaehlt (sonst gingen Farbe und Auswahl ineinander).
+   Die Geometrie bleibt: das Symbol wird gefaerbt, es kommt nichts hinzu. */
+.tree__row--tag[data-tag-color] .tree__icon,
+.tree__row--selected.tree__row--tag[data-tag-color] .tree__icon {
+  color: var(--tag-current);
 }
 
 .tree__label {
