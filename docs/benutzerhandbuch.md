@@ -251,14 +251,60 @@ Bedingungen, die im Abschnitt „Todo-Pools einrichten" beschrieben sind. Was ei
 Pool unterscheidet, ist ausschließlich, wo sie erscheint — nur im Bereich der Pools, nur auf dem
 Board, oder an beiden Stellen zugleich.
 
-**Karten lassen sich nicht mehr per Drag & Drop zwischen Spalten ziehen.** Weil eine Spalte eine
-Regel ist, würde ein Ziehen bedeuten, im Hintergrund heimlich Tags zu setzen oder zu entfernen,
-bis die Karte in die Zielspalte passt — und genau das tut Takt nicht. Eine Karte wechselt die
-Spalte stattdessen von selbst, sobald sich am Todo etwas ändert, das eine Regel abfragt: ein Tag,
-der Status, das Erledigt-Kennzeichen oder der Exportstatus einer seiner Buchungen. Aus demselben
-Grund kann eine Karte auch in mehreren Spalten gleichzeitig stehen, wenn sie auf mehrere Regeln
-zugleich passt — das ist kein Fehler, sondern die unmittelbare Folge davon, dass Spalten Regeln
-sind und keine feste Schublade.
+**Eine Karte wechselt die Spalte von selbst, sobald sich am Todo etwas ändert, das eine Regel
+abfragt:** ein Tag, der Status, das Erledigt-Kennzeichen oder der Exportstatus einer seiner
+Buchungen. Aus demselben Grund kann eine Karte auch in mehreren Spalten gleichzeitig stehen, wenn
+sie auf mehrere Regeln zugleich passt — das ist kein Fehler, sondern die unmittelbare Folge davon,
+dass Spalten Regeln sind und keine feste Schublade.
+
+### Karten ziehen und verschieben
+
+Karten lassen sich mit der Maus auf eine andere Spalte ziehen — **aber nur auf Spalten, bei denen
+Sie eine Ablage-Aktion eingestellt haben.** Eine Spalte ohne Ablage-Aktion ist kein Ablageziel;
+das ist bei allen Spalten so, bis Sie etwas einstellen. Takt setzt von sich aus keine Tags,
+keinen Status und kein Erledigt: Es geschieht nur, was Sie für die Spalte festgelegt haben.
+
+**Ablage-Aktion einstellen.** Im Spaltenmenü „Ablage-Aktion einstellen" (oder im Formular „Regel
+bearbeiten", Abschnitt „Beim Hineinziehen"). Möglich sind, beliebig kombiniert: einen Status
+setzen, Tags hinzufügen, Tags entfernen, „Erledigt" setzen oder aufheben. Der Exportstatus gehört
+nicht dazu. Der Abschnitt gilt für Regeln, die auf dem Board erscheinen; bei Anzeigeort „Pool"
+bleibt eine gespeicherte Aktion erhalten, wird aber nicht angezeigt. Eine Spalte mit Aktion nennt
+sie unter ihrer Regel („Beim Hineinziehen: …").
+
+**Während des Ziehens** nennt jede Spalte, ob sie ein Ablageziel ist („Hier ablegen", „Loslassen
+zum Ablegen"), keines ist („Kein Ablageziel") oder die Ausgangsspalte. Das steht als Text da, nicht
+nur als Linienform oder Farbe. Auf einer Spalte ohne Ablage-Aktion oder auf der Ausgangsspalte
+ändert Loslassen nichts. Eine Spalte, die kein Ablageziel ist, meldet das nach dem Loslassen.
+
+**Ohne Ziehen:** Im Kartenmenü gibt es „Verschieben nach …" mit allen Spalten, die eine
+Ablage-Aktion haben. Nichts ist vorgewählt. Das Ergebnis ist dasselbe wie beim Ziehen.
+
+**Was beim Ablegen geschieht.** Takt führt die Ablage als eine Handlung aus. Es prüft vorher, ob
+die Karte danach die Regel der Zielspalte erfüllt. Ist das nicht der Fall, wird **nichts**
+geändert, und die Meldung nennt die fehlende Bedingung. Sonst wird alles zusammen geschrieben. Die
+Meldung nennt, wohin die Karte gewandert ist, woher, und wo sie weiterhin steht, und bietet
+„Rückgängig" an. „Rückgängig" setzt alle durch die Ablage geänderten Felder in einem Schritt
+zurück, gilt nur für die **letzte** Ablage und wird abgelehnt, wenn sich das Todo seitdem geändert
+hat. Steht die Karte schon so da, wie die Aktion es verlangt, meldet Takt „Nichts geändert". „Erledigt" setzen
+oder aufheben läuft wie „Als erledigt markieren" und „Erledigt zurücknehmen", auch für einen
+laufenden Timer.
+
+**Reihenfolge in einer Spalte.** Sie bleibt, wie sie war: nach Priorität oder nach dem
+Änderungsdatum. Karten lassen sich nicht von Hand innerhalb einer Spalte sortieren.
+
+**Ablage-Aktion, die ihre eigene Regel nie erfüllen kann.** Beim Speichern weist das Formular
+darauf hin („Gespeichert. Aber …") — zum Beispiel, wenn die Regel ein Tag verlangt, das die
+Aktion nicht setzt. Speichern ist trotzdem möglich; Karten, die hierher gezogen werden, werden dann
+abgelehnt.
+
+### Prioritätsfarbe
+
+Jede Priorität hat eine Farbe aus einer festen Palette von acht Farben (Blau, Türkis, Grün, Ocker,
+Orange, Rot, Magenta, Purpur). Sie wählen oder ändern sie unter Einstellungen → Prioritäten. Beim
+Anlegen steht „Automatisch" vorgewählt: Takt vergibt dann eine Farbe der Palette, bevorzugt eine
+noch ungenutzte, und speichert sie. Bestehende Prioritäten haben nach dem Update je eine Farbe.
+Auf dem Board zeigt eine Karte mit Priorität links einen Streifen in dieser Farbe; der Name der
+Priorität steht immer als Text an der Karte. Karten ohne Priorität haben keinen Streifen.
 
 ### Eine Spalte anlegen, umbenennen oder ändern
 
