@@ -338,6 +338,13 @@ export async function createPool(input: {
   completion?: 'any' | 'done' | 'open';
   /** Die Exportstatus-Achse einer Regel (E-055, T-099) — Vorgabe „Alle". */
   exportState?: 'any' | 'open' | 'exported';
+  /** Die Ablage-Aktion der Spalte (REQ-038 D1). Fehlt sie, ist die Spalte kein Ablageziel. */
+  dropAction?: {
+    statusId?: string | null;
+    addTagIds?: readonly string[];
+    removeTagIds?: readonly string[];
+    completion?: 'keep' | 'set' | 'clear';
+  };
 }): Promise<Pool> {
   return call<Pool>('/pools', {
     method: 'POST',
@@ -351,6 +358,16 @@ export async function createPool(input: {
       statusIds: input.statusIds ?? [],
       completion: input.completion ?? 'any',
       exportState: input.exportState ?? 'any',
+      ...(input.dropAction === undefined
+        ? {}
+        : {
+            dropAction: {
+              statusId: input.dropAction.statusId ?? null,
+              addTagIds: input.dropAction.addTagIds ?? [],
+              removeTagIds: input.dropAction.removeTagIds ?? [],
+              completion: input.dropAction.completion ?? 'keep',
+            },
+          }),
     }),
   });
 }
@@ -679,4 +696,34 @@ export async function attemptCreateAttachment(
     return { ok: true, value: parsed.data };
   }
   return { ok: false, status: response.status, body: parsed };
+}
+
+/* Prioritäten (REQ-038 P1, P2) */
+
+export interface Priority {
+  readonly id: string;
+  readonly name: string;
+  readonly weight: number;
+  readonly color: string;
+}
+
+export async function listPriorities(): Promise<readonly Priority[]> {
+  return call<readonly Priority[]>('/priorities');
+}
+
+export async function createPriority(name: string, weight: number, color?: string): Promise<Priority> {
+  return call<Priority>('/priorities', {
+    method: 'POST',
+    body: JSON.stringify({ name, weight, ...(color === undefined ? {} : { color }) }),
+  });
+}
+
+export async function deletePriorityByName(name: string): Promise<void> {
+  const found = (await listPriorities()).find((priority) => priority.name === name);
+  if (found !== undefined) await call<void>(`/priorities/${found.id}`, { method: 'DELETE' });
+}
+
+/** Setzt die Priorität eines Todos (`null` entfernt sie). */
+export async function setTodoPriority(id: string, priorityId: string | null): Promise<void> {
+  await call(`/todos/${id}`, { method: 'PATCH', body: JSON.stringify({ priorityId }) });
 }

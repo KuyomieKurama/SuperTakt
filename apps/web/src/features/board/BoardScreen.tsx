@@ -220,10 +220,9 @@ export function BoardScreen() {
       const current = drag;
       endDrag();
       if (current === null || column.id === current.fromColumnId) return;
-      if (!hasDropAction(column.dropAction)) {
-        cardDrop.notTarget(current.todo, column);
-        return;
-      }
+      // Auf Spalten ohne Ablage-Aktion löst der Browser kein `drop` aus (kein `preventDefault` in
+      // `onDragOver`); der Schutz hier gilt der Vollständigkeit.
+      if (!hasDropAction(column.dropAction)) return;
       cardDrop.drag(current.todo, column);
     },
     [cardDrop, drag, endDrag],

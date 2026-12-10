@@ -140,8 +140,6 @@ const de = {
   movedUndoneBody: "Alle Änderungen der Ablage sind aufgehoben.",
   moveRejectedTitle: "Nicht verschoben",
   moveFailedTitle: "Das Verschieben ließ sich nicht ausführen",
-  notTargetTitle: "Kein Ablageziel",
-  notTargetBody: (column: string, title: string) => `${column} hat keine Ablage-Aktion, ${title} bleibt, wo es ist. Eine Ablage-Aktion stellen Sie unter „Regel bearbeiten“ ein.`,
   priorityOf: (name: string) => `Priorität ${name}`,
 };
 
@@ -278,8 +276,6 @@ const en: typeof de = {
   movedUndoneBody: "All changes from the drop have been reverted.",
   moveRejectedTitle: "Not moved",
   moveFailedTitle: "The move could not be carried out",
-  notTargetTitle: "Not a drop target",
-  notTargetBody: (column: string, title: string) => `${column} has no drop action, ${title} stays where it is. Set a drop action under “Edit rule”.`,
   priorityOf: (name: string) => `Priority ${name}`,
 };
 
