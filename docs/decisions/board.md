@@ -194,10 +194,37 @@ benutzt, der Reihe nach. Bestehende Prioritäten bekommen die Farben in Rangfolg
 links an der Karte ist reine Zierde: Der **Name** der Priorität steht bei jeder Priorität an der
 Karte, der Pfeil nur bei Gewichtung über 0 (SC 1.4.1).
 
-**Ausdrücklich nicht Teil dieser Entscheidung:** Farben für Tags (eigene Anforderung REQ-039).
+**Farben für Tags** sind eine eigene Anforderung (REQ-039, siehe „Tag-Farbe“ unten).
 
 Rückweg: Migration `0033_*.down.sql` entfernt die beiden Tabellen und die Spalte
 `todo_priority.color`; Archive der Fassung 14 lassen sich danach nicht mehr einlesen.
+
+## Tag-Farbe (REQ-039, A-27.14)
+
+**Entscheidung.** Tags tragen dieselbe Palette wie Prioritäten (acht Schlüssel, Tokens `--prio-*`);
+gespeichert wird der Schlüssel. Im Code heißt die gemeinsame Bezeichnung `PaletteColor`
+(`packages/domain/src/priority-color.ts`, `PriorityColor` bleibt als Alias). Die Tokens wurden **nicht**
+umbenannt: drei Dateien Aufwand, kein Nutzen. Am Element wählt `data-tag-color="<schlüssel>"` das Token
+über `--tag-current` (Gegenstück zu `data-priority-color` / `--prio-current`); kein Hexwert in einer Klasse.
+
+**Darstellung.** Die Farbe ist ein **Punkt vor dem Namen** (`.chip__dot`), keine getönte Fläche, keine
+Kontur, keine farbige Schrift: Der Marken-Text bleibt auf seinen gemessenen Flächen, und getönte Marken
+sähen aus wie die Statusmarken (`chip--success/--warning/--danger`), die Bedeutung tragen. Wo es keinen
+Schlüssel gibt, bleibt der alte neutrale Punkt (Ordner, unbekannte Kennung, unbekannter Wert); ein noch
+nicht angelegtes Tag zeigt **keine Vorschau** einer künftigen Farbe, weil der Dienst sie erst beim Anlegen
+wählt. Karte und Liste zeigen keine Tag-Namen, nur den Zähler: Er trägt bis zu drei stille Punkte (die
+ersten drei Tags in der Reihenfolge der Fläche, `aria-hidden`); die Zahl bleibt die Auskunft. Die
+Tag-Verwaltung färbt das Tag-Symbol im Baum und zeigt im Detailfeld ein Farbfeld mit dem **Farbnamen als
+Text**; Anlegen und Bearbeiten haben dieselben Farbkacheln wie die Priorität (`ColorTilePicker`).
+Im Windows-Kontrastmodus entfällt die Farbe, die Form bleibt.
+
+**Kontrast.** `apps/web/scripts/contrast-check.mjs`: 48 Paare der Gruppe „Tag-Farbe (REQ-039)“ (acht
+Farben gegen Karte, Marke/Spalte, Seitengrund, Zeiger und Auswahl je 3:1, dazu der Haken im gewählten Punkt)
+in allen 27 Theme-Läufen, mit Gegenprobe (zu helle bzw. zu dunkle Farbe wird rot). Der Name der Marke bleibt
+bei mindestens 4,5:1; die Farbe tritt nie an seine Stelle.
+
+**Rückweg.** Migration `0035_*.down.sql` (Protokoll `tag_color_migration`, siehe `docs/datenmodell.md`
+8.4m); Archive der Fassung 15 lassen sich danach nicht mehr einlesen.
 
 ## Woher dieses Papier kommt
 

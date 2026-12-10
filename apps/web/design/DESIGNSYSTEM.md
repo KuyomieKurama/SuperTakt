@@ -175,6 +175,16 @@ trennt das deshalb ausdrücklich:
 Ein Eingabefeld mit `--border-default` sähe moderner aus und wäre nicht barrierefrei. Der
 Unterschied ist gering und gewollt.
 
+### 2.3a Tag-Farbe (REQ-039)
+
+Tags nutzen die acht Palettenfarben der Priorität (`--prio-*`; am Element `data-tag-color` →
+`--tag-current`). Die Farbe ist ein **Punkt** (8 px, gewählt: 10 px mit Haken) vor dem Namen — nie getönte
+Fläche, farbige Kontur oder farbige Schrift. Der Zähler an Karte und Liste trägt bis zu drei Punkte
+(`aria-hidden`), der Baum der Tag-Verwaltung färbt das Tag-Symbol, das Detailfeld zeigt ein Farbfeld und den
+Farbnamen als Text. Wo es keinen Schlüssel gibt, bleibt der neutrale Punkt. Gemessen in
+`contrast-check.mjs` (Gruppe „Tag-Farbe (REQ-039)“, 48 Paare, 3:1, 27 Theme-Läufe). Begründung:
+`docs/decisions/board.md`.
+
 ### 2.4 Gemessene Kontraste
 
 Die folgenden Werte sind **gemessen, nicht geschätzt**. Das Skript

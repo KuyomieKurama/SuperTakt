@@ -306,6 +306,21 @@ noch ungenutzte, und speichert sie. Bestehende Prioritäten haben nach dem Updat
 Auf dem Board zeigt eine Karte mit Priorität links einen Streifen in dieser Farbe; der Name der
 Priorität steht immer als Text an der Karte. Karten ohne Priorität haben keinen Streifen.
 
+### Tag-Farbe
+
+Jedes Tag hat eine Farbe aus derselben Palette wie die Prioritäten (Blau, Türkis, Grün, Ocker, Orange,
+Rot, Magenta, Purpur). Sie steht als kleiner Punkt vor dem Namen des Tags: in der Tag-Eingabe, in der
+Detailansicht, an der Fläche, die sich an Karte und Liste über der Tag-Zahl öffnet, und in der
+Tag-Verwaltung. An Karte und Liste zeigt die Zahl der Tags bis zu drei Punkte in den Farben der ersten
+drei Tags. Der Name des Tags steht immer als Text daneben — die Farbe allein sagt nie, welches Tag es ist.
+
+Wählen oder ändern Sie die Farbe unter Einstellungen → Tags: beim Anlegen („Tag“) steht „Automatisch“
+vorgewählt, bei „Bearbeiten“ wählen Sie eine der acht Farben. Legen Sie ein Tag ohne Farbwahl an — in der
+Tag-Eingabe eines Todos oder über das Outlook-Add-in —, vergibt SuperTakt eine Farbe, bevorzugt eine, die
+bei Ihren Tags noch selten vorkommt, und behält sie. Tags aus der Zeit vor dem Update haben danach je eine
+Farbe; frühere Farbwerte wurden dem Farbton nach der nächsten Palettenfarbe zugeordnet und stehen im
+Dialog „Tag bearbeiten“. Ordner haben keine Farbe.
+
 ### Eine Spalte anlegen, umbenennen oder ändern
 
 Über „Spalten des Boards" lässt sich eine neue Spalte anlegen. Ebenso lässt sich dort eine bereits

@@ -2472,6 +2472,56 @@ SuperTakt selbst geschrieben hat und welche dem Benutzer gehört. Das Aufräumen
 Bedingung, bevor es die Dateien verliert. **Wer diesen Rückweg fährt, räumt das Verzeichnis
 `email-attachments` neben `takt.db` von Hand.**
 
+### 8.4m Migration 0035 — Tag-Farbe, eine Regel statt zwei (REQ-039, A-27.14)
+
+**Tag-Farbe.** `tag.color` trägt nach dem Update den **Schlüssel** der Palette (`blue`, `teal`, `green`,
+`ochre`, `orange`, `red`, `magenta`, `purple`), nie einen Hexwert; die Farben selbst stehen als `--prio-*`
+in `packages/ui-tokens/tokens.css`. Die Spalte blieb `TEXT NULL` (kein Neubau von `tag`, der drei
+Fremdschlüssel mitrisse); der Dienst schreibt aber nie `NULL`.
+
+**Abbildung alter Werte** (eine Regel in `packages/domain/src/tag-color.ts`, `assignTagColors`; dieselbe
+für die Migration, den Import fremder Daten, ältere Archivfassungen und die Eingabe von `POST/PATCH /tags`):
+
+1. Ein Schlüssel der Palette (Groß-/Kleinschreibung und Leerraum ignoriert) bleibt (`kept`).
+2. `#rgb`, `#rrggbb`, `#rrggbbaa` und die 16 Grundfarbnamen des HTML-Standards plus `orange` werden nach
+   HSL gelesen.
+3. Sättigung unter 0,15, Helligkeit unter 0,10 oder über 0,92 gilt als farblos (`achromatic`).
+4. Sonst bestimmt der **Farbton** den Sektor (halb offen, untere Grenze gehört dazu; Mitte zwischen den
+   Farbtönen der hellen Palettenwerte): orange ab 11,1° · ocker ab 35,0° · grün ab 92,0° · türkis ab 159,1° ·
+   blau ab 199,1° · purpur ab 250,5° · magenta ab 303,9° · rot ab 341,6° bis 11,1° (über 0°).
+5. Leer, `NULL` (`none`) und Unlesbares (`unreadable`) sowie Farbloses werden **verteilt** (Schritt 6).
+6. Verteilung ohne Zufall: Tags ohne Schlüssel in der Reihenfolge `created_at`, `id`; jedes erhält die
+   Farbe mit dem kleinsten Zähler (Zähler beginnen mit den Tags aus 1 bis 4), bei Gleichstand die erste in
+   Palettenreihenfolge. Dieselbe Eingabe ergibt immer dasselbe.
+
+Prüfvektoren (`packages/domain/test/tag-color.test.ts`): `#E01B24` → `red`, `#2ec27e` → `green`,
+`#808080` → verteilt (`achromatic`), `banana` → verteilt (`unreadable`), `Ochre` → `ochre` (`kept`).
+
+**Anlegen** (T2): ohne Farbe (`null`, fehlendes Feld) wählt `TagPort.create` in derselben Transaktion
+zufällig (`node:crypto`) eine der **am seltensten vergebenen** Farben. Ein Schlüssel wird so gespeichert,
+anderer Text nach Schritt 1 bis 4 abgebildet (nie abgewiesen: ein älterer Client darf nicht scheitern).
+**Ändern:** `PATCH /tags/{id}` setzt die Farbe (bis REQ-039 nahm der Dienst sie an und schrieb sie nie);
+`null` und Unlesbares ändern nichts.
+
+**Die Migration** besteht aus zwei Schritten in **einer** Transaktion: das SQL in `0035_tag_color.up.sql`
+legt `tag_color_migration (tag_id, old_value, reason, new_color, distributed)` an und sichert dort den
+alten Wert jedes Tags, dessen Wert kein Schlüssel ist; der Anwendungsschritt
+`completeTagColorMigration` (`dataSteps`, Version 35) wendet die Regel an, trägt Grund und neuen Schlüssel
+ein und schreibt `tag.color`. `tag.updated_at` bleibt unberührt. Scheitert ein Schritt, wird beides
+zurückgenommen. Nichts wird stillschweigend verworfen: der alte Wert steht im Protokoll, und die
+Oberfläche zeigt ihn im Dialog „Tag bearbeiten“, solange die Farbe noch dem Ergebnis der Abbildung
+entspricht (`Tag.legacyColor`).
+
+**Rückweg.** `0035_tag_color.down.sql` schreibt den alten Wert jedes Tags mit Protokollzeile zurück
+(`NULL` bleibt `NULL`) und löscht `tag_color_migration`. **Benannter Verlust:** Farben, die der Benutzer
+nach dem Update für ein solches Tag gewählt hat, gehen dabei verloren; Tags, die schon vorher einen
+Schlüssel trugen, behalten ihre Farbe. Der eigentliche Rückweg auf einem benutzten Bestand ist die
+Sicherungskopie, die der Migrationsläufer vor jedem Lauf anlegt.
+
+**Archiv.** `DATA_ARCHIVE_VERSION` ist **15** (Tabelle `tag_color_migration`); die Fassungen 1 bis 14
+werden weiter gelesen, die Tag-Farben nach derselben Regel abgebildet und das Protokoll dabei erzeugt
+(T5).
+
 ### 8.5 Nachgewiesen
 
 Alle Migrationen wurden gegen SQLite 3.51.3 ausgeführt und in T-013 gegen SQLite 3.53.4 sowie

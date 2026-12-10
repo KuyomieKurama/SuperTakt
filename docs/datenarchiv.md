@@ -43,8 +43,10 @@ Die automatischen Sicherungen sind genau diese verschlüsselte Datei (`exportDat
 Die maßgeblichen Angaben stehen in
 [`data-transfer.ts`](../apps/local-api/src/features/data-transfer/data-transfer.ts):
 `DATA_ARCHIVE_VERSION` bestimmt die Schreibfassung, `READABLE_VERSIONS` die lesbaren
-Fassungen und `parseArchive` deren Prüfung und Ergänzungen. Aktuell wird Fassung 10
-geschrieben; Fassungen 1 bis 10 werden gelesen. Unbekannte Fassungen werden abgewiesen.
+Fassungen und `parseArchive` deren Prüfung und Ergänzungen. Aktuell wird Fassung 15
+geschrieben; Fassungen 1 bis 15 werden gelesen. Fassung 15 (REQ-039) trägt in `tag.color` Palettenschlüssel
+und die Tabelle `tag_color_migration`; ältere Archive werden beim Einlesen nach der Regel in
+`docs/datenmodell.md` 8.4m abgebildet. Unbekannte Fassungen werden abgewiesen.
 Die Erzeugerkennung bleibt aus Kompatibilitätsgründen `Takt`.
 
 ### Historischer Umschlag der Fassung 1
