@@ -22,7 +22,7 @@
  */
 
 import { Hono } from 'hono';
-import { assignRunningTimer, assignUnassignedTime, listUnassignedTime, type AssignmentTarget } from './assignment.ts';
+import { assignRunningTimer, assignUnassignedTime, listUnassignedTime, stopAndAssignTimer, type AssignmentTarget } from './assignment.ts';
 import { beginIdle, loadIdle, resolveIdle, returnFromIdle } from './idle.ts';
 import { z } from 'zod';
 
@@ -143,19 +143,18 @@ const targetFields = {
 const oneTarget = (value: { todoId?: string | undefined; newTodo?: unknown }) => (value.todoId === undefined) !== (value.newTodo === undefined);
 const oneTargetMessage = { message: 'Nennen Sie genau ein Ziel: todoId oder newTodo.', path: ['todoId'] };
 const assignRunningSchema = z.object(targetFields).strict().refine(oneTarget, oneTargetMessage);
-const assignUnassignedSchema = z
-  .object({
-    parts: z
-      .array(
-        z
-          .object({ ...targetFields, seconds: z.number().int().min(1).max(315360000), note: textSchema.default('') })
-          .strict()
-          .refine(oneTarget, oneTargetMessage),
-      )
-      .min(1)
-      .max(50),
-  })
-  .strict();
+const partsSchema = z
+  .array(
+    z
+      .object({ ...targetFields, seconds: z.number().int().min(1).max(315360000), note: textSchema.default('') })
+      .strict()
+      .refine(oneTarget, oneTargetMessage),
+  )
+  .min(1)
+  .max(50);
+const assignUnassignedSchema = z.object({ parts: partsSchema }).strict();
+// `endedAt`: the moment of the stop click; the dialog keeps the timer running until it is confirmed (F6).
+const stopAndAssignSchema = z.object({ endedAt: timestampSchema.optional(), parts: partsSchema }).strict();
 const targetOf = (value: { todoId?: string | undefined; newTodo?: { title: string; callNumber?: string | null | undefined } | undefined }): AssignmentTarget =>
   value.newTodo === undefined
     ? { todoId: value.todoId as TodoId }
@@ -192,6 +191,7 @@ export const REQUEST_SCHEMAS = Object.freeze({
   stopTimer: stopSchema,
   assignRunningTimer: assignRunningSchema,
   assignUnassignedTimeEntry: assignUnassignedSchema,
+  stopAndAssignTimer: stopAndAssignSchema,
   resolveOrphanedTimer: resolveSchema,
   beginIdle: idleBeginSchema,
   returnFromIdle: idleReturnSchema,
@@ -367,6 +367,19 @@ export function createTimerRoutes(context: AppContext): Hono<TaktEnv> {
     if (!parsed.success) return failValidation(c, toFieldErrors(parsed.error));
 
     const result = await assignRunningTimer(context, targetOf(parsed.data));
+    return result.ok ? data(c, result.value) : fail(c, result.error);
+  });
+
+  /** A-6.10, Z3 — stops the timer without a todo and distributes its time in one step. */
+  routes.post('/stop-and-assign', async (c) => {
+    const parsed = stopAndAssignSchema.safeParse(await readJson(c.req.raw));
+    if (!parsed.success) return failValidation(c, toFieldErrors(parsed.error));
+
+    const result = await stopAndAssignTimer(
+      context,
+      parsed.data.endedAt as Timestamp | undefined,
+      parsed.data.parts.map((part) => ({ target: targetOf(part), seconds: part.seconds, note: part.note })),
+    );
     return result.ok ? data(c, result.value) : fail(c, result.error);
   });
 

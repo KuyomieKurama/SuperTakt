@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TimeEntryId, Timestamp, TodoId } from '@takt/domain';
 import { createTimerMachine, type TimerMachine } from '../support/timer-machine.ts';
-import { assignRunningTimer, assignUnassignedTime, listUnassignedTime } from '../../src/features/timer/assignment.ts';
+import { assignRunningTimer, assignUnassignedTime, listUnassignedTime, stopAndAssignTimer } from '../../src/features/timer/assignment.ts';
 import { beginIdle, loadIdle } from '../../src/features/timer/idle.ts';
 import { loadRunningTimer, resolveOrphanedTimer, startTimer, stopTimer, touchHeartbeat } from '../../src/features/timer/timer.ts';
 import { exportDataArchive, importDataArchive } from '../../src/features/data-transfer/data-transfer.ts';
@@ -225,18 +225,29 @@ describe('A-6.10 Z5/Z6 — splitting', () => {
     });
   });
 
-  it('is all or nothing: a missing target later in the list removes the todo created earlier', async () => {
+  it('is all or nothing: a missing target is refused before the todo created for an earlier part exists', async () => {
     await withMachine(async (m) => {
       const id = await recordUnassigned(m, 600);
-      await expect(
-        assignUnassignedTime(m.context, id, [
-          { target: { newTodo: { title: 'Halb angelegt', callNumber: null } }, seconds: 300, note: '' },
-          { target: { todoId: 'does-not-exist' as TodoId }, seconds: 300, note: '' },
-        ]),
-      ).rejects.toThrow();
+      const result = await assignUnassignedTime(m.context, id, [
+        { target: { newTodo: { title: 'Halb angelegt', callNumber: null } }, seconds: 300, note: '' },
+        { target: { todoId: 'does-not-exist' as TodoId }, seconds: 300, note: '' },
+      ]);
+      expect(result).toMatchObject({ ok: false, error: { code: 'not_found' } });
       expect((await listUnassignedTime(m.context)).count).toBe(1);
       const todos = await m.database.transactions.inTransaction((unit) => unit.todos.search({}, { limit: 10 }));
       expect(todos.total).toBe(0);
+    });
+  });
+
+  it('a done target is booked on like a manual booking: it is not reopened', async () => {
+    await withMachine(async (m) => {
+      const done = await createTodo(m, 'Erledigt');
+      await m.database.transactions.inTransaction((unit) => unit.todos.markDone(done, T0));
+      const id = await recordUnassigned(m, 600);
+      const result = await assignUnassignedTime(m.context, id, [{ target: { todoId: done }, seconds: 600, note: '' }]);
+      expect(result.ok).toBe(true);
+      const todo = await m.database.transactions.inTransaction((unit) => unit.todos.load(done));
+      expect(todo?.completedAt).not.toBeNull();
     });
   });
 
@@ -264,6 +275,95 @@ describe('A-6.10 Z5/Z6 — splitting', () => {
         expect((await assignUnassignedTime(m.context, id, parts)).ok).toBe(false);
       }
       expect((await listUnassignedTime(m.context)).count).toBe(1);
+    });
+  });
+});
+
+describe('A-6.10 Z3/F6 — stopping and assigning in one step', () => {
+  const runningUnassigned = async (m: TimerMachine) => {
+    await startTimer(m.context, null, false);
+  };
+
+  it('ends the timer at the moment of the stop click, not of the confirmation', async () => {
+    await withMachine(async (m) => {
+      const a = await createTodo(m, 'A');
+      const b = await createTodo(m, 'B');
+      await runningUnassigned(m);
+      m.setClock(at(1000)); // confirmed much later than the click at 600 s
+      const result = await stopAndAssignTimer(m.context, at(600), [
+        { target: { todoId: a }, seconds: 400, note: 'eins' },
+        { target: { todoId: b }, seconds: 200, note: 'zwei' },
+      ]);
+      expect(result).toMatchObject({ ok: true, value: { kind: 'assigned' } });
+      if (!result.ok || result.value.kind !== 'assigned') return;
+      expect(result.value.entries.map((entry) => entry.durationSeconds)).toEqual([400, 200]);
+      expect(result.value.entries[1]?.endedAt).toBe(at(600));
+      expect(await loadRunningTimer(m.context)).toBeNull();
+      expect((await listUnassignedTime(m.context)).count).toBe(0);
+    });
+  });
+
+  it('a refused sum leaves the timer running and creates neither a booking nor a todo', async () => {
+    await withMachine(async (m) => {
+      const a = await createTodo(m, 'A');
+      await runningUnassigned(m);
+      m.setClock(at(600));
+      const result = await stopAndAssignTimer(m.context, undefined, [
+        { target: { newTodo: { title: 'Nie angelegt', callNumber: null } }, seconds: 100, note: '' },
+        { target: { todoId: a }, seconds: 100, note: '' },
+      ]);
+      expect(result).toMatchObject({ ok: false, error: { code: 'validation_error' } });
+      expect((await loadRunningTimer(m.context))?.entry.todoId).toBeNull();
+      expect((await listUnassignedTime(m.context)).count).toBe(0);
+      const todos = await m.database.transactions.inTransaction((unit) => unit.todos.search({}, { limit: 10 }));
+      expect(todos.total).toBe(1);
+    });
+  });
+
+  it('a vanished target leaves the timer running too', async () => {
+    await withMachine(async (m) => {
+      await runningUnassigned(m);
+      m.setClock(at(600));
+      const result = await stopAndAssignTimer(m.context, undefined, [
+        { target: { todoId: 'does-not-exist' as TodoId }, seconds: 600, note: '' },
+      ]);
+      expect(result).toMatchObject({ ok: false, error: { code: 'not_found' } });
+      expect(await loadRunningTimer(m.context)).not.toBeNull();
+    });
+  });
+
+  it('creates the new todo together with the booking', async () => {
+    await withMachine(async (m) => {
+      await runningUnassigned(m);
+      m.setClock(at(900));
+      const result = await stopAndAssignTimer(m.context, undefined, [
+        { target: { newTodo: { title: 'Schnell angelegt', callNumber: 'CALL-77' } }, seconds: 900, note: 'Leistung' },
+      ]);
+      expect(result).toMatchObject({ ok: true, value: { kind: 'assigned' } });
+      const todos = await m.database.transactions.inTransaction((unit) => unit.todos.search({ search: 'CALL-77' }, { limit: 10 }));
+      expect(todos.items.map((todo) => todo.title)).toEqual(['Schnell angelegt']);
+    });
+  });
+
+  it('under a second there is nothing to assign: the timer is gone and nothing is booked', async () => {
+    await withMachine(async (m) => {
+      const a = await createTodo(m, 'A');
+      await runningUnassigned(m);
+      const result = await stopAndAssignTimer(m.context, undefined, [{ target: { todoId: a }, seconds: 1, note: '' }]);
+      expect(result).toMatchObject({ ok: true, value: { kind: 'discarded', reason: 'timer_too_short' } });
+      expect(await loadRunningTimer(m.context)).toBeNull();
+      expect((await listUnassignedTime(m.context)).count).toBe(0);
+    });
+  });
+
+  it('refuses without a timer and with a timer that has a todo', async () => {
+    await withMachine(async (m) => {
+      const a = await createTodo(m, 'A');
+      const parts = [{ target: { todoId: a }, seconds: 600, note: '' }];
+      expect(await stopAndAssignTimer(m.context, undefined, parts)).toMatchObject({ ok: false, error: { code: 'timer_not_running' } });
+      await startTimer(m.context, a, false);
+      m.setClock(at(600));
+      expect(await stopAndAssignTimer(m.context, undefined, parts)).toMatchObject({ ok: false, error: { code: 'conflict' } });
     });
   });
 });

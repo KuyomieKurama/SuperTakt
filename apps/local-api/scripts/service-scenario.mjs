@@ -770,6 +770,11 @@ export async function runScenario() {
     await quiet('POST', '/timer/start', { todoId: null });
     tick(600);
     await quiet('POST', '/timer/stop', { note: '' });
+    await quiet('POST', '/timer/start', { todoId: null });
+    tick(300);
+    await record('stopAndAssignTimer', 'POST', '/timer/stop-and-assign', '/timer/stop-and-assign', {
+      parts: [{ todoId, seconds: 300, note: 'Gleich beim Stoppen' }],
+    });
     await record('listUnassignedTimeEntries', 'GET', '/time-entries/unassigned', '/time-entries/unassigned');
     const unassigned = (await call('GET', '/time-entries/unassigned')).body.data.entries[0];
     await record(

@@ -2805,6 +2805,75 @@ paths:
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
+  /timer/stop-and-assign:
+    post:
+      tags: [Timer]
+      operationId: stopAndAssignTimer
+      summary: Timer ohne Aufgabe stoppen und die Zeit verteilen (A-6.10)
+      description: |
+        Der Zuweisungsdialog fragt, **während der Timer weiterläuft**. Erst dieser Aufruf beendet ihn — in
+        einer Transaktion mit der Verteilung. `endedAt` ist der Zeitpunkt des Stopp-Klicks, nicht der
+        Bestätigung. Scheitert irgendetwas (Summe, Ziel), läuft der Timer unverändert weiter und es
+        entsteht weder eine Buchung noch ein Todo.
+
+        „Später zuweisen" ist weiter `POST /timer/stop`: Die Zeit steht dann unter „Nicht zugeordnet".
+        Unter einer Sekunde entsteht nichts zuzuweisen (`kind: discarded`).
+
+        `409 timer_not_running`: Es läuft keiner. `409 conflict`: Der laufende Timer hat schon eine Aufgabe.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parts]
+              properties:
+                endedAt: { $ref: '#/components/schemas/Timestamp' }
+                parts:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    allOf:
+                      - { $ref: '#/components/schemas/AssignmentTargetFields' }
+                      - type: object
+                        required: [seconds]
+                        properties:
+                          seconds: { type: integer, minimum: 1 }
+                          note: { type: string, maxLength: 20000, default: '' }
+      responses:
+        '200':
+          description: Gestoppt und verteilt — oder unter einer Sekunde verworfen.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    oneOf:
+                      - type: object
+                        required: [kind, entries]
+                        properties:
+                          kind: { type: string, enum: [assigned] }
+                          entries:
+                            type: array
+                            items: { $ref: '#/components/schemas/TimeEntry' }
+                      - type: object
+                        required: [kind, reason]
+                        properties:
+                          kind: { type: string, enum: [discarded] }
+                          reason: { type: string, enum: [timer_too_short] }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
   /timer/heartbeat:
     post:
       tags: [Timer]
