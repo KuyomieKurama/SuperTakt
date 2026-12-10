@@ -208,10 +208,16 @@ export interface Tag {
   readonly id: string;
   readonly name: string;
   readonly folderId: string | null;
+  /** Paletten-Schlüssel (REQ-039); der Dienst vergibt ihn beim Anlegen, wenn keiner mitkommt. */
+  readonly color: string | null;
+  readonly legacyColor: string | null;
 }
 
-export async function createTag(name: string, folderId: string | null = null): Promise<Tag> {
-  return call<Tag>('/tags', { method: 'POST', body: JSON.stringify({ name, folderId }) });
+export async function createTag(name: string, folderId: string | null = null, color?: string | null): Promise<Tag> {
+  return call<Tag>('/tags', {
+    method: 'POST',
+    body: JSON.stringify({ name, folderId, ...(color === undefined ? {} : { color }) }),
+  });
 }
 
 /** `folderId` weggelassen (bzw. `null`) liefert die Tags auf der Wurzelebene. */

@@ -438,7 +438,8 @@ export function TagAdministration({ tree }: { readonly tree: TagTreeData }) {
             extra={
               selected.legacyColor !== null && selected.color !== null ? (
                 <p className="field__hint">
-                  {text.tagColorLegacy(selected.legacyColor, labels().priorityColors[selected.color])}
+                  {text.tagColorLegacyBefore} <Foreign value={selected.legacyColor} />.{" "}
+                  {text.tagColorLegacyAfter(labels().priorityColors[selected.color])}
                 </p>
               ) : null
             }

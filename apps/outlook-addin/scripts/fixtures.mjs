@@ -80,7 +80,7 @@ export const ID = Object.freeze({
  * eine Einschränkung ist und kein Neutralwert.
  */
 export const buildTagTree = () => ({
-  rootTags: [{ id: ID.tagIntern, folderId: null, name: 'Intern', color: '#7e8a9e' }],
+  rootTags: [{ id: ID.tagIntern, folderId: null, name: 'Intern', color: 'teal' }],
   rootFolders: [
     {
       folder: { id: ID.folderKunden, parentId: null, name: 'Kunden' },
@@ -88,7 +88,7 @@ export const buildTagTree = () => ({
       subfolders: [
         {
           folder: { id: ID.folderNord, parentId: ID.folderKunden, name: 'Nord' },
-          tags: [{ id: ID.tagMusterbetrieb, folderId: ID.folderNord, name: 'Musterbetrieb Nord', color: '#2159da' }],
+          tags: [{ id: ID.tagMusterbetrieb, folderId: ID.folderNord, name: 'Musterbetrieb Nord', color: 'blue' }],
           subfolders: [
             {
               folder: { id: ID.folderBetrieb, parentId: ID.folderNord, name: 'Betrieb' },
@@ -97,8 +97,8 @@ export const buildTagTree = () => ({
                 {
                   folder: { id: ID.folderWartung, parentId: ID.folderBetrieb, name: 'Wartung' },
                   tags: [
-                    { id: ID.tagTurnuswartung, folderId: ID.folderWartung, name: 'Turnuswartung', color: null },
-                    { id: ID.tagStoerung, folderId: ID.folderWartung, name: 'Störung', color: '#ac2a22' },
+                    { id: ID.tagTurnuswartung, folderId: ID.folderWartung, name: 'Turnuswartung', color: 'ochre' },
+                    { id: ID.tagStoerung, folderId: ID.folderWartung, name: 'Störung', color: 'red' },
                   ],
                   subfolders: [],
                 },
@@ -111,8 +111,8 @@ export const buildTagTree = () => ({
     {
       folder: { id: ID.folderArt, parentId: null, name: 'Aufgabenart' },
       tags: [
-        { id: ID.tagTodo, folderId: ID.folderArt, name: 'Todo', color: null },
-        { id: ID.tagNichtAbgerechnet, folderId: ID.folderArt, name: 'Nicht abgerechnet', color: null },
+        { id: ID.tagTodo, folderId: ID.folderArt, name: 'Todo', color: 'purple' },
+        { id: ID.tagNichtAbgerechnet, folderId: ID.folderArt, name: 'Nicht abgerechnet', color: 'orange' },
       ],
       subfolders: [],
     },
@@ -321,7 +321,8 @@ export const createFakeStore = (options = {}) => {
           };
         }
 
-        const tag = { id: uuid(), folderId, name: normalized, color, createdAt: now, updatedAt: now };
+        // Wie der echte Adapter (REQ-039, T2): ohne Farbe vergibt das Anlegen eine der Palette, nie `null`.
+        const tag = { id: uuid(), folderId, name: normalized, color: color ?? 'blue', createdAt: now, updatedAt: now };
         state.tags.set(tag.id, tag);
         return { ok: true, value: tag };
       },

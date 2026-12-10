@@ -791,6 +791,19 @@ bdi {
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-default);
 }
+/* Tag-Farbe (REQ-039): derselbe Schlüssel → Token wie in der Hauptanwendung; kein Hex in einer Klasse. */
+.tagrow__dot[data-tag-color] { border-color: transparent; background-color: var(--tag-current); }
+.tagrow__dot[data-tag-color="blue"] { --tag-current: var(--prio-blue); }
+.tagrow__dot[data-tag-color="teal"] { --tag-current: var(--prio-teal); }
+.tagrow__dot[data-tag-color="green"] { --tag-current: var(--prio-green); }
+.tagrow__dot[data-tag-color="ochre"] { --tag-current: var(--prio-ochre); }
+.tagrow__dot[data-tag-color="orange"] { --tag-current: var(--prio-orange); }
+.tagrow__dot[data-tag-color="red"] { --tag-current: var(--prio-red); }
+.tagrow__dot[data-tag-color="magenta"] { --tag-current: var(--prio-magenta); }
+.tagrow__dot[data-tag-color="purple"] { --tag-current: var(--prio-purple); }
+@media (forced-colors: active) {
+  .tagrow__dot[data-tag-color] { background-color: CanvasText; }
+}
 
 .tagrow__lock {
   margin-left: auto;

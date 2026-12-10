@@ -8,6 +8,7 @@ import { PALETTE_COLOR_KEYS, type Tag, type Timestamp } from '@takt/domain';
 import type { AppContext } from '../../src/context';
 import { createStructureRoutes } from '../../src/features/structure/routes';
 import { createTodoRoutes } from '../../src/features/todos/routes';
+import { importSuperProductivity } from '../../src/features/data-transfer/foreign';
 
 const NOW = '2026-12-10T10:00:00Z' as Timestamp;
 const json = (body: unknown, method = 'POST') => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -95,5 +96,30 @@ describe('Tag-Farbe über die Routen (REQ-039)', () => {
     const first = listed[0]!;
     const renamed = await bodyOf(await tags.request(`/${first.id}`, json({ name: 'umbenannt' }, 'PATCH')));
     expect(renamed.color).toBe(first.color);
+  });
+
+  it('der Import (Super Productivity, Fund 3) läuft durch dieselbe Abbildung: #RRGGBB → Schlüssel, Farbloses → Zufall', async () => {
+    await setup();
+    const backup = {
+      project: { entities: { p1: { id: 'p1', title: 'Produkt', taskIds: ['t1'], backlogTaskIds: [], noteIds: [] } } },
+      tag: {
+        entities: {
+          l1: { id: 'l1', title: 'Rot', color: '#e01b24' },
+          l2: { id: 'l2', title: 'Grau', color: '#808080' },
+          l3: { id: 'l3', title: 'Ohne' },
+        },
+      },
+      task: { entities: { t1: { id: 't1', title: 'Liefern', projectId: 'p1', tagIds: ['l1', 'l2', 'l3'], isDone: false } } },
+    };
+    const context = { transactions: db!.transactions, clock: { now: () => NOW }, system: { windowsUser: () => 'Import' } } as unknown as AppContext;
+    const result = await importSuperProductivity(context, backup);
+    expect(result.ok).toBe(true);
+    await db!.transactions.inTransaction(async (unit) => {
+      const all = await unit.tags.listInFolder(null);
+      const byName = new Map(all.map((tag) => [tag.name, tag.color]));
+      expect(byName.get('Rot')).toBe('red');
+      for (const name of ['Grau', 'Ohne']) expect(PALETTE_COLOR_KEYS).toContain(byName.get(name));
+      expect(all.every((tag) => tag.color !== null)).toBe(true);
+    });
   });
 });
