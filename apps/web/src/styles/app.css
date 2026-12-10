@@ -3456,6 +3456,11 @@ body:has(.scrim) .toast {
   color: var(--accent-text);
 }
 
+/* Zählerblase im Reiter: dieselbe neutrale Gestalt wie `.nav__badge`, nur mit Abstand zum Namen. */
+.subtab__badge {
+  margin-inline-start: var(--space-2);
+}
+
 /* ==================================================================== */
 /* Vorlageneditor (S-14)                                                */
 /* ==================================================================== */

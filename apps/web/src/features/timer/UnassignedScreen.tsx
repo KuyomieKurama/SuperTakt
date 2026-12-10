@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRefresh } from "../../app/RefreshContext";
 import { href } from "../../app/router";
 import { useAsync } from "../../app/useAsync";
@@ -12,7 +12,14 @@ import { ScreenBody } from "../../shared/ui/ScreenBody";
 import { ScreenHeader } from "../../shared/ui/ScreenHeader";
 import { assignUnassignedTimeEntry, listUnassignedTimeEntries, type AssignmentPart } from "./api";
 import { assignTexts } from "./assignTexts";
+import { TimeTabs } from "./TimeTabs";
 import { AssignDialog } from "./AssignTimeDialog";
+
+/** Leerzustand (AC-16): Uhr, Titel, ein Erklärungssatz, eine Aktion „Zur Zeiterfassung“. */
+export function UnassignedEmptyState({ action }: { readonly action: ReactNode }) {
+  const text = assignTexts();
+  return <EmptyState icon="clock" title={text.emptyTitle} description={text.emptyBody} action={action} />;
+}
 
 /**
  * Takt — „Nicht zugeordnet“ (A-6.10, Z4): abgeschlossene Zeit ohne Aufgabe, jederzeit zuweisbar.
@@ -38,18 +45,24 @@ export function UnassignedScreen() {
     });
   };
 
+  const emptyList = data.state.status === "ready" && data.state.value.entries.length === 0;
+  const toTimeTracking = (
+    <Button variant="secondary" onClick={() => (window.location.hash = href("time"))}>
+      {text.toTimeTracking}
+    </Button>
+  );
+
   return (
     <section className="screen">
       <ScreenHeader
         title={text.listTitleScreen}
         lead={text.listLead}
         refreshing={data.state.status === "ready" && data.state.refreshing}
-        actions={
-          <Button variant="secondary" onClick={() => (window.location.hash = href("time"))}>
-            {text.toTimeTracking}
-          </Button>
-        }
-      />
+        // Bei leerer Liste steht die Aktion im Leerzustand (AC-16), sonst gäbe es sie zweimal.
+        {...(emptyList ? {} : { actions: toTimeTracking })}
+      >
+        <TimeTabs active="unassigned" count={data.state.status === "ready" ? data.state.value.count : null} />
+      </ScreenHeader>
       <AsyncBoundary
         state={data.state}
         label={text.listTitleScreen}
@@ -61,7 +74,7 @@ export function UnassignedScreen() {
           return (
             <ScreenBody label={text.listTitleScreen}>
               {value.entries.length === 0 ? (
-                <EmptyState icon="check" title={text.emptyTitle} description={text.emptyBody} />
+                <UnassignedEmptyState action={toTimeTracking} />
               ) : (
                 <Card title={text.listSummary(value.count, formatDuration(total))} flush>
                   <table className="table">

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { listTimeEntries } from "../bookings/api";
 import { UNASSIGNED_VIEW, listUnassignedTimeEntries } from "./api";
 import { assignTexts } from "./assignTexts";
+import { TimeTabs } from "./TimeTabs";
 import {
   listTodos,
 } from "../todos/api";
@@ -140,7 +141,9 @@ export function TimeScreen() {
       <ScreenHeader
         title={text.timeTracking}
         refreshing={data.state.status === "ready" && data.state.refreshing}
-      />
+      >
+        <TimeTabs active="time" count={data.state.status === "ready" ? data.state.value.unassignedCount : null} />
+      </ScreenHeader>
 
       {/*
         **Die eine Ansicht mit zwei Laufbereichen** (T-322 4.5): links „woran
