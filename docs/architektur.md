@@ -360,6 +360,22 @@ nicht.
 
 ## 3. Die drei Abläufe, an denen etwas kaputtgehen kann
 
+### 3.0 Timer ohne Aufgabe und Zuweisung (A-6.10, REQ-041)
+
+Ein Timer ohne Aufgabe ist eine offene `time_entry`-Zeile mit `todo_id IS NULL` und geht deshalb durch
+dieselben Wege wie jeder Timer (höchstens einer, Lebenszeichen, Leerlauf, Wiederherstellung). Die
+Zuweisung liegt gesammelt in `apps/local-api/src/features/timer/assignment.ts`:
+
+- `POST /timer/assign` — der laufende Timer wird ein Timer der Zielaufgabe; Zeile, Start und Lebenszeichen
+  bleiben, es geht keine Zeit verloren.
+- `POST /timer/stop-and-assign` — Stoppen und Verteilen in **einer** Transaktion (`stopTimerIn`); scheitert
+  ein Teil, läuft der Timer weiter. „Später zuweisen" ist der gewöhnliche Stopp.
+- `GET /time-entries/unassigned` und `POST /time-entries/unassigned/{id}/assign` — die Liste „Nicht
+  zugeordnet" und das Verteilen einer abgeschlossenen Zeit auf mehrere Aufgaben.
+
+Summen, Ziele und Exportstatus prüft nur der Dienst; die Oberfläche zeigt, was er liefert.
+`planTimeAssignment` (Domäne) kennt weder HTTP noch SQL.
+
 ### 3.1 Timer starten (A-6.2, A-6.8, A-2.5)
 
 Drei Anforderungen greifen ineinander: höchstens ein Timer, Rückfrage vor dem Stoppen, und der

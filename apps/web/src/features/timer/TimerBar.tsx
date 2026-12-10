@@ -71,7 +71,7 @@ export function TimerBar() {
    * Vorgeschichte: `docs/decisions/timer.md`.
    */
   return (
-    <div className="timerbar timerbar--running">
+    <div className={running.entry.todoId === null ? "timerbar timerbar--running timerbar--unassigned" : "timerbar timerbar--running"}>
       <TimerDisplay
         state="running"
         size="sm"

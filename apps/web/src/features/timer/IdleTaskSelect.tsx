@@ -28,7 +28,7 @@ export function IdleTaskSelect({ label, value, title, allowPause, disabled, onCh
     if (search !== query || tasks.state.status !== 'ready') return [{ value, label: title }];
     const found = tasks.state.status === 'ready' ? tasks.state.value.items.map(todo => ({ value: todo.id, label: todo.title })) : [];
     const options: { value: string; label: ForeignText }[] = allowPause && (!query || 'pause'.includes(query.toLocaleLowerCase())) ? [{ value: '', label: timerTexts().pauseNotBooked }, ...found] : found;
-    if (!options.some(item => item.value === value)) options.unshift({ value, label: title });
+    if (value !== '' && !options.some(item => item.value === value)) options.unshift({ value, label: title });
     return options;
   }, [tasks.state, allowPause, search, query, value, title]);
   // Closing the popup can reset its search collection before Ark emits the

@@ -2523,6 +2523,29 @@ Sicherungskopie, die der Migrationsläufer vor jedem Lauf anlegt.
 werden weiter gelesen, die Tag-Farben nach derselben Regel abgebildet und das Protokoll dabei erzeugt
 (T5).
 
+### 8.4n Migration 0036 — Zeit ohne Aufgabe (REQ-041, A-6.10)
+
+**Was sich ändert.** `time_entry.todo_id` und `timer_idle.todo_id` sind nullable. Eine Zeile ohne Aufgabe
+ist die „nicht zugeordnete" Zeit; derselbe Weg trägt den laufenden Timer ohne Aufgabe, damit
+`ux_time_entry_running` (höchstens ein Timer, A-6.8), das Lebenszeichen (E-036) und die Leerlauf-Erkennung
+für ihn ohne Sonderfall gelten. Bestehende Zeilen bleiben unverändert.
+
+**Zusicherung im Schema.** Ein `CHECK` erlaubt `todo_id IS NULL` nur bei einer Zeile ohne Exportzähler
+und ohne Exportstatus `exported`; `v_export_candidate` verbindet über `todo` und kann sie deshalb nicht
+liefern. Nicht zugeordnete Zeit erreicht den Export (A-6.x) nie, ohne dass eine Exportregel davon wissen muss.
+
+**Zuweisen.** Der Dienst ersetzt die Zeile in **einer** Transaktion durch ihre Teilbuchungen (`DELETE`
+plus `INSERT`, damit `ended_at` nur durch Timer-Anweisungen gesetzt wird, E-036). Die Summe der Teile ist
+exakt die erfasste Dauer (`packages/domain/src/time-assignment.ts`); eine neue Aufgabe entsteht in
+derselben Transaktion und verschwindet mit ihr, wenn ein Teil scheitert.
+
+**Rückweg.** `0036_time_entry_unassigned.down.sql` stellt `NOT NULL` wieder her und bricht über
+`_rollback_0036_guard` ab, solange Zeit oder Inaktivität ohne Aufgabe besteht. **Benannte Folge:** Vor dem
+Rückweg muss alle nicht zugeordnete Zeit zugewiesen sein; der Rückweg löscht nichts und erfindet keine
+Aufgabe.
+
+**Archiv.** `DATA_ARCHIVE_VERSION` ist **16**; die Fassungen 1 bis 15 werden weiter gelesen.
+
 ### 8.5 Nachgewiesen
 
 Alle Migrationen wurden gegen SQLite 3.51.3 ausgeführt und in T-013 gegen SQLite 3.53.4 sowie

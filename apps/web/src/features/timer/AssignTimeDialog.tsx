@@ -176,7 +176,7 @@ function AssignDialogBody({
       title={title}
       description={description}
       submitLabel={source.mode === "running" ? text.assignAndContinue : text.assign}
-      {...(onLater === undefined || source.mode !== "stop" ? {} : { secondarySubmitLabel: text.later, onSecondarySubmit: () => void run(onLater) })}
+      {...(onLater === undefined || source.mode !== "stop" ? {} : { secondarySubmitLabel: text.later, onSecondarySubmit: () => void run(onLater), secondaryIgnoresValidity: true })}
       cancelLabel={text.cancel}
       busy={busy}
       submitDisabled={!valid}

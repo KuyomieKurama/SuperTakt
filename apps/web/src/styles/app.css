@@ -361,6 +361,11 @@
   margin-inline-start: auto;
 }
 
+/* A-6.10: the running bar without a todo carries one more button („Aufgabe zuweisen“); its slot grows by that width. */
+.app__header-timer:has(.timerbar--unassigned) {
+  flex-basis: 44rem;
+}
+
 /*
  * Der **Rahmen** der Arbeitsflaeche — seit T-326 nicht mehr der Laeufer.
  *
@@ -5286,6 +5291,41 @@ body:has(.scrim) .toast {
   :root[data-design-theme="clear"] .screen--dashboard .stat-grid,
   :root[data-design-theme="clear"] .screen--dashboard .stat-grid:has(.stat--danger) { grid-template-columns: minmax(0, 1fr); }
   :root[data-design-theme="clear"] .screen--dashboard .stat { border-inline-end: 0; }
+}
+
+/* A-6.10 — der Zuweisungsdialog: je Teil ein Block, die Schnellanlage darin als eigene Fläche. */
+.assign-part {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.assign-part + .assign-part {
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.assign-target {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.assign-target > .field {
+  justify-self: stretch;
+}
+
+.assign-quick {
+  display: grid;
+  gap: var(--space-2);
+  justify-self: stretch;
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-subtle);
 }
 
 /* A-24: bleibt innerhalb des Fensters; lange Zuordnungen scrollen im Dialog. */

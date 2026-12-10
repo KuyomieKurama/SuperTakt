@@ -162,6 +162,8 @@ export interface FormDialogProps {
   readonly errorFromService?: boolean;
   readonly onSubmit: () => void;
   readonly onSecondarySubmit?: () => void;
+  /** The secondary action needs no valid form (A-6.10: „Später zuweisen“ works without a target). */
+  readonly secondaryIgnoresValidity?: boolean;
   /** Ergänzende Klasse für eine fachlich eigene Aktionsleiste. */
   readonly footerClassName?: string;
   readonly onCancel: () => void;
@@ -205,6 +207,7 @@ export function FormDialog({
   errorFromService = false,
   onSubmit,
   onSecondarySubmit,
+  secondaryIgnoresValidity = false,
   footerClassName,
   onCancel,
   wide = false,
@@ -479,7 +482,7 @@ export function FormDialog({
               type="button"
               className="dialog__secondary-submit"
               variant="secondary"
-              disabled={busy || submitDisabled}
+              disabled={busy || (submitDisabled && !secondaryIgnoresValidity)}
               onClick={onSecondarySubmit}
             >
               {secondarySubmitLabel}

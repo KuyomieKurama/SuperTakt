@@ -733,3 +733,24 @@ export async function deletePriorityByName(name: string): Promise<void> {
 export async function setTodoPriority(id: string, priorityId: string | null): Promise<void> {
   await call(`/todos/${id}`, { method: 'PATCH', body: JSON.stringify({ priorityId }) });
 }
+
+/** A-6.10: the running timer as the service reports it, or null. */
+export async function loadRunningTimer(): Promise<{
+  readonly entry: { readonly id: string; readonly todoId: string | null; readonly startedAt: string };
+  readonly todoTitle: string;
+} | null> {
+  return call('/timer');
+}
+
+/** A-6.10: stops whatever runs, so a spec starts from an idle timer. */
+export async function stopRunningTimerIfAny(): Promise<void> {
+  if ((await loadRunningTimer()) !== null) await call('/timer/stop', { method: 'POST', body: JSON.stringify({ note: '' }) });
+}
+
+/** A-6.10: closed time without a todo. */
+export async function listUnassignedTime(): Promise<{
+  readonly count: number;
+  readonly entries: readonly { readonly id: string; readonly durationSeconds: number }[];
+}> {
+  return call('/time-entries/unassigned');
+}
