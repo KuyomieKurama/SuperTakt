@@ -175,11 +175,10 @@ export function createTimeEntryPort(
         return err(taktError('not_found', 'Diese nicht zugeordnete Zeit gibt es nicht (mehr).'));
       }
       // The caller plans the parts; the port still refuses anything that would lose or invent time.
-      const [first, ...rest] = parts;
       const contiguous = parts.every((part, index) =>
         part.startedAt === (index === 0 ? entry.startedAt : parts[index - 1]!.endedAt) &&
         secondsBetween(part.startedAt, part.endedAt) === part.seconds);
-      if (first === undefined || !contiguous || parts[parts.length - 1]!.endedAt !== entry.endedAt) {
+      if (parts.length === 0 || !contiguous || parts[parts.length - 1]!.endedAt !== entry.endedAt) {
         return err(taktError('validation_error', 'Die Teile füllen die erfasste Zeit nicht lückenlos aus.'));
       }
       for (const todoId of new Set(parts.map((part) => part.todoId))) {
@@ -188,23 +187,19 @@ export function createTimeEntryPort(
         }
       }
 
+      // The row is replaced by its parts instead of being shortened in place: `ended_at` of an existing row is
+      // only ever written by the timer statements that `proof:layers` counts (E-036).
       const outcome = attemptAtomically(conn, 'takt_time_assign', () => {
-        conn
-          .prepare('UPDATE time_entry SET todo_id = ?, ended_at = ?, note = ?, updated_at = ? WHERE id = ?')
-          .run(first.todoId, first.endedAt, first.note, now, id);
-        const created: TimeEntryId[] = [id];
-        for (const part of rest) {
+        conn.prepare('DELETE FROM time_entry WHERE id = ? AND todo_id IS NULL').run(id);
+        return parts.map((part) => {
           const partId = ids.next() as TimeEntryId;
           conn
             .prepare(
               `INSERT INTO time_entry (id, todo_id, started_at, ended_at, note, export_status, export_count, source, created_at, updated_at)
                VALUES (?, ?, ?, ?, ?, 'open', 0, ?, ?, ?)`,
             )
-            .run(partId, part.todoId, part.startedAt, part.endedAt, part.note, entry.source, now, now);
-          created.push(partId);
-        }
-        return created.map((createdId) => {
-          const booked = loadOne(createdId);
+            .run(partId, part.todoId, part.startedAt, part.endedAt, part.note, entry.source, entry.createdAt, now);
+          const booked = loadOne(partId);
           if (booked === null) throw new Error('Die zugewiesene Buchung ist nicht auffindbar.');
           return booked;
         });

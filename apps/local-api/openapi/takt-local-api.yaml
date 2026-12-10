@@ -2093,6 +2093,99 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
 
+  /time-entries/unassigned:
+    get:
+      tags: [Zeitbuchungen]
+      operationId: listUnassignedTimeEntries
+      summary: Die Liste „Nicht zugeordnet" (A-6.10)
+      description: |
+        Abgeschlossene Zeit ohne Aufgabe, neueste zuerst, mit der Anzahl für die
+        Navigation und den Hinweis am Export. Diese Zeit wird nicht exportiert und
+        blockiert den Export der übrigen nicht; sie geht nie verloren und wird nie
+        still gelöscht.
+      responses:
+        '200':
+          description: Die Liste.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [entries, count]
+                    properties:
+                      entries:
+                        type: array
+                        items: { $ref: '#/components/schemas/UnassignedTimeEntry' }
+                      count: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+
+  /time-entries/unassigned/{timeEntryId}/assign:
+    parameters: [{ $ref: '#/components/parameters/TimeEntryId' }]
+    post:
+      tags: [Zeitbuchungen]
+      operationId: assignUnassignedTimeEntry
+      summary: Nicht zugeordnete Zeit zuweisen, auch aufgeteilt (A-6.10)
+      description: |
+        Verteilt die Zeit auf ein oder mehrere Ziele. Die Teile folgen einander
+        lückenlos in der Reihenfolge der Liste, und ihre Summe ist **exakt** die
+        erfasste Dauer — der Dienst prüft das (`422 validation_error`, Feld
+        `parts`), die Oberfläche rechnet nur mit. Jeder Teil wird eine eigene
+        Buchung mit eigener Leistung. Alles oder nichts: Scheitert irgendein
+        Teil, bleibt die Zeit unverändert nicht zugeordnet, und ein dabei
+        angelegtes neues Todo entsteht nicht.
+
+        `404`, wenn es diese nicht zugeordnete Zeit nicht (mehr) gibt oder ein
+        Ziel fehlt.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parts]
+              properties:
+                parts:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    allOf:
+                      - { $ref: '#/components/schemas/AssignmentTargetFields' }
+                      - type: object
+                        required: [seconds]
+                        properties:
+                          seconds: { type: integer, minimum: 1 }
+                          note: { type: string, maxLength: 20000, default: '' }
+      responses:
+        '200':
+          description: Die entstandenen Buchungen in der Reihenfolge der Teile.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [entries]
+                    properties:
+                      entries:
+                        type: array
+                        items: { $ref: '#/components/schemas/TimeEntry' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
   /time-entries/{timeEntryId}:
     parameters: [{ $ref: '#/components/parameters/TimeEntryId' }]
     get:
@@ -2340,7 +2433,14 @@ paths:
               type: object
               required: [todoId]
               properties:
-                todoId: { $ref: '#/components/schemas/Id' }
+                todoId:
+                  oneOf:
+                    - { $ref: '#/components/schemas/Id' }
+                    - { type: 'null' }
+                  description: |
+                    `null` startet einen Timer **ohne Aufgabe** (A-6.10). Das Feld
+                    bleibt Pflicht, damit es nie versehentlich fehlt. A-6.8 gilt
+                    unverändert: Läuft schon ein Timer, kommt die Rückfrage.
                 stopRunning:
                   type: boolean
                   default: false
@@ -2379,7 +2479,8 @@ paths:
                           Der Titel des Todos, auf dem der laufende Timer sitzt
                           — damit die Rückfrage ihn nennen kann, ohne ein
                           zweites Mal zu fragen. Leer, wenn das Todo
-                          zwischenzeitlich gelöscht wurde.
+                          zwischenzeitlich gelöscht wurde, und bei einem Timer
+                          ohne Aufgabe (A-6.10).
               examples:
                 laeuftBereits:
                   value:
@@ -2409,6 +2510,7 @@ paths:
                       stopped:
                         oneOf:
                           - { $ref: '#/components/schemas/TimeEntry' }
+                          - { $ref: '#/components/schemas/UnassignedTimeEntry' }
                           - { type: 'null' }
                         description: |
                           Die Buchung, die aus dem verdrängten Timer entstanden
@@ -2573,7 +2675,13 @@ paths:
                         required: [kind, entry, poolMovement]
                         properties:
                           kind: { type: string, const: recorded }
-                          entry: { $ref: '#/components/schemas/TimeEntry' }
+                          entry:
+                            oneOf:
+                              - { $ref: '#/components/schemas/TimeEntry' }
+                              - { $ref: '#/components/schemas/UnassignedTimeEntry' }
+                            description: |
+                              Ohne Todo (`UnassignedTimeEntry`), wenn der Timer keines hatte: Die Zeit
+                              steht dann unter „Nicht zugeordnet" (A-6.10).
                           poolMovement:
                             oneOf:
                               - { $ref: '#/components/schemas/PoolMovement' }
@@ -2649,6 +2757,54 @@ paths:
 
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+  /timer/assign:
+    post:
+      tags: [Timer]
+      operationId: assignRunningTimer
+      summary: Laufenden Timer ohne Aufgabe zuweisen (A-6.10)
+      description: |
+        Der Timer läuft ohne Unterbrechung und ohne Zeitverlust als normaler Timer
+        des Ziels weiter: Start, Leistung und Lebenszeichen bleiben unberührt.
+        War das Ziel erledigt, wird es wieder aktiv (A-2.5), wie beim Start;
+        `poolMovement` sagt, was das durch die Pools bewegt (E-058).
+
+        `409 timer_not_running`: Es läuft keiner. `409 conflict`: Der laufende Timer
+        hat schon eine Aufgabe (zum Beispiel in einem zweiten Fenster zugewiesen)
+        oder wartet auf die Zuordnung inaktiver Zeit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssignmentTargetFields' }
+      responses:
+        '200':
+          description: Zugewiesen, der Timer läuft weiter.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [running, todoTitle, doneCleared, poolMovement]
+                    properties:
+                      running: { $ref: '#/components/schemas/RunningTimeEntry' }
+                      todoTitle: { type: string }
+                      doneCleared: { type: boolean }
+                      poolMovement:
+                        oneOf:
+                          - { $ref: '#/components/schemas/PoolMovement' }
+                          - { type: 'null' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
   /timer/heartbeat:
     post:
       tags: [Timer]
@@ -3079,7 +3235,10 @@ paths:
                         required: [kind, entry, poolMovement]
                         properties:
                           kind: { type: string, const: recorded }
-                          entry: { $ref: '#/components/schemas/TimeEntry' }
+                          entry:
+                            oneOf:
+                              - { $ref: '#/components/schemas/TimeEntry' }
+                              - { $ref: '#/components/schemas/UnassignedTimeEntry' }
                           poolMovement:
                             oneOf:
                               - { $ref: '#/components/schemas/PoolMovement' }
@@ -5382,9 +5541,12 @@ components:
         format: { type: string, const: de.supertakt.data-archive }
         schemaVersion:
           type: integer
-          const: 13
+          const: 16
           description: |
-            Always written as version 12; versions 1 to 12 are read. Version 6 is
+            Version 16 (REQ-041, A-6.10) allows `todo_id: null` in `time_entry`
+            and `timer_idle` (time without a todo); versions 1 to 16 are read.
+            Always written as the current version; the lines below describe
+            the versions up to 12. Version 6 is
             the first with `data.files`; version 11 adds `version_check_enabled`
             and `ui_language`; version 12 adds `motion_intensity` to `app_setting`
             (older archives use subtle motion).
@@ -7090,7 +7252,13 @@ components:
       required: [id, todoId, startedAt, note, source]
       properties:
         id: { $ref: '#/components/schemas/Id' }
-        todoId: { $ref: '#/components/schemas/Id' }
+        todoId:
+          oneOf:
+            - { $ref: '#/components/schemas/Id' }
+            - { type: 'null' }
+          description: |
+            `null`: der Timer läuft ohne Aufgabe (A-6.10). Er bekommt sein Todo
+            später über `POST /timer/assign` oder beim Stoppen.
         startedAt: { $ref: '#/components/schemas/Timestamp' }
         note:
           type: string
@@ -7098,6 +7266,43 @@ components:
             Die Leistung (A-7.3), soweit beim Start schon bekannt. In aller
             Regel leer; sie entsteht beim Stoppen.
         source: { type: string, const: timer }
+
+    UnassignedTimeEntry:
+      type: object
+      description: |
+        Abgeschlossene Zeit **ohne Aufgabe** (A-6.10, „Nicht zugeordnet"). Eigener
+        Typ statt einer `TimeEntry` mit leerem `todoId`: Sie hat keinen
+        Exportstatus und wird nie exportiert. Zuweisen geht über
+        `POST /time-entries/unassigned/{timeEntryId}/assign`.
+      required: [id, todoId, startedAt, endedAt, durationSeconds, note, source, createdAt, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        todoId: { type: 'null' }
+        startedAt: { $ref: '#/components/schemas/Timestamp' }
+        endedAt: { $ref: '#/components/schemas/Timestamp' }
+        durationSeconds: { type: integer, minimum: 1 }
+        note: { type: string, description: 'Die Leistung, falls beim Stoppen eine erfasst wurde.' }
+        source: { type: string, enum: [timer, manual] }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+
+    AssignmentTargetFields:
+      type: object
+      description: |
+        Ein Ziel (A-6.10, Z6): **genau eines** von `todoId` und `newTodo`. Ein neues
+        Todo entsteht in derselben Transaktion wie die Zuweisung — scheitert sie,
+        bleibt auch das Todo weg. Titel und optionale Call-Nummer genügen; die
+        übrigen Felder bleiben für später.
+      properties:
+        todoId: { $ref: '#/components/schemas/Id' }
+        newTodo:
+          type: object
+          additionalProperties: false
+          required: [title]
+          properties:
+            title: { type: string, minLength: 1 }
+            callNumber:
+              oneOf: [{ type: string, maxLength: 64 }, { type: 'null' }]
 
     RunningTimerView:
       type: object
@@ -8113,14 +8318,16 @@ components:
             required: [id, todoId, startedAt, returnedAt, note]
             properties:
               id: { $ref: '#/components/schemas/Id' }
-              todoId: { $ref: '#/components/schemas/Id' }
+              todoId:
+                oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
               startedAt: { $ref: '#/components/schemas/Timestamp' }
               returnedAt: { $ref: '#/components/schemas/Timestamp' }
               note: { type: string }
         id:
           $ref: '#/components/schemas/Id'
         todoId:
-          $ref: '#/components/schemas/Id'
+          oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+          description: '`null`: der Timer läuft ohne Aufgabe (A-6.10).'
         todoTitle:
           type: string
         note:

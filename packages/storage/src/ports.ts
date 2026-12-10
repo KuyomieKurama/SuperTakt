@@ -1500,8 +1500,7 @@ export interface TimeEntryPort {
   /**
    * A-6.10, Z5: Weist eine nicht zugeordnete Zeit zu — eine Teilbuchung je Eintrag in `parts`, in einem Zug.
    *
-   * Die erste Teilbuchung behält die Zeile (und damit Kennung und Anlagezeitpunkt), die übrigen werden neu
-   * angelegt. Der Aufrufer gibt die Teile aus `planTimeAssignment` herein, der Port prüft sie gegen die Zeile
+   * Die Zeile wird durch ihre Teilbuchungen ersetzt (neue Kennungen, der Anlagezeitpunkt bleibt). Der Aufrufer gibt die Teile aus `planTimeAssignment` herein, der Port prüft sie gegen die Zeile
    * (lückenlos, Summe, Start und Ende) und lehnt alles andere ab, ohne etwas zu schreiben. Ein „Erledigt" an
    * einem Ziel wird nicht angefasst: Zeit zuzuweisen ist kein Timerstart (A-2.5).
    */

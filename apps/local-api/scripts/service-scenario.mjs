@@ -761,6 +761,30 @@ export async function runScenario() {
     await quiet('POST', '/timer/start', { todoId });
     await record('stopTimer', 'POST', '/timer/stop', '/timer/stop', { note: '' });
 
+    // Time without a todo (A-6.10): running assignment, stop without a target, then the split.
+    await record('startTimer', 'POST', '/timer/start', '/timer/start', { todoId: null });
+    tick(120);
+    await record('assignRunningTimer', 'POST', '/timer/assign', '/timer/assign', { todoId });
+    tick(60);
+    await quiet('POST', '/timer/stop', { note: 'Auf der Aufgabe gelaufen' });
+    await quiet('POST', '/timer/start', { todoId: null });
+    tick(600);
+    await quiet('POST', '/timer/stop', { note: '' });
+    await record('listUnassignedTimeEntries', 'GET', '/time-entries/unassigned', '/time-entries/unassigned');
+    const unassigned = (await call('GET', '/time-entries/unassigned')).body.data.entries[0];
+    await record(
+      'assignUnassignedTimeEntry',
+      'POST',
+      '/time-entries/unassigned/{timeEntryId}/assign',
+      `/time-entries/unassigned/${unassigned.id}/assign`,
+      {
+        parts: [
+          { todoId, seconds: 400, note: 'Erster Teil' },
+          { newTodo: { title: 'Neu beim Zuweisen', callNumber: null }, seconds: 200, note: '' },
+        ],
+      },
+    );
+
     // Die verwaiste Buchung (E-036): Timer aus dem vorherigen Dienstlauf.
     await quiet('POST', '/timer/start', { todoId: secondTodoId });
     tick(600);

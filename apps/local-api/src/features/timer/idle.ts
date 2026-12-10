@@ -68,6 +68,7 @@ export interface IdleView extends IdleSession { readonly todoTitle: string }
 async function view(unit: UnitOfWork): Promise<IdleView | null> {
   const pending = await unit.idle.pending();
   if (pending === null) return null;
+  if (pending.todoId === null) return { ...pending, todoTitle: '' };
   const todo = await unit.todos.load(pending.todoId);
   return { ...pending, todoTitle: todo?.title ?? 'Nicht mehr vorhandene Aufgabe' };
 }

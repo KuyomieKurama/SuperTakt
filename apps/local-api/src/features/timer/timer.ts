@@ -27,6 +27,7 @@ import type {
   TimeEntryId,
   Timestamp,
   TodoId,
+  UnassignedTimeEntry,
 } from '@takt/domain';
 import { decideOrphanedTimer, err, exceedsMaximumDuration, isExactTimestamp, ok, taktError, type TaktError } from '@takt/domain';
 import type { UnitOfWork } from '@takt/storage';
@@ -357,7 +358,7 @@ export function loadRunningTimer(context: AppContext): Promise<RunningTimerView 
   return context.transactions.inTransaction(async (unit) => {
     const entry = await unit.timer.running();
     if (entry === null) return null;
-    const todo = await unit.todos.load(entry.todoId);
+    const todo = entry.todoId === null ? null : await unit.todos.load(entry.todoId);
     return {
       entry,
       todoTitle: todo?.title ?? '',
@@ -370,7 +371,7 @@ export type StartTimerResult =
   | {
       readonly kind: 'started';
       readonly started: RunningTimeEntry;
-      readonly stopped: TimeEntry | null;
+      readonly stopped: TimeEntry | UnassignedTimeEntry | null;
       /** A-2.5: war das Todo erledigt und ist durch den Start wieder aktiv? */
       readonly doneCleared: boolean;
       /**
@@ -427,7 +428,8 @@ export type StartTimerResult =
  */
 export async function startTimer(
   context: AppContext,
-  todoId: TodoId,
+  /** `null`: Timer ohne Aufgabe (A-6.10). */
+  todoId: TodoId | null,
   stopRunning: boolean,
 ): Promise<UseCaseResult<StartTimerResult>> {
   const timestamp = now(context);
@@ -436,7 +438,7 @@ export async function startTimer(
     const running = await unit.timer.running();
 
     if (running !== null && !stopRunning) {
-      const todo = await unit.todos.load(running.todoId);
+      const todo = running.todoId === null ? null : await unit.todos.load(running.todoId);
       return ok({
         kind: 'confirmation_required' as const,
         running,
@@ -457,9 +459,9 @@ export async function startTimer(
      * Index `ix_time_entry_queue`; die Ordner werden erst weiter unten
      * aufgelöst, und nur dann, wenn es etwas zu berichten gibt.
      */
-    const before = await unit.todos.load(todoId);
+    const before = todoId === null ? null : await unit.todos.load(todoId);
     const presenceBefore =
-      before === null ? null : await presenceBeforeBooking(unit, todoId);
+      todoId === null || before === null ? null : await presenceBeforeBooking(unit, todoId);
 
     /*
      * Der **verdrängte** Timer, wenn er beim Dienststart vorgefunden wurde
@@ -497,9 +499,9 @@ export async function startTimer(
      * Begründung wie in `idle.ts`). Der Wurf wird zu `internal_error`, und der
      * Bestand ist unverändert.
      */
-    let displaced: TimeEntry | null = null;
+    let displaced: TimeEntry | UnassignedTimeEntry | null = null;
     let closedBeforeStart = false;
-    if (running !== null && stopRunning && before !== null && foundAtServiceStart(context, running.id)) {
+    if (running !== null && stopRunning && (todoId === null || before !== null) && foundAtServiceStart(context, running.id)) {
       const pendingIdle = await unit.idle.pending();
       if (pendingIdle === null || pendingIdle.returnedAt !== null) {
         const closed = await unit.timer.stop(running.note, await bookingEndOf(context, unit, running, timestamp));
@@ -543,7 +545,7 @@ export async function startTimer(
         doneCleared: result.value.doneCleared,
         // Der gestoppte Timer wird zu einer **offenen** Buchung (E-032), und
         // nur wenn er auf demselben Todo lief, betrifft das dieses hier.
-        bookedOnThisTodo: stopped?.todoId === todoId,
+        bookedOnThisTodo: todoId !== null && stopped?.todoId === todoId,
       }),
     });
   });
@@ -609,7 +611,8 @@ export async function startTimer(
 type StopOutcome<Reason extends 'timer_too_short' | 'orphan_discarded'> =
   | {
       readonly kind: 'recorded';
-      readonly entry: TimeEntry;
+      /** Ohne Todo, wenn der Timer keines hatte: Die Zeit ist dann „Nicht zugeordnet" (A-6.10). */
+      readonly entry: TimeEntry | UnassignedTimeEntry;
       /** Wie diese Buchung das Todo durch die Pools bewegt — oder `null`. */
       readonly poolMovement: PoolMovement | null;
     }
@@ -686,7 +689,7 @@ export async function stopTimer(
     // Aufrufstelle unten zweimal auf `null` prüfen, und `tsc` könnte den
     // Zusammenhang zwischen beiden Prüfungen nicht sehen.
     const booked =
-      running === null
+      running === null || running.todoId === null
         ? null
         : { todoId: running.todoId, presence: await presenceBeforeBooking(unit, running.todoId) };
 
@@ -804,7 +807,7 @@ export async function loadOrphanedTimer(context: AppContext): Promise<OrphanedTi
     if (idle !== null && idle.returnedAt === null && idle.id === orphan.running.id) return null;
 
 
-    const todo = await unit.todos.load(orphan.running.todoId);
+    const todo = orphan.running.todoId === null ? null : await unit.todos.load(orphan.running.todoId);
     const decision = decideOrphanedTimer({
       running: orphan.running,
       heartbeatAt: orphan.heartbeatAt,
@@ -886,7 +889,8 @@ export async function resolveOrphanedTimer(
     }
 
     // Der Bestand vor dem Buchen, aus demselben Grund wie in `stopTimer`.
-    const presence = await presenceBeforeBooking(unit, orphan.running.todoId);
+    const orphanTodoId = orphan.running.todoId;
+    const presence = orphanTodoId === null ? null : await presenceBeforeBooking(unit, orphanTodoId);
 
     // `timer.stop` mit dem Zeitpunkt des Lebenszeichens statt mit „jetzt".
     // Damit läuft der Stopp durch dieselbe Regel wie jeder andere, und es gibt
@@ -907,7 +911,7 @@ export async function resolveOrphanedTimer(
     return ok({
       kind: 'recorded' as const,
       entry: stopped.value.entry,
-      poolMovement: await movementOfBooking(unit, orphan.running.todoId, presence),
+      poolMovement: orphanTodoId === null || presence === null ? null : await movementOfBooking(unit, orphanTodoId, presence),
     });
   });
 }

@@ -25,7 +25,7 @@ describe('Migration 0036 "time_entry_unassigned"', () => {
   const insertTodo = (id: string) =>
     conn.prepare('INSERT INTO todo (id, title, call_number, status_id, created_at, updated_at) VALUES (?, ?, NULL, ?, ?, ?)')
       .run(id, `Todo ${id}`, STATUS, T, T);
-  const insertEntry = (id: string, todoId: string | null, start: string, end: string | null, extra = '') =>
+  const insertEntry = (id: string, todoId: string | null, start: string, end: string | null) =>
     conn.prepare(
       `INSERT INTO time_entry (id, todo_id, started_at, ended_at, note, export_status, export_count, source, created_at, updated_at)
        VALUES (?, ?, ?, ?, 'Leistung', 'open', 0, 'timer', ?, ?)`,
