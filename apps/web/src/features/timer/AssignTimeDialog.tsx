@@ -24,12 +24,14 @@ import { IdleTaskSelect } from "./IdleTaskSelect";
 
 export type AssignSource =
   | { readonly mode: "running"; readonly seconds: number }
-  | { readonly mode: "stop"; readonly seconds: number; readonly note: ForeignText }
-  | { readonly mode: "entry"; readonly seconds: number; readonly note: ForeignText; readonly recordedOn: string };
+  | { readonly mode: "stop"; readonly seconds: number }
+  | { readonly mode: "entry"; readonly seconds: number; readonly recordedOn: string };
 
 /** What the parent does with the chosen parts. Throws when the service refuses (nothing was assigned). */
 export interface AssignDialogProps {
   readonly source: AssignSource | null;
+  /** The service text already written for this time; it starts as the note of the first part. */
+  readonly note?: ForeignText;
   /** The Leistung fields appear while stopping only when A-22 asks for them; elsewhere they are optional extras. */
   readonly askForNote: boolean;
   readonly onSubmit: (parts: readonly AssignmentPart[]) => Promise<void>;
@@ -74,6 +76,7 @@ export function AssignDialog(props: AssignDialogProps) {
 
 function AssignDialogBody({
   source,
+  note,
   askForNote,
   onSubmit,
   onLater,
@@ -82,7 +85,7 @@ function AssignDialogBody({
 }: AssignDialogProps & { readonly source: AssignSource }) {
   const text = assignTexts();
   const sequence = useRef(1);
-  const initialNote = source.mode === "running" ? "" : source.note;
+  const initialNote = source.mode === "running" || note === undefined ? "" : note;
   const [mode, setMode] = useState<"one" | "split">("one");
   const [parts, setParts] = useState<readonly Part[]>([newPart(0, foreignToString(initialNote))]);
   const [attempted, setAttempted] = useState(false);

@@ -904,8 +904,9 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
             ? null
             : assignOpen.mode === "running"
               ? { mode: "running", seconds: 0 }
-              : { mode: "stop", seconds: assignOpen.seconds, note: assignOpen.note }
+              : { mode: "stop", seconds: assignOpen.seconds }
         }
+        {...(assignOpen?.mode === "stop" ? { note: assignOpen.note } : {})}
         askForNote={assignOpen?.mode === "stop" && assignOpen.askForNote}
         onSubmit={(parts) => (assignOpen?.mode === "stop" ? submitStopAssignment(parts, assignOpen.endedAt) : submitRunningAssignment(parts))}
         {...(assignOpen?.mode === "stop" ? { onLater: () => stopForLater(assignOpen.endedAt, assignOpen.note) } : {})}

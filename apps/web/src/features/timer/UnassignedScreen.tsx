@@ -105,8 +105,9 @@ export function UnassignedScreen() {
         source={
           selected === null
             ? null
-            : { mode: "entry", seconds: selected.durationSeconds, note: selected.note, recordedOn: formatDateTime(selected.startedAt) }
+            : { mode: "entry", seconds: selected.durationSeconds, recordedOn: formatDateTime(selected.startedAt) }
         }
+        {...(selected === null ? {} : { note: selected.note })}
         askForNote
         onSubmit={(parts) => (selected === null ? Promise.resolve() : submit(selected, parts))}
         onCancel={() => setSelected(null)}
