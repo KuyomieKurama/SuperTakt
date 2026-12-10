@@ -9,7 +9,9 @@
  */
 
 import type {
+  DropFault,
   Pool,
+  PoolDropAction,
   PoolId,
   PoolPlacement,
   PoolCompletionFilter,
@@ -29,7 +31,17 @@ import type {
   TaktError,
   TodoStatus,
 } from '@takt/domain';
-import { checkPoolName, checkTagName, err, nameKey, ok, resolvePool, taktError } from '@takt/domain';
+import {
+  checkPoolName,
+  checkTagName,
+  err,
+  findDropFaults,
+  nameKey,
+  normalizeDropAction,
+  ok,
+  resolvePool,
+  taktError,
+} from '@takt/domain';
 import type { Page, Pagination, PoolAxesResolution, UnitOfWork } from '@takt/storage';
 
 import { type AppContext, type UseCaseResult, now } from '../../context.ts';
@@ -186,6 +198,11 @@ export interface PoolWithResolution extends Pool {
    */
   readonly requiredTags: Pool['rule'];
   readonly resolved: PoolResolution;
+  /**
+   * Befunde, bei denen die Ablage-Aktion die eigene Regel absehbar nie erfüllen kann (REQ-038, D8).
+   * Nur Hinweis, nie Sperre: Speichern bleibt möglich.
+   */
+  readonly dropFaults: readonly DropFault[];
 }
 
 /**
@@ -211,6 +228,17 @@ export function poolWithResolution(pool: Pool, axes: PoolAxesResolution): PoolWi
       emptyRuleFolderIds: axes.required.emptyFolderIds,
       emptyExcludedFolderIds: axes.excluded.emptyFolderIds,
     }),
+    dropFaults: findDropFaults(
+      {
+        ruleTagIds: axes.required.tagIds,
+        matchMode: pool.matchMode,
+        excludedTagIds: axes.excluded.tagIds,
+        statusIds: pool.statusIds,
+        completion: pool.completion,
+        exportState: pool.exportState,
+      },
+      pool.dropAction,
+    ),
   };
 }
 
@@ -274,6 +302,33 @@ export interface PoolInput {
   readonly completion?: PoolCompletionFilter;
   /** Exportstatus: alle / mit offener / mit exportierter Buchung (T-076). */
   readonly exportState?: PoolExportFilter;
+  /** Was beim Hineinziehen einer Karte geschieht (REQ-038). Ohne Angabe bleibt die Aktion, wie sie ist (beim Anlegen: keine). */
+  readonly dropAction?: PoolDropAction;
+}
+
+/**
+ * Prüft eine Ablage-Aktion, bevor irgendetwas geschrieben wird: Dasselbe Tag
+ * unter „hinzufügen“ und „entfernen“ ist ein Widerspruch, und genannte Status
+ * und Tags müssen es geben (sonst bliebe sonst ein Fremdschlüsselfehler als 500).
+ */
+async function checkDropAction(
+  unit: UnitOfWork,
+  action: PoolDropAction | undefined,
+): Promise<TaktError | null> {
+  if (action === undefined) return null;
+  const { conflictingTagIds } = normalizeDropAction(action);
+  if (conflictingTagIds.length > 0) {
+    return taktError('validation_error', 'Ein Tag kann nicht zugleich hinzugefügt und entfernt werden.');
+  }
+  if (action.statusId !== null && (await unit.statuses.load(action.statusId)) === null) {
+    return taktError('validation_error', 'Der Status der Ablage-Aktion existiert nicht.');
+  }
+  for (const id of [...action.addTagIds, ...action.removeTagIds]) {
+    if ((await unit.tags.load(id)) === null) {
+      return taktError('validation_error', 'Ein Tag der Ablage-Aktion existiert nicht.');
+    }
+  }
+  return null;
 }
 
 /**
@@ -340,6 +395,8 @@ export async function createPool(
     if (await poolNameTaken(unit, checked.value.key)) {
       return err(poolNameConflict(checked.value.name));
     }
+    const invalidDrop = await checkDropAction(unit, input.dropAction);
+    if (invalidDrop !== null) return err(invalidDrop);
     const created = await unit.pools.create({ ...input, name: checked.value.name }, timestamp);
     // Die Antwort trägt dieselbe Auflösung wie die Liste. Eine Regel, die beim
     // Anlegen anders aussieht als beim Lesen, wäre zwei Regeln (T-080).
@@ -372,6 +429,8 @@ export async function updatePool(
       );
       if (exists && taken) return err(poolNameConflict(checked.value.name));
     }
+    const invalidDrop = await checkDropAction(unit, input.dropAction);
+    if (invalidDrop !== null) return err(invalidDrop);
     const fields = checked === null ? input : { ...input, name: checked.value.name };
     const updated = await unit.pools.update(id, fields, timestamp);
     if (!updated.ok) return updated;

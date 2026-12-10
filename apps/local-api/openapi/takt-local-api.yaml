@@ -911,6 +911,92 @@ paths:
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
+  /todos/{todoId}/drop:
+    parameters: [{ $ref: '#/components/parameters/TodoId' }]
+    post:
+      tags: [Todos]
+      operationId: dropTodo
+      summary: Karte auf eine Kanban-Spalte ablegen (A-5.2, REQ-038)
+      description: |
+        Leitet aus der **Ablage-Aktion** der Zielspalte ab, was sich ändert
+        (Status setzen, Tags hinzufügen und entfernen, Erledigt setzen oder
+        aufheben), prüft **vor dem Schreiben**, ob das Todo danach die Regel der
+        Spalte erfüllt, und schreibt alles in einer Transaktion oder nichts.
+        Erledigt läuft über denselben Weg wie `PUT /todos/{todoId}/done`. Der
+        Exportstatus und die Reihenfolge ändern sich nie.
+
+        Abgelehnt wird mit `422` (`validation_error`), wenn die Spalte keine
+        Ablage-Aktion hat, und mit `409` (`conflict`), wenn das Todo danach die
+        Regel nicht erfüllte. Dann steht je fehlender Bedingung eine Zeile in
+        `details` (`code`, `name`), und nichts wurde geändert.
+
+        Stand das Todo der Aktion schon entsprechend, ist `changed` `false` und
+        `poolMovement` `null`; es wird nichts geschrieben.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TodoDropWrite' }
+      responses:
+        '200':
+          description: Abgelegt (oder unverändert).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/TodoDropResult' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /todos/{todoId}/drop/undo:
+    parameters: [{ $ref: '#/components/parameters/TodoId' }]
+    post:
+      tags: [Todos]
+      operationId: undoTodoDrop
+      summary: Eine Ablage in einem Schritt zurücknehmen (REQ-038, D5)
+      description: |
+        Setzt **alle** Felder zurück, die die Ablage geändert hat: Status, die
+        hinzugefügten und entfernten Tags und das Erledigt-Kennzeichen. Der
+        Aufrufer schickt die `changes` und den `updatedAt` aus der Antwort der
+        Ablage.
+
+        Hat sich das Todo seither geändert (`updatedAt` weicht ab), antwortet der
+        Dienst `409` und ändert nichts: ein Zurücknehmen, das fremde Änderungen
+        überschriebe, ist schlimmer als keines. Ein Erledigt, das die Ablage
+        aufgehoben hatte, wird beim Zurücknehmen mit dem Zeitpunkt des
+        Zurücknehmens neu gesetzt; ein dabei gestoppter Timer läuft nicht weiter.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TodoDropUndoWrite' }
+      responses:
+        '200':
+          description: Zurückgenommen.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/TodoDropResult' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
   /todos/{todoId}/done:
     parameters: [{ $ref: '#/components/parameters/TodoId' }]
     put:
@@ -5533,13 +5619,121 @@ components:
 
     TodoPriority:
       type: object
-      required: [id, name, weight, createdAt, updatedAt]
+      required: [id, name, weight, color, createdAt, updatedAt]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string, minLength: 1, maxLength: 120 }
         weight: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+        color: { $ref: '#/components/schemas/PriorityColor' }
         createdAt: { $ref: '#/components/schemas/Timestamp' }
         updatedAt: { $ref: '#/components/schemas/Timestamp' }
+    PriorityColor:
+      type: string
+      enum: [blue, teal, green, ochre, orange, red, magenta, purple]
+      description: |
+        Schlüssel einer festen Farbpalette (REQ-038, P1/P2). Gespeichert wird der
+        Schlüssel, nie ein Farbwert: Die Oberfläche löst ihn je Modus und Theme
+        über die Token `--prio-*` auf, damit die Farbe in hell und dunkel lesbar
+        bleibt.
+    DropAction:
+      type: object
+      description: |
+        Was beim Hineinziehen einer Karte in diese Spalte geschieht (REQ-038, D1).
+        Ohne jede Wirkung (`statusId` `null`, beide Tag-Listen leer, `completion`
+        `keep`) ist die Spalte kein Ablageziel.
+      required: [statusId, addTagIds, removeTagIds, completion]
+      properties:
+        statusId:
+          oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+          description: Genau ein Status, der gesetzt wird, oder `null` (Status bleibt).
+        addTagIds:
+          type: array
+          maxItems: 200
+          items: { $ref: '#/components/schemas/Id' }
+        removeTagIds:
+          type: array
+          maxItems: 200
+          items: { $ref: '#/components/schemas/Id' }
+        completion:
+          type: string
+          enum: [keep, set, clear]
+          description: Erledigt unverändert lassen, setzen oder aufheben.
+    DropActionWrite:
+      type: object
+      additionalProperties: false
+      description: Jedes Feld weglassbar; was fehlt, ist neutral. Dasselbe Tag in beiden Listen ist ein Widerspruch (422).
+      properties:
+        statusId:
+          oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+          default: null
+        addTagIds:
+          type: array
+          maxItems: 200
+          default: []
+          items: { $ref: '#/components/schemas/Id' }
+        removeTagIds:
+          type: array
+          maxItems: 200
+          default: []
+          items: { $ref: '#/components/schemas/Id' }
+        completion:
+          type: string
+          enum: [keep, set, clear]
+          default: keep
+    DropFault:
+      type: object
+      description: |
+        Ein Befund zu D8: Die Ablage-Aktion kann die eigene Spaltenregel absehbar
+        nicht erfüllen. Nur Hinweis, nie Sperre — Speichern bleibt möglich.
+      required: [code]
+      properties:
+        code:
+          type: string
+          enum: [requiredTagNotSet, statusExcluded, excludedTagAdded, completionContradiction]
+        tagIds: { type: array, items: { $ref: '#/components/schemas/Id' } }
+        mode: { type: string, enum: [any, all] }
+        statusId: { $ref: '#/components/schemas/Id' }
+        wants: { type: string, enum: [done, open] }
+    TodoDropWrite:
+      type: object
+      additionalProperties: false
+      required: [poolId]
+      properties:
+        poolId: { $ref: '#/components/schemas/Id' }
+    DropChanges:
+      type: object
+      required: [status, addedTagIds, removedTagIds, done]
+      properties:
+        status:
+          oneOf:
+            - type: object
+              required: [from, to]
+              properties:
+                from: { $ref: '#/components/schemas/Id' }
+                to: { $ref: '#/components/schemas/Id' }
+            - { type: 'null' }
+        addedTagIds: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/Id' } }
+        removedTagIds: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/Id' } }
+        done:
+          oneOf: [{ type: string, enum: [set, clear] }, { type: 'null' }]
+    TodoDropUndoWrite:
+      type: object
+      additionalProperties: false
+      required: [updatedAt, changes]
+      properties:
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+        changes: { $ref: '#/components/schemas/DropChanges' }
+    TodoDropResult:
+      type: object
+      required: [todo, changed, changes, poolMovement]
+      properties:
+        todo: { $ref: '#/components/schemas/Todo' }
+        changed: { type: boolean }
+        changes: { $ref: '#/components/schemas/DropChanges' }
+        poolMovement:
+          oneOf:
+            - { $ref: '#/components/schemas/PoolMovement' }
+            - { type: 'null' }
     PriorityWrite:
       type: object
       additionalProperties: false
@@ -5547,6 +5741,12 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 120 }
         weight: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+        color:
+          allOf: [{ $ref: '#/components/schemas/PriorityColor' }]
+          description: |
+            Freiwillig. Beim Anlegen ohne Farbe wählt der Dienst eine zufällige der
+            Palette (ungenutzte zuerst) und speichert sie; beim Ändern ohne Farbe
+            bleibt die Farbe (REQ-038, P2).
     Todo:
       type: object
       description: |
@@ -6151,7 +6351,7 @@ components:
         **Was der Aufrufer nicht selbst ausrechnen kann**, ist die Auflösung
         der Ordner. Sie steht in `PoolWithResolution`, und die Antworten, die
         eine Regel anzeigen, liefern genau diese Gestalt.
-      required: [id, name, matchMode, includeSubfolders, placement, position, rule, excludedTags, statusIds, completion, exportState, createdAt, updatedAt]
+      required: [id, name, matchMode, includeSubfolders, placement, position, rule, excludedTags, statusIds, completion, exportState, dropAction, createdAt, updatedAt]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string, minLength: 1, maxLength: 200 }
@@ -6171,6 +6371,7 @@ components:
           description: |
             Bei Termen der Art `folder` zählen auch die Tags der Unterordner,
             beliebig tief. Gilt für **beide** Taglisten.
+        dropAction: { $ref: '#/components/schemas/DropAction' }
         placement: { $ref: '#/components/schemas/PoolPlacement' }
         position:
           type: integer
@@ -6522,8 +6723,12 @@ components:
       allOf:
         - $ref: '#/components/schemas/Pool'
         - type: object
-          required: [requiredTags, resolved]
+          required: [requiredTags, resolved, dropFaults]
           properties:
+            dropFaults:
+              type: array
+              items: { $ref: '#/components/schemas/DropFault' }
+              description: Befunde zu D8 (REQ-038). Leer, wenn die Ablage-Aktion ihre Regel erfüllen kann oder fehlt.
             requiredTags:
               type: array
               items: { $ref: '#/components/schemas/PoolRuleTerm' }
@@ -6600,6 +6805,9 @@ components:
         exportState:
           allOf: [{ $ref: '#/components/schemas/PoolExportFilter' }]
           default: any
+        dropAction:
+          allOf: [{ $ref: '#/components/schemas/DropActionWrite' }]
+          description: Ablage-Aktion (REQ-038). Fehlt sie, ist die Spalte kein Ablageziel.
 
     PoolUpdate:
       type: object
@@ -6643,6 +6851,9 @@ components:
           items: { $ref: '#/components/schemas/Id' }
         completion: { $ref: '#/components/schemas/PoolCompletionFilter' }
         exportState: { $ref: '#/components/schemas/PoolExportFilter' }
+        dropAction:
+          allOf: [{ $ref: '#/components/schemas/DropActionWrite' }]
+          description: Ablage-Aktion (REQ-038). Fehlt sie, bleibt sie, wie sie ist.
 
     Board:
       type: object

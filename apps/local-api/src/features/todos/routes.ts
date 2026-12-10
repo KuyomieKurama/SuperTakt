@@ -12,6 +12,7 @@ import type {
   PoolMovement,
   StatusId,
   TagId,
+  Timestamp,
   Todo,
   TodoId,
 } from '@takt/domain';
@@ -52,10 +53,12 @@ import {
   readJson,
   readPagination,
   textSchema,
+  timestampSchema,
   titleSchema,
   toFieldErrors,
 } from '../../http/input.ts';
 import type { TaktEnv } from '../../http/guards.ts';
+import { dropTodoOnPool, undoTodoDrop } from './drop.ts';
 
 const createSchema = z.object({
   title: titleSchema,
@@ -264,7 +267,25 @@ const dueSortSchema = z.enum(['asc', 'desc']);
  * Der Schlüssel ist die `operationId`, und ein Schlüssel ohne Gegenstück auf
  * der einen oder anderen Seite fällt auf.
  */
+/** Eine Karte auf eine Kanban-Spalte ablegen (REQ-038). */
+const dropSchema = z.object({ poolId: idSchema }).strict();
+
+/** Die Änderungen der Ablage, wie die Antwort sie nannte — alle in einem Schritt zurück. */
+const undoDropSchema = z
+  .object({
+    updatedAt: timestampSchema,
+    changes: z.object({
+      status: z.object({ from: idSchema, to: idSchema }).nullable(),
+      addedTagIds: z.array(idSchema).max(200),
+      removedTagIds: z.array(idSchema).max(200),
+      done: z.enum(['set', 'clear']).nullable(),
+    }),
+  })
+  .strict();
+
 export const REQUEST_SCHEMAS = Object.freeze({
+  dropTodo: dropSchema,
+  undoTodoDrop: undoDropSchema,
   createTodo: createSchema,
   updateTodo: updateSchema,
   putTodoNote: noteSchema,
@@ -475,6 +496,30 @@ export function createTodoRoutes(context: AppContext): Hono<TaktEnv> {
       c.req.param('todoId') as TodoId,
       c.req.param('attachmentId') as AttachmentId,
     );
+    return result.ok ? data(c, result.value) : fail(c, result.error);
+  });
+
+  // Auf eine Kanban-Spalte ablegen (REQ-038, A-5.2) und alles in einem Schritt zurücknehmen.
+  routes.post('/:todoId/drop', async (c) => {
+    const parsed = dropSchema.safeParse(await readJson(c.req.raw));
+    if (!parsed.success) return failValidation(c, toFieldErrors(parsed.error));
+    const result = await dropTodoOnPool(context, c.req.param('todoId') as TodoId, parsed.data.poolId as PoolId);
+    return result.ok ? data(c, result.value) : fail(c, result.error);
+  });
+
+  routes.post('/:todoId/drop/undo', async (c) => {
+    const parsed = undoDropSchema.safeParse(await readJson(c.req.raw));
+    if (!parsed.success) return failValidation(c, toFieldErrors(parsed.error));
+    const { changes } = parsed.data;
+    const result = await undoTodoDrop(context, c.req.param('todoId') as TodoId, {
+      updatedAt: parsed.data.updatedAt as Timestamp,
+      changes: {
+        status: changes.status === null ? null : { from: changes.status.from as StatusId, to: changes.status.to as StatusId },
+        addedTagIds: changes.addedTagIds as TagId[],
+        removedTagIds: changes.removedTagIds as TagId[],
+        done: changes.done,
+      },
+    });
     return result.ok ? data(c, result.value) : fail(c, result.error);
   });
 

@@ -449,7 +449,7 @@ export async function runScenario() {
 
     const priority = await record('createPriority', 'POST', '/priorities', '/priorities', { name: 'Dringend', weight: 100 });
     await record('listPriorities', 'GET', '/priorities', '/priorities');
-    await record('updatePriority', 'PUT', '/priorities/{id}', `/priorities/${priority.body.data.id}`, { name: 'Sehr dringend', weight: 200 });
+    await record('updatePriority', 'PUT', '/priorities/{id}', `/priorities/${priority.body.data.id}`, { name: 'Sehr dringend', weight: 200, color: 'teal' });
     await record('deletePriority', 'DELETE', '/priorities/{id}', `/priorities/${priority.body.data.id}`);
 
     // Todos, Vermerk, Erledigt (A-2, A-7)
@@ -533,6 +533,22 @@ export async function runScenario() {
     });
     await record('markTodoDone', 'PUT', '/todos/{todoId}/done', `/todos/${todoId}/done`);
     await record('clearTodoDone', 'DELETE', '/todos/{todoId}/done', `/todos/${todoId}/done`);
+
+    // Ablage auf eine Kanban-Spalte (REQ-038): „Erledigt setzen“ als Ablage-Aktion, danach alles zurück.
+    const dropColumn = await quiet('POST', '/pools', {
+      name: 'Ablage-Probe',
+      placement: 'board',
+      completion: 'done',
+      dropAction: { completion: 'set' },
+    });
+    const dropped = await record('dropTodo', 'POST', '/todos/{todoId}/drop', `/todos/${todoId}/drop`, {
+      poolId: dropColumn.body.data.id,
+    });
+    await record('undoTodoDrop', 'POST', '/todos/{todoId}/drop/undo', `/todos/${todoId}/drop/undo`, {
+      updatedAt: dropped.body.data.todo.updatedAt,
+      changes: dropped.body.data.changes,
+    });
+    await quiet('DELETE', `/pools/${dropColumn.body.data.id}`);
     await record('listPoolTodos', 'GET', '/pools/{poolId}/todos', `/pools/${poolId}/todos`);
     await record('searchTodos', 'GET', '/todos', '/todos');
 

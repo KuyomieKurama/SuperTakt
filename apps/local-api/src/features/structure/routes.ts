@@ -19,7 +19,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 
-import type { PoolId, PoolTagTerm, StatusId, TagFolderId, TagId } from '@takt/domain';
+import type { PoolDropAction, PoolId, PoolTagTerm, StatusId, TagFolderId, TagId } from '@takt/domain';
 
 import type { AppContext } from '../../context.ts';
 import {
@@ -153,6 +153,25 @@ const poolStatusListSchema = z.array(idSchema).max(200);
  */
 const placementSchema = z.enum(['pool', 'board', 'both']);
 
+/**
+ * Ablage-Aktion einer Spalte (REQ-038, D1): Status (einer oder keiner), Tags
+ * hinzufügen, Tags entfernen, Erledigt unverändert/setzen/aufheben. Alles
+ * weglassbar; ohne jede Wirkung ist die Spalte kein Ablageziel.
+ */
+const dropActionSchema = z.object({
+  statusId: idSchema.nullable().default(null),
+  addTagIds: z.array(idSchema).max(200).default([]),
+  removeTagIds: z.array(idSchema).max(200).default([]),
+  completion: z.enum(['keep', 'set', 'clear']).default('keep'),
+});
+
+const dropActionOf = (input: z.infer<typeof dropActionSchema>): PoolDropAction => ({
+  statusId: input.statusId as StatusId | null,
+  addTagIds: input.addTagIds as TagId[],
+  removeTagIds: input.removeTagIds as TagId[],
+  completion: input.completion,
+});
+
 const poolCreateSchema = z.object({
   name: nameSchema,
   matchMode: z.enum(['any', 'all']).default('any'),
@@ -166,6 +185,7 @@ const poolCreateSchema = z.object({
   statusIds: poolStatusListSchema.default([]),
   completion: completionSchema.default('any'),
   exportState: exportStateSchema.default('any'),
+  dropAction: dropActionSchema.optional(),
 }).refine((body) => body.requiredTags === undefined || body.rule === undefined, {
   message: 'Nennen Sie die erforderlichen Tags entweder als „requiredTags“ oder als „rule“, nicht beides.',
   path: ['requiredTags'],
@@ -184,6 +204,7 @@ const poolUpdateSchema = z.object({
   statusIds: poolStatusListSchema.optional(),
   completion: completionSchema.optional(),
   exportState: exportStateSchema.optional(),
+  dropAction: dropActionSchema.optional(),
 }).refine((body) => body.requiredTags === undefined || body.rule === undefined, {
   message: 'Nennen Sie die erforderlichen Tags entweder als „requiredTags“ oder als „rule“, nicht beides.',
   path: ['requiredTags'],
@@ -377,9 +398,10 @@ export function createStructureRoutes(context: AppContext): {
      * auf. `poolTerms` und `as readonly StatusId[]` tun genau das eine, was
      * nötig ist, und nichts sonst.
      */
-    const { requiredTags, rule, ...fields } = parsed.data;
+    const { requiredTags, rule, dropAction, ...fields } = parsed.data;
     const result = await createPool(context, {
       ...fields,
+      ...(dropAction === undefined ? {} : { dropAction: dropActionOf(dropAction) }),
       rule: poolTerms(requiredTags ?? rule ?? []),
       excludedTags: poolTerms(parsed.data.excludedTags),
       statusIds: poolStatusIds(parsed.data.statusIds),
@@ -417,7 +439,7 @@ export function createStructureRoutes(context: AppContext): {
      * stand; ein `poolTerms(undefined)` machte aus „nicht genannt" eine leere
      * Liste und löschte damit die Regel, die der Aufrufer behalten wollte.
      */
-    const { requiredTags, rule: legacyRule, excludedTags, statusIds, ...rest } = parsed.data;
+    const { requiredTags, rule: legacyRule, excludedTags, statusIds, dropAction, ...rest } = parsed.data;
     const rule = requiredTags ?? legacyRule;
     const result = await updatePool(
       context,
@@ -427,6 +449,7 @@ export function createStructureRoutes(context: AppContext): {
         ...(rule === undefined ? {} : { rule: poolTerms(rule) }),
         ...(excludedTags === undefined ? {} : { excludedTags: poolTerms(excludedTags) }),
         ...(statusIds === undefined ? {} : { statusIds: poolStatusIds(statusIds) }),
+        ...(dropAction === undefined ? {} : { dropAction: dropActionOf(dropAction) }),
       }),
     );
     return result.ok ? data(c, result.value) : fail(c, result.error);

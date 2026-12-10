@@ -1,4 +1,4 @@
-import type { TodoPriority } from '@takt/domain';
+import type { PriorityColor, TodoPriority } from '@takt/domain';
 import { type AppContext, type UseCaseResult, now } from '../../context.ts';
 
 export function listPriorities(context: AppContext): Promise<readonly TodoPriority[]> {
@@ -10,9 +10,10 @@ export function savePriority(
   id: string | null,
   name: string,
   weight: number,
+  color?: PriorityColor,
 ): Promise<UseCaseResult<TodoPriority>> {
   return context.transactions.inTransaction(unit =>
-    unit.priorities.save(id, name, weight, now(context)),
+    unit.priorities.save(id, name, weight, now(context), color),
   );
 }
 
