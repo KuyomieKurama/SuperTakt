@@ -101,9 +101,9 @@ export function BoardEmptyState({
         der die Karte fallen durfte (E-081 Punkt 4: Streichung und Ausgleich in
         einem Auftrag). Wohin die vier Punkte gegangen sind:
 
-         1. „Nichts wird mehr gezogen." steht als `RULE_WHAT_MOVES_A_CARD` im
-            `lead` dieser Ansicht — die Fassung in der Karte war die vierte
-            desselben Satzes.
+         1. „Nichts wird mehr gezogen." stand als `RULE_WHAT_MOVES_A_CARD` im
+            `lead` dieser Ansicht; seit REQ-038 sagt der Satz, dass Ziehen auf
+            Spalten mit Ablage-Aktion wirkt.
          2. „Keine automatische Übersetzung." steht kurz im Leerzustand
             darüber: „Takt erfindet keine."
          3. „Ihre Todos sind vollzählig da." und der Rest von „Der Status

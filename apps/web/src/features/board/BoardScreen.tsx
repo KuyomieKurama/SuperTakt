@@ -81,11 +81,12 @@ import { hasDropAction } from "../../lib/dropAction";
  * ein Fehler. Lieber ein Aufruf mehr als eine Ansicht, die je nach Seite etwas
  * anderes behauptet.
  *
- * ## Was hier nicht mehr steht
+ * ## Ziehen (REQ-038)
  *
- * `DRAG_MIME`, `draggable`, `dropColumn`, `moveByOffset` und der Aufruf
- * `updateTodo({ statusId })` aus dem Ziehen. Der Status wird in S-02 und S-03
- * geändert; das Kartenmenü führt dorthin.
+ * Gezogen wird nur auf Spalten mit Ablage-Aktion. Das Ziehen selbst (`useCardDrop`) und das
+ * Kartenmenü „Verschieben nach …“ (`MoveCardDialog`) rufen denselben Dienstaufruf
+ * (`dropTodoOnPool`); hier steht keine Regelauswertung. Ein Aufruf `updateTodo({ statusId })` aus
+ * dem Ziehen gibt es weiterhin nicht — der Dienst setzt Status, Tags und Erledigt als eine Handlung.
  *
  * Vorgeschichte: `docs/decisions/board.md`.
  */
@@ -442,9 +443,10 @@ export function BoardScreen() {
         Nur noch das **Verhalten** (T-181, ST-05). Die Definition steht im
         Einrichtungsdialog, dort, wo eine Spalte entsteht; hier steht die
         Frage, die vor dem Board tatsaechlich gestellt wird: warum laesst
-        sich nichts ziehen, warum ist die Karte weg. Der Satz bleibt
-        ungekuerzt — er ist die einzige Stelle, an der Takt erklaert, warum
-        A-5.2 seit E-054 nicht mehr gilt (Auflage aus T-177 Abschnitt 1.1).
+        sich nur auf manche Spalten ziehen, warum ist die Karte weg. Der Satz
+        bleibt ungekuerzt — er ist die einzige Stelle, an der Takt erklaert, dass
+        eine Spalte eine Regel ist und Ziehen nur dort wirkt, wo der Benutzer
+        eine Ablage-Aktion eingestellt hat (A-5.2 wieder, REQ-038; E-054 bleibt).
 
         Was die haeufigere Frage beantwortet — „warum steht **diese** Karte
         **hier**" —, ist die `RuleSummary` unter jedem Spaltenkopf. Sie ist

@@ -143,6 +143,62 @@ einfordern.
 Geblieben ist die Regel: Die Marke sitzt am Element und nicht an der Reihe, und
 der Nachweis liest sie dort (`declaresForeign`).
 
+## Spalten sind wieder Ablageziele — aber nur dort, wo der Benutzer es einstellt (REQ-038)
+
+`Kanban.tsx`, `BoardColumn.tsx`, `useCardDrop.ts`, `MoveCardDialog.tsx`, `PoolFormDialog.tsx`,
+`packages/domain/src/pool-drop.ts`, `apps/local-api/src/features/todos/drop.ts`
+
+Auftraggeber, 2026-12-10: Weg 2. Eine Spalte bleibt eine Regel (E-054, E-055 bleiben); sie
+bekommt zusätzlich eine **Ablage-Aktion**, die der Benutzer einstellt: Status setzen, Tags
+hinzufügen, Tags entfernen, Erledigt setzen/aufheben/unverändert, beliebig kombiniert. Ohne
+Aktion ist die Spalte kein Ablageziel (heutiges Verhalten; bestehende Spalten haben nach dem
+Update keine). A-5.2 kommt in dieser Form zurück; E-120 gilt insoweit nicht mehr.
+
+**Die Zusage „Takt setzt nicht von sich aus Tags" ist ersetzt:** Tags setzt Takt nur, wenn der
+Benutzer es als Ablage-Aktion der Spalte eingestellt hat.
+
+Was daraus folgt und warum es so gebaut ist:
+
+1. **Eine Handlung im Dienst** (`POST /todos/:id/drop`). Der Dienst leitet die Änderungen aus der
+   Aktion ab, prüft vor dem Schreiben mit der Regelauswertung der Domäne (`matchesPool`), ob die
+   Karte danach in der Spalte stünde, und schreibt alles oder nichts. Die Oberfläche rechnet die
+   Regel nicht nach. Erfüllt sie die Regel danach nicht, ändert sich nichts und die Meldung nennt
+   die fehlende Bedingung.
+2. **Erledigt** läuft über denselben Weg wie „Als erledigt markieren" / „wieder offen"
+   (Timer, Rückweg). Der Exportstatus ist keine Ablage-Wirkung.
+3. **Rückgängig** setzt nur die durch die Ablage geänderten Felder in einem Schritt zurück und nur
+   die **letzte** Ablage: Hat sich das Todo seitdem geändert, lehnt der Dienst ab (kein stilles
+   Überschreiben fremder Änderungen).
+4. **Steht die Karte schon in der Zielspalte,** ändert die Ablage nichts: Info „Nichts geändert",
+   kein Rückgängig.
+5. **Reihenfolge in der Spalte** bleibt Priorität oder Änderungsdatum. Keine Handsortierung, keine
+   Positionsspalte — Ziehen verschiebt zwischen Spalten, nicht innerhalb.
+6. **Gleichwertiger Weg ohne Ziehen** (SC 2.5.7): Kartenmenü „Verschieben nach …" mit allen
+   Spalten mit Ablage-Aktion, nichts vorgewählt. Beim Ziehen sind Ziele und Nicht-Ziele auch als
+   **Text** unterscheidbar, nicht nur an der Farbe (SC 1.4.1).
+7. **Unerfüllbare Aktionen** (D8) werden beim Speichern gemeldet, nicht verhindert. Der Befund
+   kommt aus der Antwort des Dienstes (`dropFaults`), nicht aus einer zweiten Auswertung im Browser:
+   Der Dialog bleibt einmal offen mit „Gespeichert. Aber …" und „Schließen".
+8. **Anzeigeort „Pool"** (nicht auf dem Board): Die Aktion bleibt gespeichert, der Abschnitt ist
+   ausgeblendet — eine Spalte, die nicht gezeichnet wird, wird nicht gezogen.
+9. **Speicherung:** Tabellen `pool_drop_action` und `pool_drop_tag` (Migration 0033, CASCADE auf
+   den Pool, RESTRICT auf Status und Tags, also keine stillen Löschungen); Archivfassung 14.
+
+**Prioritätsfarbe (A-27.13).** Jede Priorität hat eine Farbe aus acht festen Palettenschlüsseln
+(`blue`, `teal`, `green`, `ochre`, `orange`, `red`, `magenta`, `purple`). Gespeichert wird der
+**Schlüssel**, nicht der Farbwert: Die Werte stehen als `--prio-*` in hell und beiden dunklen
+Themes (`packages/ui-tokens/tokens.css`) und laufen durch `apps/web/scripts/contrast-check.mjs`
+(3:1 für den Streifen gegen Fläche, Untergrund und Leinwand). Ohne Angabe vergibt die Speicherung
+beim Anlegen eine zufällige Farbe (`node:crypto`), bevorzugt eine **ungenutzte**; sind alle
+benutzt, der Reihe nach. Bestehende Prioritäten bekommen die Farben in Rangfolge. Der Streifen
+links an der Karte ist reine Zierde: Der **Name** der Priorität steht bei jeder Priorität an der
+Karte, der Pfeil nur bei Gewichtung über 0 (SC 1.4.1).
+
+**Ausdrücklich nicht Teil dieser Entscheidung:** Farben für Tags (eigene Anforderung REQ-039).
+
+Rückweg: Migration `0033_*.down.sql` entfernt die beiden Tabellen und die Spalte
+`todo_priority.color`; Archive der Fassung 14 lassen sich danach nicht mehr einlesen.
+
 ## Woher dieses Papier kommt
 
 T-253, vierte Welle der featureweisen Umstrukturierung von `apps/web/src`. Die
@@ -154,9 +210,11 @@ Aufgabennummern und Meßprotokolle stehen hier.
 verlangt hat oder weil sie eine Wiederholung verhindern:
 
 1. `BoardScreen.tsx`, „## Was hier nicht mehr steht" — die Grabinschrift des
-   Ziehens (`DRAG_MIME`, `draggable`, `dropColumn`, `moveByOffset`).
+   Ziehens (`DRAG_MIME`, `draggable`, `dropColumn`, `moveByOffset`). *Seit REQ-038
+   ersetzt durch „## Ziehen (REQ-038)" (siehe oben).*
 2. `Kanban.tsx`, „## Warum hier nichts mehr gezogen wird" — dieselbe Inschrift
-   samt der Zusage zu SC 2.5.7: Was es nicht gibt, braucht keine Ersatzbedienung.
+   samt der Zusage zu SC 2.5.7. *Seit REQ-038 gibt es Ziehen und den
+   gleichwertigen Menüweg wieder.*
 3. `BoardScreen.tsx`, der Kommentar am `lead` des Bildschirms — Auflage aus T-177
    Abschnitt 1.1: „Der Satz bleibt ungekürzt."
 4. `BoardEmptyState.tsx`, der Ausgleichsnachweis zu UM-08 (E-081 Punkt 4, SP-22).
