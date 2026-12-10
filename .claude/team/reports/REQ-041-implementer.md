@@ -58,3 +58,15 @@ Fast-Forward-Rückweg: `git reset --hard a4c546f` auf `feat/db-encryption` entfe
 
 - Windows-/Taskleistenverhalten ist nur durch Nutzertest belegbar.
 - Vollständiges Qualitätstor bleibt wegen der zwei vorhandenen Rust/NSS-Tests Exit 101; Build und Audit wurden deshalb einzeln erfolgreich ausgeführt.
+
+## Nacharbeit AC-14 (Runde 2 von 3, D-019)
+
+- **Befund:** „Nicht zugeordnet“ war nur über den Hinweis „Ansehen“ erreichbar, der bei Anzahl 0 fehlt (AC-14 / F4).
+- **Gewählte Form (aus 4636771 beibehalten):** Ansicht-/Tab-Alternative. Die Navigation bekommt keinen Unterpunkt; stattdessen tragen `TimeScreen` und `UnassignedScreen` dieselbe Reiterleiste „Bereiche der Zeiterfassung“ (`apps/web/src/features/timer/TimeTabs.tsx`, gleiche Bauart wie `ExportTabs`). Der Reiter „Nicht zugeordnet“ steht **immer** da, auch bei 0 und im Lade-/Fehlerzustand (dann ohne Zahl).
+- **Zählerblase:** nur bei Anzahl > 0, Klasse `nav__badge` (neutral, `aria-hidden`). Zugänglicher Name am Link: „Nicht zugeordnet, n Zeiten“ (`Zeit` bei 1, bei 0 „…, 0 Zeiten“, bei unbekannt nur „Nicht zugeordnet“). Gleiche Zahl wie die Blase an der Hauptnavigation, keine zweite Quelle.
+- **Leerzustand (AC-16):** Uhr-Icon (vorher Häkchen), „Keine nicht zugeordneten Zeiten“, Erklärungssatz, Aktion „Zur Zeiterfassung“. Die Aktion steht bei leerer Liste im Leerzustand statt im Kopf (nie zweimal); bei gefüllter Liste bleibt sie im Kopf.
+- **Commits:** `092850e` fix(web): Reiter und Leerzustand; `41ada07` test(web,e2e). Basis `24ff68b`, linear, kein Push.
+- **Tests:** `apps/web/test/features/timer/timeTabs.test.ts` (5): Reiter bei 0 sichtbar/ohne Blase/Name „…, 0 Zeiten“; >0 mit neutraler Blase und Namen (1 Zeit, 3 Zeiten); unbekannte Anzahl; aria-current genau am aktiven Bereich; Leerzustand mit Uhr, Titel, Satz, Aktion. E2E `timer-unassigned.spec.ts`: neuer Fall „the entry Nicht zugeordnet stays visible at 0 and opens the empty state (AC-14, AC-16)“; Fall 2 prüft jetzt die Blase im Reiter (Zahl = Stand davor + 1).
+- **Einschränkung E2E bei 0:** Die gemeinsame Test-DB kann nicht geleert werden (nicht zugeordnete Zeit ist nicht löschbar). Der 0-Fall ersetzt deshalb nur die Antwort von `GET /time-entries/unassigned` (`{count:0, entries:[]}`) per `page.route`; Oberfläche und Routing sind echt. Der >0-Weg läuft im selben Spec gegen den echten Dienst.
+- **Prüfung:** `playwright test timer-unassigned.spec.ts --retries=0 --repeat-each=5`: 30/30 grün (vorher mit dem neuen Fall allein rot, weil die Attrappe die Antwort ohne `data`-Umschlag lieferte – korrigiert). `viewport-fit.spec.ts --retries=0`: 12/12 grün. `pnpm check > /tmp/req041-r2-check.log`: Exit **101**, ausschließlich `test:rust` (die zwei bekannten NSS/certutil-Tests); davor Vitest 171 Dateien/2611 Tests grün (+5 neue), Themes, Typecheck, Grenzen, Kontrast, Proofs, Bundle-Prüfung grün. Danach einzeln `pnpm run build`: Exit 0; `pnpm run audit`: Exit 0.
+- **Rückweg:** `git revert 41ada07 092850e` (oder `git reset --hard 24ff68b` lokal). Keine Daten-/Schemaänderung.
