@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Card, EmptyState, Button } from "../shared/ui/Primitives";
+import { PALETTE_COLOR_KEYS } from "@takt/domain";
 import { TagChip, TagPath } from "../shared/ui/Tag";
 import { TagCombobox } from "../features/tags/TagInput";
 import { TagTree, type TagTreeNode } from "../features/tags/TagTree";
@@ -129,6 +130,14 @@ export function TagsSection() {
               <TagChip label="Nicht abgerechnet" tone="danger" />
               <TagChip label="Intern" isDefault />
               <TagChip label="Archiviert" disabled />
+            </div>
+
+            <SubHeading>Tag-Farbe: acht Schlüssel der Palette (REQ-039)</SubHeading>
+            <div className="demo-row" style={{ marginBottom: "var(--space-4)" }}>
+              {PALETTE_COLOR_KEYS.map((key) => <TagChip key={key} label={`Tag ${key}`} color={key} />)}
+              <TagChip label="Gewählt" color="teal" tone="accent" />
+              <TagChip label="Ohne Farbe" color={null} />
+              <TagChip label="Neu" color="red" isNew />
             </div>
 
             <SubHeading>Entfernbar am Todo</SubHeading>

@@ -942,6 +942,38 @@ const pairs = [
   { group: "Tag-Farbe (REQ-039)", fg: "--text-on-solid", bg: "--prio-red", min: 3, presets: true, note: "Haken im gewaehlten Tag-Punkt red" },
   { group: "Tag-Farbe (REQ-039)", fg: "--text-on-solid", bg: "--prio-magenta", min: 3, presets: true, note: "Haken im gewaehlten Tag-Punkt magenta" },
   { group: "Tag-Farbe (REQ-039)", fg: "--text-on-solid", bg: "--prio-purple", min: 3, presets: true, note: "Haken im gewaehlten Tag-Punkt purple" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-blue", bg: "--bg-active", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld blue auf gedrueckte/aktive Zeile, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-teal", bg: "--bg-active", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld teal auf gedrueckte/aktive Zeile, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-green", bg: "--bg-active", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld green auf gedrueckte/aktive Zeile, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-ochre", bg: "--bg-active", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld ochre auf gedrueckte/aktive Zeile, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-orange", bg: "--bg-active", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld orange auf gedrueckte/aktive Zeile, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-red", bg: "--bg-active", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld red auf gedrueckte/aktive Zeile, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-magenta", bg: "--bg-active", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld magenta auf gedrueckte/aktive Zeile, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-purple", bg: "--bg-active", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld purple auf gedrueckte/aktive Zeile, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-blue", bg: "--accent-bg-subtle", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld blue auf gewaehlte Marke, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-teal", bg: "--accent-bg-subtle", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld teal auf gewaehlte Marke, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-green", bg: "--accent-bg-subtle", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld green auf gewaehlte Marke, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-ochre", bg: "--accent-bg-subtle", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld ochre auf gewaehlte Marke, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-orange", bg: "--accent-bg-subtle", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld orange auf gewaehlte Marke, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-red", bg: "--accent-bg-subtle", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld red auf gewaehlte Marke, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-magenta", bg: "--accent-bg-subtle", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld magenta auf gewaehlte Marke, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-purple", bg: "--accent-bg-subtle", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld purple auf gewaehlte Marke, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-blue", bg: "--bg-surface-alt", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld blue auf abgesetzte Flaeche, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-teal", bg: "--bg-surface-alt", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld teal auf abgesetzte Flaeche, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-green", bg: "--bg-surface-alt", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld green auf abgesetzte Flaeche, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-ochre", bg: "--bg-surface-alt", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld ochre auf abgesetzte Flaeche, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-orange", bg: "--bg-surface-alt", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld orange auf abgesetzte Flaeche, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-red", bg: "--bg-surface-alt", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld red auf abgesetzte Flaeche, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-magenta", bg: "--bg-surface-alt", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld magenta auf abgesetzte Flaeche, SC 1.4.11" },
+  { group: "Tag-Farbe (REQ-039)", fg: "--prio-purple", bg: "--bg-surface-alt", min: 3, presets: true, note: "Tag-Punkt/-Symbol/-Farbfeld purple auf abgesetzte Flaeche, SC 1.4.11" },
+  { group: "Tag-Farbe Text (REQ-039)", fg: "--text-secondary", bg: "--bg-subtle", min: 4.5, presets: true, note: "Name der Marke: Text bleibt ungefaerbt, 4,5:1" },
+  { group: "Tag-Farbe Text (REQ-039)", fg: "--text-secondary", bg: "--bg-surface", min: 4.5, presets: true, note: "Name der Marke auf Karte/Popover: Text bleibt ungefaerbt, 4,5:1" },
+  { group: "Tag-Farbe Text (REQ-039)", fg: "--text-secondary", bg: "--bg-hover", min: 4.5, presets: true, note: "Name der Marke unter dem Zeiger: Text bleibt ungefaerbt, 4,5:1" },
+  { group: "Tag-Farbe Text (REQ-039)", fg: "--text-secondary", bg: "--bg-active", min: 4.5, presets: true, note: "Name der Marke auf aktiver Zeile: Text bleibt ungefaerbt, 4,5:1" },
+  { group: "Tag-Farbe Text (REQ-039)", fg: "--accent-text", bg: "--accent-bg-subtle", min: 4.5, presets: true, note: "Name der gewaehlten Marke: Text bleibt ungefaerbt, 4,5:1" },
+  { group: "Tag-Farbe Text (REQ-039)", fg: "--text-primary", bg: "--bg-surface", min: 4.5, presets: true, note: "Tag-Name im Detailfeld: Text bleibt ungefaerbt, 4,5:1" },
+  { group: "Tag-Farbe Text (REQ-039)", fg: "--text-primary", bg: "--bg-selected", min: 4.5, presets: true, note: "Tag-Name im gewaehlten Baumeintrag: Text bleibt ungefaerbt, 4,5:1" },
+  { group: "Tag-Farbe Text (REQ-039)", fg: "--text-secondary", bg: "--bg-surface-alt", min: 4.5, presets: true, note: "Name der Marke auf abgesetzter Flaeche: Text bleibt ungefaerbt, 4,5:1" },
 ];
 
 /* Ausfuehrung                                                         */
@@ -1573,7 +1605,7 @@ probe("alle Prioritaetspaare werden in jedem der 27 Themes gemessen (REQ-038 P4)
 
 probe("alle Tag-Farbpaare werden in jedem der 27 Themes gemessen (REQ-039 T4)", () => {
   expect(themes.length === 27, `erwartet 27 Theme-Varianten, gefunden ${themes.length}`);
-  expect(tagColorPairs.length === 48, `erwartet 48 Tag-Farbpaare, gefunden ${tagColorPairs.length}`);
+  expect(tagColorPairs.length === 80, `erwartet 80 Tag-Farbpaare, gefunden ${tagColorPairs.length}`);
   for (const theme of themes) {
     for (const pair of tagColorPairs) {
       const value = measure(theme.tokens, pair, `Tag-Farbe ${theme.label}`);

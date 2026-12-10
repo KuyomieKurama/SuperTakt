@@ -56,9 +56,9 @@ Basis `e3172f6`, Historie linear, kein Push (Fast-Forward macht der Orchestrator
 | 9 Farbwahl: Fieldset, Radio, gesperrt bei `busy` | erfüllt (Tastatur/Pfeile nur über echte Radios, nicht eigens getestet) | `ColorTilePicker.tsx` |
 | 10 Priorität/Timer/Export unverändert | erfüllt | `kanban-drag.spec.ts` grün, Screenshot |
 | 11 Name als Text | erfüllt | E2E TAGCOLOR-06 |
-| 12 Kontrast 0 durchgefallen | erfüllt, **Zahl weicht ab** | 48 neue Paare (Gruppe „Tag-Farbe“: 8 Farben × 5 Flächen `--bg-surface/-subtle/-canvas/-hover/-selected` + 8 Haken). Yui nannte andere Flächen (`--bg-active`, `--accent-bg-subtle`, `--bg-surface-alt`) und 8 Textpaare; die Textpaare habe ich **nicht** ergänzt (Chip-Text ist unverändert, schon gemessen) — **Abweichung, siehe unten** |
-| 13 Gegenprobe | teilweise | je 6 Paare rot (hell/dunkel); die geforderten Flächen `--accent-bg-subtle` fehlen in der Probe |
-| 14 Schlüssel-Test | **nicht umgesetzt** | siehe Abweichung 2 |
+| 12 Kontrast 0 durchgefallen | erfüllt | 80 Tag-Paare je Lauf (8 Farben × 8 Flächen `--bg-surface/-subtle/-canvas/-hover/-selected/-active/-surface-alt`, `--accent-bg-subtle`; 8 Haken; 8 Textpaare 4,5:1). `pnpm contrast`: „0 von 2523 Paaren durchgefallen“, 27 Themes × 80 |
+| 13 Gegenprobe | erfüllt | 18/18 Gegenproben; zu helle/zu dunkle Tag-Farbe macht je 9 Paare rot |
+| 14 Schlüssel-Test | erfüllt | `tagColor.test.tsx` „Schlüssel-Vollständigkeit“ (Token ≥3×, CSS-Regeln ohne Hex, Namen de/en) |
 | 15 Anlegen ohne Farbe → Schlüssel, stabil | erfüllt | `req039-tag-color.test.ts`, `tag-color.test.ts`, E2E TAGCOLOR-01/05 |
 | 16 Verteilung 8 verschiedene, reproduzierbar | erfüllt | `req039-tag-color.test.ts` (fester Zufall) |
 | 17 Migration: Vektoren, Protokoll, Rückweg | erfüllt | `tag-color.test.ts` (domain 44), `req039-tag-color.test.ts` |
@@ -68,14 +68,14 @@ Basis `e3172f6`, Historie linear, kein Push (Fast-Forward macht der Orchestrator
 | 21 Texte de/en, Bearbeiten statt Umbenennen | erfüllt | `features/tags/texts.ts`; E2E |
 | 22 spec.md A-27.14, Tabelle in datenmodell.md | erfüllt | `docs/spec.md` (Stand `e3172f6`), `docs/datenmodell.md` 8.4m |
 | 23 keine Abhängigkeiten/.github; `pnpm check` grün | **teilweise** | Rust-Schritt rot, umgebungsbedingt (siehe oben) |
-| 24 Showcase | teilweise | `TagsSection.tsx` angepasst (Typen); nicht um alle Zustände erweitert |
+| 24 Showcase | erfüllt | `showcase/TagsSection.tsx`: acht Schlüssel, gewählt, ohne Farbe, neu |
 | 25–26 Tab-Reihenfolge, keine Animation | erfüllt (CSS/Markup) | nicht eigens getestet |
 | 27 Kontrastmodus | erfüllt (CSS `forced-colors`) | nicht im Browser geprüft |
 
 ## Abweichungen und Entscheidungen, die der Reviewer kennen muss
 
 1. **`docs/spec.md`** — siehe G8. Der Eintrag A-27.14 entspricht dem Stand `e3172f6`; mein Text dazu steht stattdessen in `docs/datenmodell.md` und `docs/decisions/board.md`.
-2. **Schlüssel-Test (AK-14) fehlt**, ebenso die Textpaare (AK-12) und die Flächen `--bg-active`/`--accent-bg-subtle`/`--bg-surface-alt`. Das habe ich nicht nachgeholt; Auftrag verlangt „Tests für T1–T5“, was abgedeckt ist, aber diese Yui-Teile nicht. Als Folgekarte empfohlen.
+2. Zweite Runde (nach Ablehnung durch den Prüfer der Karte): AK-14, die Textpaare/Flächen und der Showcase sind nachgeholt (Commit G9). Gesamtlauf danach: `test:coverage` 2559 Tests grün, contrast/proof:all/boundaries/build/themes:check/verify:bundle Exit 0.
 3. **Eingabe tolerant (T5):** `POST/PATCH /tags` weist Freitext nicht mit 400 ab, sondern bildet ab (Yui Teil 4, 9.2). `color: null` beim Ändern ändert nichts.
 4. **Screenshots (F2):** `.claude/team/reports/REQ-039-screens/{karte,liste}-{hell,dunkel}.png`, aufgenommen im Playwright-Browser (Themes „hell“/„dunkel“ der Hauptanwendung, nicht alle 27 Läufe).
 5. **Kein Screenshot aus dem Add-in**, keine Messung der Spaltenbreite 4,5 rem.

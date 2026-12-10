@@ -96,3 +96,35 @@ describe("Stylesheet", () => {
     expect(css).not.toMatch(/--tag-current:\s*#/);
   });
 });
+
+describe("Schlüssel-Vollständigkeit (REQ-039 AK-14)", () => {
+  const read = (rel: string): string => readFileSync(resolve(__dirname, rel), "utf8");
+  const tokens = read("../../../../../packages/ui-tokens/tokens.css");
+  const appCss = read("../../../src/styles/app.css");
+  const labelsSource = read("../../../src/lib/labels.ts");
+
+  it("jeder Schlüssel hat ein Token im hellen und in beiden dunklen Blöcken", () => {
+    for (const key of PALETTE_COLOR_KEYS) {
+      const count = tokens.split(new RegExp(`^\\s*--prio-${key}:`, "m")).length - 1;
+      expect(count, `--prio-${key} in tokens.css`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("jeder Schlüssel hat Regeln für data-tag-color und data-priority-color, ohne Hex-Wert", () => {
+    for (const key of PALETTE_COLOR_KEYS) {
+      expect(appCss).toContain(`[data-tag-color="${key}"] { --tag-current: var(--prio-${key}); }`);
+      expect(appCss).toContain(`[data-priority-color="${key}"] { --prio-current: var(--prio-${key}); }`);
+    }
+    const rules = appCss.split("\n").filter((line) => line.startsWith("[data-tag-color="));
+    expect(rules).toHaveLength(PALETTE_COLOR_KEYS.length);
+    expect(rules.join("\n")).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+  });
+
+  it("jeder Schlüssel hat einen Farbnamen in Deutsch und Englisch", () => {
+    const blocks = labelsSource.split(/^\s*priorityColors: \{/m).slice(1).map((b) => b.slice(0, b.indexOf("}")));
+    expect(blocks).toHaveLength(2);
+    for (const block of blocks) {
+      for (const key of PALETTE_COLOR_KEYS) expect(block, key).toMatch(new RegExp(`\\b${key}: "[^"]+"`));
+    }
+  });
+});
