@@ -324,7 +324,7 @@ function TargetField({
         onChange={(id, title) => onChange({ target: id === "" ? null : { kind: "todo", todoId: id, title }, quickOpen: false })}
       />
       {target?.kind === "new" ? <p className="dialog__hint">{text.newTodoSelected(target.title)}</p> : null}
-      {attempted && target === null && !part.quickOpen ? <p className="field__error" role="alert">{text.pickTodo}</p> : null}
+      <p className="field__error" role="alert">{attempted && target === null && !part.quickOpen ? text.pickTodo : null}</p>
       {part.quickOpen ? (
         <div className="assign-quick">
           <TextField
