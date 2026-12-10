@@ -907,9 +907,14 @@ const themeBaseTokens = parseDeclarations(
     ':root[data-design-theme]:not([data-design-theme="classic"]):not([data-design-theme="clear"])',
   ),
 );
-const statusPairs = pairs.filter(
-  (pair) => /--(info|success|warning|danger)-/.test(`${pair.fg} ${pair.bg}`) || pair.presets === true,
-);
+const priorityPairs = pairs.filter((pair) => /--prio-/.test(`${pair.fg} ${pair.bg}`));
+const statusPairs = pairs.filter((pair) => /--(info|success|warning|danger)-/.test(`${pair.fg} ${pair.bg}`));
+/**
+ * Design-Themes leiten Statusfarben ab; Prioritätsfarben bleiben feste, für hell
+ * und dunkel getrennte Palettenwerte. Beide Gruppen müssen in jeder Preset-Variante
+ * gegen deren tatsächlich abgeleitete Flächen gemessen werden.
+ */
+const presetPairs = [...statusPairs, ...priorityPairs];
 
 /** Liest die Presets und die passende helle/dunkle Variante jeder Theme-Datei. */
 for (const filename of readdirSync(themeDirectory).filter((entry) => entry.endsWith(".css") && entry !== "classic.css")) {
@@ -1263,7 +1268,7 @@ try {
   }
 
   for (const theme of themes) {
-    const themePairs = theme.statusOnly === true ? statusPairs : pairs;
+    const themePairs = theme.statusOnly === true ? presetPairs : pairs;
     lines.push(
       asMarkdown
         ? `\n### Modus ${theme.label}\n\n| Gruppe | Vordergrund | Hintergrund | Verhaeltnis | Mindestwert | Ergebnis | Bedeutung |\n| --- | --- | --- | ---: | ---: | --- | --- |`
@@ -1497,6 +1502,18 @@ probe("eine Warn-Hue allein wird als rotes Statuspaar erkannt", () => {
   }
   expect(failures.length > 0, "die allein gesetzte Warn-Hue laesst alle Statuspaare gruen");
   return failures.join("; ");
+});
+
+probe("alle Prioritaetspaare werden in jedem der 27 Themes gemessen (REQ-038 P4)", () => {
+  expect(themes.length === 27, `erwartet 27 Theme-Varianten, gefunden ${themes.length}`);
+  expect(priorityPairs.length === 32, `erwartet 32 Prioritaetspaare, gefunden ${priorityPairs.length}`);
+  for (const theme of themes) {
+    for (const pair of priorityPairs) {
+      const value = measure(theme.tokens, pair, `Prioritaet ${theme.label}`);
+      expect(value >= pair.min, `${theme.label}: ${pair.fg} auf ${pair.bg} misst nur ${value.toFixed(2)}:1`);
+    }
+  }
+  return `${themes.length} Themes × ${priorityPairs.length} Prioritaetspaare`;
 });
 
 probe("eine zu helle Prioritaetsfarbe im hellen und eine zu dunkle im dunklen Thema wird rot (REQ-038 P4)", () => {

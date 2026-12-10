@@ -173,6 +173,8 @@ export function BoardScreen() {
   /** Wohin der Fokus nach dem Verschieben gehört, sobald das Board neu geladen ist. */
   const [focusAfter, setFocusAfter] = useState<{ readonly todoId: Id; readonly columnId: Id } | null>(null);
   const dragStartTimer = useRef<number | null>(null);
+  /** Esc beendet ein natives Ziehen ebenfalls mit `dropEffect: "none"`; der Grund bleibt separat erhalten. */
+  const dragCancelled = useRef(false);
 
   const data = useAsync(async () => {
     const [board, summaries] = await Promise.all([
@@ -203,26 +205,37 @@ export function BoardScreen() {
   */
   const startDrag = useCallback((todo: Todo, fromColumnId: Id) => {
     if (dragStartTimer.current !== null) window.clearTimeout(dragStartTimer.current);
+    dragCancelled.current = false;
     dragStartTimer.current = window.setTimeout(() => {
       dragStartTimer.current = null;
       setDrag({ todo, fromColumnId, overId: null });
     }, 0);
   }, []);
+  useEffect(() => {
+    if (drag === null) return;
+    const rememberEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") dragCancelled.current = true;
+    };
+    document.addEventListener("keydown", rememberEscape, true);
+    return () => document.removeEventListener("keydown", rememberEscape, true);
+  }, [drag]);
   const endDrag = useCallback(() => {
     if (dragStartTimer.current !== null) window.clearTimeout(dragStartTimer.current);
     dragStartTimer.current = null;
     setDrag(null);
   }, []);
   /**
-   * Ende des Ziehens. Ohne Ablage (`dropEffect === "none"`) über einer Spalte ohne Ablage-Aktion
-   * sagt eine Meldung, dass nichts geändert wurde — das `drop`-Ereignis gibt es dort nicht.
-   * (Esc über einer solchen Spalte endet gleich und meldet dasselbe; die Meldung ist nur eine Info.)
+   * Ende des Ziehens. Ein Loslassen ohne `drop` über einer Spalte ohne
+   * Ablage-Aktion meldet den Grund; Esc beendet denselben Browserzustand, ist
+   * aber ein Abbruch und bleibt deshalb still.
    */
   const finishDrag = useCallback(
     (event: { readonly dataTransfer: DataTransfer }) => {
       const current = drag;
+      const cancelled = dragCancelled.current;
+      dragCancelled.current = false;
       endDrag();
-      if (current === null || current.overId === null || event.dataTransfer.dropEffect !== "none") return;
+      if (cancelled || current === null || current.overId === null || event.dataTransfer.dropEffect !== "none") return;
       const over = columnsOfBoard.find((column) => column.id === current.overId);
       if (over === undefined || over.id === current.fromColumnId || hasDropAction(over.dropAction)) return;
       cardDrop.notTarget(current.todo, over);

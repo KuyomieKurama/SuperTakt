@@ -969,10 +969,11 @@ paths:
         Ablage.
 
         Hat sich das Todo seither geändert (`updatedAt` weicht ab), antwortet der
-        Dienst `409` und ändert nichts: ein Zurücknehmen, das fremde Änderungen
-        überschriebe, ist schlimmer als keines. Ein Erledigt, das die Ablage
-        aufgehoben hatte, wird beim Zurücknehmen mit dem Zeitpunkt des
-        Zurücknehmens neu gesetzt; ein dabei gestoppter Timer läuft nicht weiter.
+        Dienst 409 und ändert nichts: ein Zurücknehmen, das fremde Änderungen
+        überschriebe, ist schlimmer als keines. Hat die Ablage ein Erledigt
+        aufgehoben, stellt der Dienst beim Zurücknehmen den vor der Ablage
+        erfassten Erledigtzeitpunkt exakt wieder her; ein dabei gestoppter Timer
+        läuft nicht weiter.
       requestBody:
         required: true
         content:
@@ -5719,15 +5720,19 @@ components:
     TodoDropUndoWrite:
       type: object
       additionalProperties: false
-      required: [updatedAt, changes]
+      required: [updatedAt, changes, completedAtBefore]
       properties:
         updatedAt: { $ref: '#/components/schemas/Timestamp' }
         changes: { $ref: '#/components/schemas/DropChanges' }
+        completedAtBefore:
+          oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }]
     TodoDropResult:
       type: object
-      required: [todo, changed, changes, poolMovement]
+      required: [todo, completedAtBefore, changed, changes, poolMovement]
       properties:
         todo: { $ref: '#/components/schemas/Todo' }
+        completedAtBefore:
+          oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }]
         changed: { type: boolean }
         changes: { $ref: '#/components/schemas/DropChanges' }
         poolMovement:

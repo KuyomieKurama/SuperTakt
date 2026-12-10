@@ -20,6 +20,13 @@ Tag-Farben sind **nicht** Teil dieser Karte (REQ-039).
 | 31c5e26 G9 | Benutzerhandbuch Kanban (nur, was der Code tut) |
 | (dieser) | Bericht |
 
+## Korrekturrunde 2/3 (Futaba-Befunde)
+
+- **AC-12 / Esc-Abbruch:** `BoardScreen.tsx` merkt Escape während eines aktiven nativen Drags im Capture-Listener. `finishDrag` beendet dann ausschließlich den Dragzustand; nur echtes Loslassen auf einer Nicht-Zielspalte zeigt weiter „Kein Ablageziel“. Der bestehende E2E-Fall prüft beide Wege sowie den unveränderten Todo-Zustand.
+- **D5 / vollständiges Undo:** Das Drop-Ergebnis führt den vor der Aktion gelesenen serverseitigen `completedAtBefore` mit. Die Undo-Route prüft weiterhin `updatedAt` vor jeder Änderung; bei der Umkehr von „Erledigt aufheben“ stellt `restoreDone` innerhalb derselben Transaktion exakt diesen Zeitpunkt wieder her und überschreibt nur weiterhin offene Todos. OpenAPI und Service-Szenario bilden das Pflichtfeld ab.
+- **P4 / Themes:** Die 32 Prioritätspaare gehen in die Preset-Messung ein. Eine Gegenprobe erzwingt zusätzlich: alle 27 Theme-Varianten × alle 32 Paare erfüllen ihren jeweiligen Mindestkontrast.
+- **Rückweg dieser Runde:** `git revert` der nachfolgenden Korrektur-Commit(s) entfernt Esc-Sonderbehandlung, Zeitstempel-Snapshot, OpenAPI-/Szenario-Anpassungen und Theme-Prüfung zusammen; Datenbankmigrationen oder Abhängigkeiten kamen nicht hinzu.
+
 ## Prüfläufe (alle real ausgeführt)
 
 - `pnpm check > log 2>&1`: **Exit 101**, Abbruch bei `test:rust`: `outlook_certificate::unix::tests::native_linux_flow_installs_only_after_confirmation_and_verifies_tls`
@@ -40,10 +47,7 @@ Tag-Farben sind **nicht** Teil dieser Karte (REQ-039).
 
 ## Abweichungen und Entscheidungen, die der Reviewer kennen muss
 
-1. **„Kein Ablageziel“ (AC-12):** Auf einer Spalte ohne Ablage-Aktion löst der Browser kein `drop` aus (der Zeiger zeigt „nein“, kein
-   `preventDefault`). Die Info-Meldung kommt deshalb aus `dragend` (`dropEffect === "none"`, Zeiger zuletzt über einer Nicht-Ziel-Spalte).
-   Folge: **Esc über einer Nicht-Ziel-Spalte meldet dasselbe** (AC-12 verlangt dort keine Meldung) — nur eine Info, nichts geändert. Nicht unterscheidbar, weil
-   Chromium Esc und „losgelassen ohne Ziel“ gleich als `dragend` mit `none` meldet. Ungeprüft in WebView2.
+1. **„Kein Ablageziel“ (AC-12, korrigiert in Runde 2):** Auf einer Spalte ohne Ablage-Aktion löst der Browser kein `drop` aus; die Info-Meldung kommt daher aus `dragend` bei `dropEffect === "none"`. Ein dokumentweiter Escape-Listener unterscheidet den Abbruch vom Loslassen auf dem Nicht-Ziel, beendet den Dragzustand ohne Meldung und wird im E2E-Fall geprüft. WebView2 bleibt ungeprüft.
 2. **D8 (F4):** Befund aus der Speichern-Antwort (`dropFaults`), Dialog bleibt einmal offen mit „Gespeichert. Aber …“ und „Schließen“; kein Toast danach.
 3. **Pool-Anzeigeort (F5):** Aktion bleibt gespeichert, der Abschnitt ist ausgeblendet; Speichern übernimmt dann den gespeicherten Wert.
 4. **Rückgängig (F8):** nur die letzte Ablage; Dienst lehnt ab, wenn das Todo sich seitdem geändert hat.
@@ -76,7 +80,7 @@ Legende: **T** = automatisierter Test/Prüfskript lief grün · **C** = nur am C
 | 09 | T/V | E2E prüft die Texte „Loslassen zum Ablegen/Hier ablegen“, „Kein Ablageziel“, „Ausgangsspalte“ während des Ziehens; Linienformen **V** |
 | 10 | V | Graustufen-Screenshot nicht erzeugt; Unterscheidung steht in Text + Symbol (E2E-Text) |
 | 11 | C | `.board--dragging .kcolumn { transition: none }`; keine Animation hinzugefügt |
-| 12 | T (teilweise) | E2E „ohne Ablage-Aktion“: nichts geändert + Meldung „Kein Ablageziel“, `board--dragging` endet; Esc-Besonderheit s. Abweichung 1 |
+| 12 | T | E2E: Loslassen auf Nicht-Ziel ändert nichts und meldet; Esc über derselben Spalte beendet den Drag ohne zweite Meldung und ohne Änderung |
 | 13 | C | Keine Sortierungsänderung, keine Positionsspalte (Migration legt keine an) |
 | 14 | C | Ziehen beginnt nicht auf inneren Bedienelementen (`Kanban.tsx`); E2E klickt Menü/Titel weiterhin |
 | 15 | T | E2E D3 (Eintrag „Verschieben nach …“); gesperrt mit Grund: **C** (`moveToNone`) |
@@ -84,7 +88,7 @@ Legende: **T** = automatisierter Test/Prüfskript lief grün · **C** = nur am C
 | 17 | C | Menüweg ist dieselbe Handlung wie Ziehen (`dropTodoOnPool`); E2E bedient den Dialog mit der Maus, **kein reiner Tastaturlauf** |
 | 18 | T | E2E D2 (Meldung „verschoben“ + „Rückgängig“); Inhalt des Rumpfes: `dropAction.test.ts`/`pool-drop.test.ts` |
 | 19 | T | E2E D4 (nichts geändert, auch kein Tag geschrieben, Meldung nennt Grund); Dienst-Test `pool-drop.test.ts` (Atomarität) |
-| 20 | T | E2E D2/D3 (Rückgängig stellt Status bzw. Erledigt wieder her); Dienst-Test Undo |
+| 20 | T | E2E D2/D3 plus neuer Dienst-Test: Rückgängig stellt Status/Erledigt und bei „Erledigt aufheben“ den exakten ursprünglichen `completedAt` wieder her |
 | 21 | T | Dienst-Test (Erledigt über `markDone`/`clearDone`, Timer); Export keine Wirkung (Typ lässt sie nicht zu) |
 | 22 | T | Dienst-Test `poolMovement`; E2E D3 Mehrfachauftritt |
 | 23 | T | E2E D3 „Nichts geändert“, kein Rückgängig |
@@ -95,7 +99,7 @@ Legende: **T** = automatisierter Test/Prüfskript lief grün · **C** = nur am C
 | 28 | T/V | E2E prüft `data-priority-color` und `::before`-Hintergrund; Maße (4/12/4 px, 16 px Innenabstand) **V** |
 | 29 | T | E2E: Name an Karte bei Gewichtung 50 und 0 |
 | 30 | V | Kein Screenshot einer laufenden/hervorgehobenen Karte mit Balken |
-| 31 | T | `contrast`: 3188 Paare, 0 durchgefallen, 15/15 Gegenproben; hell/dunkel-Mindestwerte nicht gesondert extrahiert |
+| 31 | T | `contrast`: Prioritätspaare in allen 27 Theme-Varianten gemessen; Gegenprobe erzwingt 27 × 32 Paare, keine Beanstandung |
 | 32 | T | `contrast-check` + Grep: kein Hex der Prioritätsfarben in Klassen, nur `var(--prio-*)` |
 | 33 | T | `test:coverage` (Vollständigkeitstests de/en) grün |
 | 34 | T | `proof:foreign` grün (in `proof:all`) |

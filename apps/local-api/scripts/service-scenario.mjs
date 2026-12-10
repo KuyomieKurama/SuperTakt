@@ -547,6 +547,7 @@ export async function runScenario() {
     await record('undoTodoDrop', 'POST', '/todos/{todoId}/drop/undo', `/todos/${todoId}/drop/undo`, {
       updatedAt: dropped.body.data.todo.updatedAt,
       changes: dropped.body.data.changes,
+      completedAtBefore: dropped.body.data.completedAtBefore,
     });
     await quiet('DELETE', `/pools/${dropColumn.body.data.id}`);
     await record('listPoolTodos', 'GET', '/pools/{poolId}/todos', `/pools/${poolId}/todos`);

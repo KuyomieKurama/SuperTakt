@@ -257,6 +257,8 @@ export interface TodoPort {
 
   /** A-2.4 */
   markDone(id: TodoId, now: Timestamp): Promise<Result<Todo, TaktError>>;
+  /** Stellt beim Rückgängig einer Ablage den ursprünglichen Erledigtzeitpunkt wieder her. */
+  restoreDone(id: TodoId, completedAt: Timestamp, now: Timestamp): Promise<Result<Todo, TaktError>>;
   /**
    * A-2.5. Hebt „Erledigt" auf, indem `completed_at` auf `null` gesetzt wird.
    *

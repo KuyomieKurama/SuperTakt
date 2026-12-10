@@ -256,6 +256,7 @@ export function clearTodoDone(id: Id): Promise<TodoDoneResult> {
 /** Antwort von `POST /todos/{id}/drop`; `changed: false` heißt: Es war nichts zu tun. */
 export interface TodoDropResult {
   readonly todo: Todo;
+  readonly completedAtBefore: Timestamp | null;
   readonly changed: boolean;
   readonly changes: DropChanges;
   readonly poolMovement: PoolMovement | null;
@@ -270,9 +271,9 @@ export function dropTodo(id: Id, poolId: Id): Promise<TodoDropResult> {
 }
 
 /** Setzt **alle** durch die Ablage geänderten Felder in einem Schritt zurück. */
-export function undoTodoDrop(id: Id, updatedAt: Timestamp, changes: DropChanges): Promise<TodoDropResult> {
+export function undoTodoDrop(id: Id, updatedAt: Timestamp, changes: DropChanges, completedAtBefore: Timestamp | null): Promise<TodoDropResult> {
   return request<TodoDropResult>(`/todos/${encodeURIComponent(id)}/drop/undo`, {
     method: "POST",
-    body: { updatedAt, changes },
+    body: { updatedAt, changes, completedAtBefore },
   });
 }

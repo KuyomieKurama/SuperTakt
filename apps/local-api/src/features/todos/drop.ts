@@ -44,6 +44,8 @@ import { NO_ENTRIES, poolMovementNamer, resolvedPoolRule } from '../../pool-move
 
 export interface TodoDropResult {
   readonly todo: Todo;
+  /** Serverseitig vor dem Schreiben erfasster Erledigtzeitpunkt für das Rückgängig. */
+  readonly completedAtBefore: Timestamp | null;
   /** `false`: Die Karte entsprach der Ablage-Aktion schon; es wurde nichts geschrieben. */
   readonly changed: boolean;
   readonly changes: DropChanges;
@@ -271,13 +273,14 @@ export function dropTodoOnPool(
     }
 
     if (outcome.isNoop) {
-      const unchanged: TodoDropResult = { todo, changed: false, changes: NO_CHANGES, poolMovement: null };
+      const unchanged: TodoDropResult = { todo, completedAtBefore: todo.completedAt, changed: false, changes: NO_CHANGES, poolMovement: null };
       return ok(unchanged);
     }
 
     const written = await writeChanges(unit, todo, outcome, outcome.changes.done, timestamp);
     const dropped: TodoDropResult = {
       todo: written,
+      completedAtBefore: todo.completedAt,
       changed: true,
       changes: outcome.changes,
       poolMovement: await movementOf(unit, todo, written),
@@ -291,6 +294,8 @@ export interface UndoDropInput {
   /** `updatedAt` des Todos aus der Antwort der Ablage. Hat es sich seither geändert, wird abgelehnt. */
   readonly updatedAt: Timestamp;
   readonly changes: DropChanges;
+  /** Server-Snapshot aus der Ablageantwort; nur bei einer Erledigtänderung relevant. */
+  readonly completedAtBefore: Timestamp | null;
 }
 
 /**
@@ -299,7 +304,7 @@ export interface UndoDropInput {
  * Hat sich das Todo seit der Ablage geändert (anderer `updatedAt`), wird nichts
  * geändert: Ein Rückgängig, das fremde Änderungen überschriebe, wäre schlimmer
  * als keines. Ein zuvor erledigtes Todo bekommt beim Zurücknehmen von „Erledigt
- * aufheben“ den Zeitpunkt des Zurücknehmens als Erledigt-Zeit.
+ * aufheben“ exakt den serverseitig vor der Ablage erfassten Erledigtzeitpunkt.
  */
 export function undoTodoDrop(
   context: AppContext,
@@ -324,14 +329,26 @@ export function undoTodoDrop(
     const statusId = status === null ? todo.statusId : status.from;
     const reverse: 'set' | 'clear' | null = done === 'set' ? 'clear' : done === 'clear' ? 'set' : null;
 
-    const written = await writeChanges(unit, todo, { statusId, tagIds }, reverse, timestamp);
+    let written: Todo;
+    if (reverse === 'set') {
+      const completedAtBefore = input.completedAtBefore;
+      if (completedAtBefore === null) {
+        throw new AbortDrop(dropError('conflict', 'Der ursprüngliche Erledigtzeitpunkt fehlt. Es wurde nichts zurückgesetzt.'));
+      }
+      await writeChanges(unit, todo, { statusId, tagIds }, null, timestamp);
+      const restored = await unit.todos.restoreDone(todo.id, completedAtBefore, timestamp);
+      if (!restored.ok) throw new AbortDrop(restored.error);
+      written = restored.value;
+    } else {
+      written = await writeChanges(unit, todo, { statusId, tagIds }, reverse, timestamp);
+    }
     const changes: DropChanges = {
       status: statusId === todo.statusId ? null : { from: todo.statusId, to: statusId },
       addedTagIds: removedTagIds,
       removedTagIds: addedTagIds,
       done: reverse,
     };
-    const undone: TodoDropResult = { todo: written, changed: true, changes, poolMovement: await movementOf(unit, todo, written) };
+    const undone: TodoDropResult = { todo: written, completedAtBefore: todo.completedAt, changed: true, changes, poolMovement: await movementOf(unit, todo, written) };
     return ok(undone);
   });
 }

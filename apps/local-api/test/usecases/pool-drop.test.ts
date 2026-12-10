@@ -69,6 +69,7 @@ const poolOf = async (fixture: Fixture, id: string): Promise<{ dropAction: unkno
 
 interface DropData {
   todo: Todo;
+  completedAtBefore: string | null;
   changed: boolean;
   changes: { status: { from: string; to: string } | null; addedTagIds: string[]; removedTagIds: string[]; done: string | null };
   poolMovement: { appears: string[]; enters: string[]; leaves: string[] } | null;
@@ -283,12 +284,41 @@ describe('D5 — Rückgängig in einem Schritt', () => {
       const undo = await call(fixture.service, 'POST', `/todos/${todo.id}/drop/undo`, {
         updatedAt: dropped.todo.updatedAt,
         changes: dropped.changes,
+        completedAtBefore: dropped.completedAtBefore,
       });
       expect(undo.status, undo.text).toBe(200);
       const after = await load(fixture, todo.id);
       expect(after.statusId).toBe(todo.statusId);
       expect([...after.tagIds].sort()).toEqual([fixture.tagB]);
       expect(after.completedAt).toBeNull();
+    } finally {
+      fixture.service.database?.close();
+    }
+  });
+
+  it('stellt den ursprünglichen Erledigtzeitpunkt nach „Erledigt aufheben“ exakt wieder her', async () => {
+    const fixture = await setup();
+    try {
+      const target = await column(fixture, { name: 'Offen', completion: 'open', dropAction: { completion: 'clear' } });
+      const todo = await card(fixture);
+      const done = await call(fixture.service, 'PUT', `/todos/${todo.id}/done`, {});
+      expect(done.status, done.text).toBe(200);
+      const before = (await load(fixture, todo.id)).completedAt;
+      expect(before).not.toBeNull();
+
+      const dropped = dataOf<DropData & { completedAtBefore: string | null }>(
+        await call(fixture.service, 'POST', `/todos/${todo.id}/drop`, { poolId: target }),
+      );
+      expect(dropped.todo.completedAt).toBeNull();
+      expect(dropped.completedAtBefore).toBe(before);
+
+      const undo = await call(fixture.service, 'POST', `/todos/${todo.id}/drop/undo`, {
+        updatedAt: dropped.todo.updatedAt,
+        changes: dropped.changes,
+        completedAtBefore: dropped.completedAtBefore,
+      });
+      expect(undo.status, undo.text).toBe(200);
+      expect((await load(fixture, todo.id)).completedAt).toBe(before);
     } finally {
       fixture.service.database?.close();
     }
@@ -308,6 +338,7 @@ describe('D5 — Rückgängig in einem Schritt', () => {
       const undo = await call(fixture.service, 'POST', `/todos/${todo.id}/drop/undo`, {
         updatedAt: staleAt,
         changes: dropped.changes,
+        completedAtBefore: dropped.completedAtBefore,
       });
       expect(undo.status, undo.text).toBe(409);
       expect((await load(fixture, todo.id)).statusId).toBe(fixture.statusDoing);

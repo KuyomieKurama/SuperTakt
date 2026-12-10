@@ -135,6 +135,16 @@ test.describe('D2/D5 — mit der Maus auf eine Spalte mit Ablage-Aktion ziehen',
       await expect(page.locator('.toast')).toContainText('Kein Ablageziel');
       expect((await loadTodoDetail(todo.id)).todo.statusId).toBe(statusA.id);
       await expect(boardColumn(page, source).locator('.kcard', { hasText: todo.title })).toBeVisible();
+
+      // Esc ist ein Abbruch, kein Loslassen: auch über derselben Nicht-Zielspalte
+      // entsteht keine zweite Meldung, und der Ziehzustand wird trotzdem beendet.
+      const toastCount = await page.locator('.toast').count();
+      await dragCard(page, todo.title, source, noTarget, async () => {
+        await page.keyboard.press('Escape');
+      });
+      await expect(page.locator('.board')).not.toHaveClass(/board--dragging/);
+      await expect(page.locator('.toast')).toHaveCount(toastCount);
+      expect((await loadTodoDetail(todo.id)).todo.statusId).toBe(statusA.id);
     } finally {
       for (const name of [source, noTarget, other]) await deletePoolByName(name).catch(() => undefined);
       await deleteTodo(todo.id).catch(() => undefined);

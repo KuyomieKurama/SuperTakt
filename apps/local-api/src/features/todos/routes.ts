@@ -274,6 +274,7 @@ const dropSchema = z.object({ poolId: idSchema }).strict();
 const undoDropSchema = z
   .object({
     updatedAt: timestampSchema,
+    completedAtBefore: timestampSchema.nullable(),
     changes: z.object({
       status: z.object({ from: idSchema, to: idSchema }).nullable(),
       addedTagIds: z.array(idSchema).max(200),
@@ -513,6 +514,7 @@ export function createTodoRoutes(context: AppContext): Hono<TaktEnv> {
     const { changes } = parsed.data;
     const result = await undoTodoDrop(context, c.req.param('todoId') as TodoId, {
       updatedAt: parsed.data.updatedAt as Timestamp,
+      completedAtBefore: parsed.data.completedAtBefore === null ? null : parsed.data.completedAtBefore as Timestamp,
       changes: {
         status: changes.status === null ? null : { from: changes.status.from as StatusId, to: changes.status.to as StatusId },
         addedTagIds: changes.addedTagIds as TagId[],
