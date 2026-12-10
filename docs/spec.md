@@ -108,6 +108,17 @@ während ein anderer läuft, stoppt die Anwendung den laufenden und fragt vorher
 mehrdeutig. Eine bereits exportierte Buchung ist nicht mehr bearbeitbar, solange ihr
 Exportstatus nicht ausdrücklich zurückgesetzt wird.
 
+**Nachtrag — A-6.10 (2026-12-10, REQ-041).** Ein Timer lässt sich auch ohne Todo starten
+(Timer-Leiste, „Timer ohne Aufgabe“); A-6.8 gilt unverändert. Ein laufender Timer ohne Todo
+kann einem bestehenden oder im Dialog neu angelegten Todo (Titel, optional Call-Nummer)
+zugewiesen werden und läuft dann ohne Unterbrechung weiter. Beim Stoppen fragt die
+Anwendung nach dem Ziel; „Später zuweisen“ legt die Zeit unter „Nicht zugeordnet“ ab, wo
+sie jederzeit zugewiesen werden kann und nie still gelöscht wird. Eine abgeschlossene Zeit
+lässt sich auf mehrere Todos aufteilen; die Teile ergeben exakt die erfasste Dauer und
+werden lückenlos aufeinanderfolgende eigene Buchungen. Der Dienst prüft und schreibt die
+Zuweisung als Ganzes oder gar nicht. Nicht zugeordnete Zeit wird nicht exportiert und
+blockiert den Export der übrigen Buchungen nicht; die Oberfläche weist auf sie hin.
+
 ---
 
 ## 7. Notizen
