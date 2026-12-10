@@ -1,4 +1,4 @@
-import { DESIGN_THEMES, NO_DROP_ACTION } from '@takt/domain';
+import { DESIGN_THEMES, NO_DROP_ACTION, isPaletteColor } from '@takt/domain';
 /**
  * Felder ausdrücklich abbilden, damit neue Datenbankspalten nicht unbemerkt in Antworten oder
  * Exportwerte gelangen.
@@ -21,6 +21,7 @@ import type {
   ExportTemplateEnvelope,
   ExportTemplateId,
   CalendarDay,
+  PaletteColor,
   Pool,
   PoolDropAction,
   PoolId,
@@ -150,12 +151,18 @@ export function toTodoNote(row: SqlRow): TodoNote {
   };
 }
 
+/** Ein gespeicherter Tag-Farbwert, der kein Paletten-Schlüssel ist, kommt nicht als Farbe heraus (REQ-039). */
+function toPaletteColorOrNull(value: string | null): PaletteColor | null {
+  return isPaletteColor(value) ? value : null;
+}
+
 export function toTag(row: SqlRow): Tag {
   return {
     id: brand<TagId>(text(row, 'id')),
     folderId: mapNullable(textOrNull(row, 'folder_id'), brand<TagFolderId>),
     name: text(row, 'name'),
-    color: textOrNull(row, 'color'),
+    color: toPaletteColorOrNull(textOrNull(row, 'color')),
+    legacyColor: 'legacy_color' in row ? textOrNull(row, 'legacy_color') : null,
     createdAt: asTimestamp(text(row, 'created_at')),
     updatedAt: asTimestamp(text(row, 'updated_at')),
   };

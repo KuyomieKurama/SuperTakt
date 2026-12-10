@@ -4,7 +4,9 @@
  */
 
 import type { PoolPort, TagFolderPort, TagPort, Page, Pagination } from '../ports.ts';
+import { randomInt } from 'node:crypto';
 import type {
+  PaletteColor,
   Pool,
   PoolCompletionFilter,
   PoolDropAction,
@@ -23,7 +25,7 @@ import type {
   Todo,
   TodoFilter,
 } from '@takt/domain';
-import { NO_DROP_ACTION, checkFolderMove, err, isDropTarget, normalizeName, normalizeTagName, ok, tagNameKey, taktError } from '@takt/domain';
+import { NO_DROP_ACTION, checkFolderMove, err, isDropTarget, isPaletteColor, normalizeName, normalizeTagName, ok, pickPaletteColor, readLegacyTagColor, tagNameKey, taktError } from '@takt/domain';
 
 import { integer, text, textOrNull, placeholders, type SqlConnection } from './database.ts';
 import { attemptAtomically } from './atomic.ts';
@@ -41,6 +43,13 @@ import {
 import type { IdSource } from './ids.ts';
 
 const TAG_COLUMNS = 'id, folder_id, name, color, created_at, updated_at';
+/**
+ * Lesespalten eines Tags samt `legacy_color`: der alte Farbwert aus dem Protokoll der Migration 0035 —
+ * nur solange `tag.color` noch dem Ergebnis der Abbildung nach Farbton entspricht (REQ-039 F3).
+ */
+const TAG_SELECT = `tag.id, tag.folder_id, tag.name, tag.color, tag.created_at, tag.updated_at,
+  (SELECT m.old_value FROM tag_color_migration m
+    WHERE m.tag_id = tag.id AND m.reason = 'hue' AND m.new_color = tag.color AND m.old_value IS NOT NULL) AS legacy_color`;
 const FOLDER_COLUMNS = 'id, parent_id, name, created_at, updated_at';
 /**
  * Alle Spalten von `pool`, ausgeschrieben — `placement` seit E-054 darunter,
@@ -53,9 +62,29 @@ const FOLDER_COLUMNS = 'id, parent_id, name, created_at, updated_at';
 const POOL_COLUMNS =
   'id, name, match_mode, include_subfolders, placement, position, completion, export_state, created_at, updated_at';
 
-export function createTagPort(conn: SqlConnection, ids: IdSource): TagPort {
+/** Zufall in [0, 1) aus der Betriebssystemquelle; Parameter der Fabrik, damit ein Test feste Werte einsetzt. */
+const systemRandom = (): number => randomInt(0, 2 ** 32) / 2 ** 32;
+
+export function createTagPort(conn: SqlConnection, ids: IdSource, random: () => number = systemRandom): TagPort {
+  /**
+   * Die Farbe eines neuen Tags (REQ-039 T2). Ein Schlüssel gilt, wie er ist; ein anderer Text wird nach
+   * der Abbildungsregel auf einen Schlüssel gebracht; `null`, Farbloses und Unlesbares bekommt eine
+   * zufällige Farbe — bevorzugt eine der am wenigsten bei **Tags** vergebenen (alle Ordner), gezählt
+   * in derselben Transaktion, damit mehrere Tags in einem Aufruf sich gegenseitig mitzählen.
+   */
+  const resolveNewColor = (input: string | null): PaletteColor => {
+    const reading = readLegacyTagColor(input);
+    if (reading.kind === 'key') return reading.color;
+    const used = conn
+      .prepare('SELECT color FROM tag WHERE color IS NOT NULL')
+      .all()
+      .map((row) => textOrNull(row, 'color'))
+      .filter(isPaletteColor);
+    return pickPaletteColor(used, random);
+  };
+
   const loadOne = (id: TagId): Tag | null => {
-    const row = conn.prepare(`SELECT ${TAG_COLUMNS} FROM tag WHERE id = ?`).get(id);
+    const row = conn.prepare(`SELECT ${TAG_SELECT} FROM tag WHERE id = ?`).get(id);
     return row === undefined ? null : toTag(row);
   };
 
@@ -69,7 +98,7 @@ export function createTagPort(conn: SqlConnection, ids: IdSource): TagPort {
    */
   const byKey = (key: string): readonly Tag[] =>
     conn
-      .prepare(`SELECT ${TAG_COLUMNS} FROM tag WHERE name_key = ? ORDER BY created_at, id`)
+      .prepare(`SELECT ${TAG_SELECT} FROM tag WHERE name_key = ? ORDER BY created_at, id`)
       .all(key)
       .map(toTag);
 
@@ -100,10 +129,10 @@ export function createTagPort(conn: SqlConnection, ids: IdSource): TagPort {
       const rows =
         folderId === null
           ? conn
-              .prepare(`SELECT ${TAG_COLUMNS} FROM tag WHERE folder_id IS NULL ORDER BY name COLLATE NOCASE`)
+              .prepare(`SELECT ${TAG_SELECT} FROM tag WHERE folder_id IS NULL ORDER BY name COLLATE NOCASE`)
               .all()
           : conn
-              .prepare(`SELECT ${TAG_COLUMNS} FROM tag WHERE folder_id = ? ORDER BY name COLLATE NOCASE`)
+              .prepare(`SELECT ${TAG_SELECT} FROM tag WHERE folder_id = ? ORDER BY name COLLATE NOCASE`)
               .all(folderId);
       return rows.map(toTag);
     },
@@ -125,13 +154,26 @@ export function createTagPort(conn: SqlConnection, ids: IdSource): TagPort {
     async create(folderId, name, color, now) {
       const id = ids.next() as TagId;
       const normalized = normalizeTagName(name);
+      const chosen = resolveNewColor(color);
       const outcome = attempt(() => {
-        insertTag(id, folderId, normalized, color, now);
+        insertTag(id, folderId, normalized, chosen, now);
       });
       if (!outcome.ok) return err(outcome.error as never);
       const created = loadOne(id);
       if (created === null) throw new Error('Das angelegte Tag ist nicht auffindbar.');
       return ok(created);
+    },
+
+    async setColor(id, color, now) {
+      if (loadOne(id) === null) return err(taktError('not_found', 'Dieses Tag gibt es nicht.'));
+      const reading = readLegacyTagColor(color);
+      // Farbloses und Unlesbares ändert nichts: ein Tag wird nie farblos.
+      if (reading.kind === 'key') {
+        conn.prepare('UPDATE tag SET color = ?, updated_at = ? WHERE id = ?').run(reading.color, now, id);
+      }
+      const updated = loadOne(id);
+      if (updated === null) return err(taktError('not_found', 'Dieses Tag gibt es nicht.'));
+      return ok(updated);
     },
 
     async rename(id, name, now) {
@@ -327,7 +369,7 @@ export function createTagFolderPort(conn: SqlConnection, ids: IdSource): TagFold
         .all()
         .map(toTagFolder);
       const tags = conn
-        .prepare(`SELECT ${TAG_COLUMNS} FROM tag ORDER BY name COLLATE NOCASE`)
+        .prepare(`SELECT ${TAG_SELECT} FROM tag ORDER BY name COLLATE NOCASE`)
         .all()
         .map(toTag);
 

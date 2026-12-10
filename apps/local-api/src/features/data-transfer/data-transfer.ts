@@ -40,11 +40,13 @@ import {
   MAX_NAME_LENGTH,
   MAX_PRIORITY_NAME_CHARACTERS,
   MAX_WINDOWS_USER_CHARACTERS,
+  assignTagColors,
   colorForExistingPriority,
   decodedBase64ByteLength,
   earlierOf,
   exceedsMaximumDuration,
   hasForbiddenNameCharacter,
+  isPaletteColor,
   imageMediaTypeOf,
   isMailEntry,
   taktError,
@@ -90,13 +92,15 @@ export const DATA_ARCHIVE_FORMAT = 'de.supertakt.data-archive' as const;
 // `ui_language`. Version 12 adds the global motion preference. Version 13 adds
 // `todo.no_evidence`; older archives receive false. Version 14 (REQ-038) adds `todo_priority.color`
 // (older archives receive a palette colour by rank) and the tables `pool_drop_action` / `pool_drop_tag`
-// (older archives have no drop actions).
-export const DATA_ARCHIVE_VERSION = 14 as const;
+// (older archives have no drop actions). Version 15 (REQ-039) holds palette keys in `tag.color` and the table
+// `tag_color_migration` (old value, reason, new key); older archives are mapped by the one rule in
+// `@takt/domain` (`assignTagColors`) and the protocol is generated from it.
+export const DATA_ARCHIVE_VERSION = 15 as const;
 
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Die Fassungen, die eingelesen werden. Alles andere wird abgewiesen, nicht geraten. */
-const READABLE_VERSIONS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+const READABLE_VERSIONS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
 
 /** Die Fassungen **ohne** `data.files` — sie kennen die Bytes der Anhänge nicht. */
 const VERSIONS_WITHOUT_FILES = Object.freeze([1, 2, 3, 4, 5]);
@@ -321,8 +325,9 @@ export function parseArchive(value: unknown): UseCaseResult<TaktDataArchive> {
   }
 
   const tables = {} as Record<(typeof DATA_ARCHIVE_TABLES)[number], readonly ArchiveRow[]>;
+  let mappedTagColors: ReturnType<typeof assignTagColors> = [];
   for (const table of DATA_ARCHIVE_TABLES) {
-    const rows = (table === 'todo_priority' && version < 10) || ((table === 'pool_drop_action' || table === 'pool_drop_tag') && version < 14) || ((table === 'todo_mail' || table === 'addin_mail_receipt') && version < 7) || (table === 'timer_idle' && version <= 3) ? [] : rawTables[table];
+    const rows = (table === 'todo_priority' && version < 10) || ((table === 'pool_drop_action' || table === 'pool_drop_tag') && version < 14) || (table === 'tag_color_migration' && version < 15) || ((table === 'todo_mail' || table === 'addin_mail_receipt') && version < 7) || (table === 'timer_idle' && version <= 3) ? [] : rawTables[table];
     if (!Array.isArray(rows) || rows.length > 250_000) {
       return { ok: false, error: taktError('validation_error', `Die Tabelle „${table}“ fehlt oder ist zu groß.`) };
     }
@@ -471,6 +476,47 @@ export function parseArchive(value: unknown): UseCaseResult<TaktDataArchive> {
         compareText(String(a['id']), String(b['id'])));
       const colors = new Map(ranked.map((row, rank) => [row['id'], colorForExistingPriority(rank)]));
       tables[table] = checked.map((row) => ({ ...row, color: colors.get(row['id']) ?? 'blue' }));
+      continue;
+    }
+    if (table === 'tag') {
+      // REQ-039 T3: every archive version is mapped by the same rule as migration 0035. A key stays; an
+      // old value (hex) goes by hue; colourless or unreadable values are spread (no randomness).
+      const assignments = assignTagColors(checked.map((row) => ({
+        id: String(row['id']),
+        createdAt: String(row['created_at']),
+        color: typeof row['color'] === 'string' ? row['color'] : null,
+      })));
+      mappedTagColors = assignments.filter((entry) => entry.reason !== 'kept');
+      const byId = new Map(assignments.map((entry) => [entry.id, entry.color]));
+      tables[table] = checked.map((row) => ({ ...row, color: byId.get(String(row['id'])) ?? 'blue' }));
+      continue;
+    }
+    if (table === 'tag_color_migration') {
+      // Version 15 brings its own protocol; add rows only for tags it did not log (hand-edited file).
+      // Older versions have none, so the protocol comes from the mapping of the old values.
+      const tagIds = new Set(tables['tag'].map((row) => String(row['id'])));
+      const reasons = ['kept', 'hue', 'none', 'achromatic', 'unreadable'];
+      const validLog = checked.every((row) =>
+        tagIds.has(String(row['tag_id'])) &&
+        (row['reason'] === null || reasons.includes(String(row['reason']))) &&
+        (row['reason'] === null) === (row['new_color'] === null) &&
+        (row['new_color'] === null || isPaletteColor(String(row['new_color']))) &&
+        (row['distributed'] === 0 || row['distributed'] === 1) &&
+        (row['old_value'] === null || typeof row['old_value'] === 'string'));
+      if (!validLog || new Set(checked.map((row) => row['tag_id'])).size !== checked.length) {
+        return { ok: false, error: taktError('validation_error', 'Das Datenarchiv enthält ein ungültiges Farbprotokoll der Tags.') };
+      }
+      const logged = new Set(checked.map((row) => String(row['tag_id'])));
+      const added: ArchiveRow[] = mappedTagColors
+        .filter((entry) => !logged.has(entry.id))
+        .map((entry) => ({
+          tag_id: entry.id,
+          old_value: entry.original,
+          reason: entry.reason,
+          new_color: entry.color,
+          distributed: entry.distributed ? 1 : 0,
+        }));
+      tables[table] = [...checked, ...added];
       continue;
     }
     tables[table] = checked;

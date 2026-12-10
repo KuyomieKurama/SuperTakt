@@ -207,6 +207,7 @@ export const DATA_ARCHIVE_TABLES = [
   'todo_priority',
   'tag_folder',
   'tag',
+  'tag_color_migration',
   'todo',
   'todo_note',
   'todo_mail',
@@ -1057,12 +1058,23 @@ export interface TagPort {
    */
   findByKey(key: string): Promise<readonly Tag[]>;
 
+  /**
+   * Legt ein Tag an (REQ-039, A-27.14). `color` ist ein Paletten-Schlüssel; jeder andere Text wird
+   * nach der Abbildungsregel (`readLegacyTagColor`) auf einen Schlüssel gebracht, `null` und alles
+   * Unlesbare oder Farblose bekommt eine **zufällige** Farbe — bevorzugt eine der am wenigsten bei
+   * Tags vergebenen, in derselben Transaktion gezählt. Ein Tag ist danach nie farblos.
+   */
   create(
     folderId: TagFolderId | null,
     name: string,
     color: string | null,
     now: Timestamp,
   ): Promise<Result<Tag, TaktError<'name_conflict' | 'validation_error'>>>;
+  /**
+   * Setzt die Farbe eines Tags (`updated_at` zieht mit). Ein Nicht-Schlüssel wird nach der Regel
+   * abgebildet; ist er farblos oder unlesbar, bleibt die Farbe **unverändert** — ein Tag wird nie farblos.
+   */
+  setColor(id: TagId, color: string, now: Timestamp): Promise<Result<Tag, TaktError<'not_found'>>>;
   rename(
     id: TagId,
     name: string,
