@@ -80,3 +80,24 @@ Basis `e3172f6`, Historie linear, kein Push (Fast-Forward macht der Orchestrator
 4. **Screenshots (F2):** `.claude/team/reports/REQ-039-screens/{karte,liste}-{hell,dunkel}.png`, aufgenommen im Playwright-Browser (Themes „hell“/„dunkel“ der Hauptanwendung, nicht alle 27 Läufe).
 5. **Kein Screenshot aus dem Add-in**, keine Messung der Spaltenbreite 4,5 rem.
 6. Wackelige E2E der Basis (17) und `toast-eviction`/`tag-input`: siehe oben, nicht behoben.
+
+## Runde 2 (Korrektur D-019, Befund Futaba t_716a4dcf)
+
+**Befund:** `PATCH /tags/{id}` mit einem farblosen (`#808080`, `#ffffff`) oder unlesbaren (`banana`) Wert wurde still verworfen (`TagPort.setColor` schrieb nur bei `reading.kind === 'key'`). Das widerspricht „Eingabe Ändern“ und T3.
+
+**Ursache und Änderung (`packages/storage/src/sqlite/repo-tags.ts`):** `setColor` ruft jetzt dieselbe Funktion `resolveNewColor` wie `create` auf: Schlüssel gilt · lesbar bunt → Farbton-Sektor · farblos/unlesbar → zufällige, am seltensten vergebene Farbe (Schritt 6, wie beim Anlegen). Einziger Unterschied: `resolveNewColor` bekommt `exceptId`; beim Ändern zählt die bisherige Farbe des Tags selbst nicht mit (sie wird ersetzt). Beim Anlegen ist `exceptId = null` — Verhalten unverändert. `color: null` ändert weiterhin nichts (Dienst `updateTag` ruft `setColor` nicht auf). `updated_at` zieht bei jedem gesetzten Wert mit. Antwort und Speicher tragen dasselbe Ergebnis. Nachgezogen: Kommentar `ports.ts`/`structure.ts`, `docs/datenmodell.md` (Ändern), `takt-local-api.yaml` (Beschreibung `TagColorInput`).
+
+**legacyColor:** unverändert abgeleitet aus dem Migrationsprotokoll (nur Grund `hue`, solange `tag.color` dem Abbildungsergebnis entspricht). Für PATCH wie für POST ist es `null` — beide Pfade schreiben kein Protokoll. Das ist Absicht der kleinsten Änderung, siehe offene Punkte.
+
+**Tests (alle neu bzw. angepasst, ohne Fix rot: 8 Fehlschläge, mit Fix grün):**
+- `packages/storage/test/req039-tag-color.test.ts`: „setColor ändert die Farbe und zieht updated_at mit; lesbares Hex wird nach Farbton abgebildet; unbekanntes Tag → not_found“ (angepasst: der alte Fall „banana ändert nichts“ galt als Soll und ist ersetzt), `setColor mit #808080/#ffffff/#000000 (achromatic) / banana (unreadable) wird nicht verworfen …` (it.each, 4 Fälle: Ergebnis = einzige am seltensten vergebene Farbe `teal`, `updatedAt`, gespeichert, `legacyColor` null), „setColor zählt die bisherige Farbe des Tags selbst nicht mit“.
+- `apps/local-api/test/usecases/tag-color.test.ts`: `Farbwert: Schlüssel` / `Farbwert: buntes Hex` (PATCH und POST: `purple`/`red`, legacyColor null), `Farbwert ohne Farbton: #808080 / #ffffff / #000000 / banana` (PATCH 200, Antwort und GET-Liste `teal`; POST-Gegenprobe: Farbe der Palette, legacyColor null), „PATCH nur mit Name oder mit color: null lässt die Farbe unberührt (updated_at …)“, „PATCH mit Name und Farbe zugleich; mit null bleibt die Farbe; Hex wird abgebildet“ (angepasst: `banana`-Zeile entfernt), POST-Test um `legacyColor` ergänzt.
+
+**Commits:** `5853586` (Dienst/Speicherung), `d9578d3` (Tests, Doku, OpenAPI). Kein Push, Baum sauber.
+
+**Prüfung:**
+- `pnpm check > /tmp/req039-r2-check.log 2>&1` → **Exit 101**, ausschließlich `test:rust`: dieselben zwei NSS/certutil-Tests wie auf der Basis (`native_linux_flow_installs_only_after_confirmation_and_verifies_tls`, `partial_store_failure_is_reported_and_successful_stores_survive`; 104 bestanden, 2 fehlgeschlagen). Alle Schritte davor liefen durch: themes:check, typecheck, boundaries, contrast („0 von 2523 Paaren durchgefallen“), proof:all, verify:bundle, test:coverage (167 Dateien, **2571 Tests grün**, 2 übersprungen).
+- Verdeckte Restschritte einzeln: `pnpm run build` → Exit 0; `pnpm run audit` → Exit 0 („No known vulnerabilities found“).
+- `tag-color.spec.ts` nicht angefasst → keine 3×-Läufe nötig; E2E nicht erneut gelaufen.
+
+**Offene Punkte:** (1) „legacyColor nachvollziehbar“: Für PATCH/POST mit Hex bleibt `legacyColor` `null`; der ursprüngliche Hexwert wird nirgends gespeichert. Ihn festzuhalten bräuchte einen Protokolleintrag je Änderung (neue Migration, Änderung an Rückweg/Archiv) — das ist Scope-Wachstum, daher nicht getan. Entscheidung beim Coordinator. (2) Rust-Exit 101 bleibt umgebungsbedingt (CI deckt certutil).
