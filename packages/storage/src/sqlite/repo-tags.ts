@@ -71,13 +71,16 @@ export function createTagPort(conn: SqlConnection, ids: IdSource, random: () => 
    * der Abbildungsregel auf einen Schlüssel gebracht; `null`, Farbloses und Unlesbares bekommt eine
    * zufällige Farbe — bevorzugt eine der am wenigsten bei **Tags** vergebenen (alle Ordner), gezählt
    * in derselben Transaktion, damit mehrere Tags in einem Aufruf sich gegenseitig mitzählen.
+   *
+   * Auch `setColor` (PATCH) geht hierüber — **eine** Abbildung für Anlegen und Ändern. `exceptId` nimmt
+   * beim Ändern die bisherige Farbe des Tags selbst aus der Zählung: sie wird ja gerade ersetzt.
    */
-  const resolveNewColor = (input: string | null): PaletteColor => {
+  const resolveNewColor = (input: string | null, exceptId: TagId | null = null): PaletteColor => {
     const reading = readLegacyTagColor(input);
     if (reading.kind === 'key') return reading.color;
     const used = conn
-      .prepare('SELECT color FROM tag WHERE color IS NOT NULL')
-      .all()
+      .prepare('SELECT color FROM tag WHERE color IS NOT NULL AND id IS NOT ?')
+      .all(exceptId)
       .map((row) => textOrNull(row, 'color'))
       .filter(isPaletteColor);
     return pickPaletteColor(used, random);
@@ -166,11 +169,9 @@ export function createTagPort(conn: SqlConnection, ids: IdSource, random: () => 
 
     async setColor(id, color, now) {
       if (loadOne(id) === null) return err(taktError('not_found', 'Dieses Tag gibt es nicht.'));
-      const reading = readLegacyTagColor(color);
-      // Farbloses und Unlesbares ändert nichts: ein Tag wird nie farblos.
-      if (reading.kind === 'key') {
-        conn.prepare('UPDATE tag SET color = ?, updated_at = ? WHERE id = ?').run(reading.color, now, id);
-      }
+      // Dieselbe Abbildung wie beim Anlegen (REQ-039 T3): Schlüssel gilt, lesbar Buntes wird nach dem
+      // Farbton abgebildet, Farbloses und Unlesbares wird verteilt. Nichts wird still verworfen.
+      conn.prepare('UPDATE tag SET color = ?, updated_at = ? WHERE id = ?').run(resolveNewColor(color, id), now, id);
       const updated = loadOne(id);
       if (updated === null) return err(taktError('not_found', 'Dieses Tag gibt es nicht.'));
       return ok(updated);

@@ -1071,8 +1071,9 @@ export interface TagPort {
     now: Timestamp,
   ): Promise<Result<Tag, TaktError<'name_conflict' | 'validation_error'>>>;
   /**
-   * Setzt die Farbe eines Tags (`updated_at` zieht mit). Ein Nicht-Schlüssel wird nach der Regel
-   * abgebildet; ist er farblos oder unlesbar, bleibt die Farbe **unverändert** — ein Tag wird nie farblos.
+   * Setzt die Farbe eines Tags (`updated_at` zieht mit). Ein Nicht-Schlüssel läuft durch dieselbe
+   * Abbildung wie beim Anlegen: lesbar bunt → nach Farbton; farblos oder unlesbar → zufällige, am seltensten
+   * vergebene Farbe (Schritt 6, ohne die bisherige Farbe dieses Tags mitzuzählen). Nichts wird verworfen.
    */
   setColor(id: TagId, color: string, now: Timestamp): Promise<Result<Tag, TaktError<'not_found'>>>;
   rename(

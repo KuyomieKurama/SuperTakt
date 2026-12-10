@@ -108,8 +108,9 @@ export async function updateTag(
       if (!moved.ok) return err(moved.error);
       current = moved.value;
     }
-    // REQ-039 (Fund 1): die Farbe wurde bis hierher angenommen und nie geschrieben. `null` ändert nichts —
-    // ein Tag ist nie farblos; ein Nicht-Schlüssel wird im Speicher nach der Abbildungsregel gebracht.
+    // REQ-039 (Fund 1, R2): die Farbe wurde bis hierher angenommen und nie geschrieben. `null` ändert nichts;
+    // jeder andere Wert — Schlüssel, Hex, Farbloses, Unlesbares — wird im Speicher nach derselben Regel wie
+    // beim Anlegen auf einen Schlüssel gebracht. Nichts wird verworfen.
     if (input.color !== undefined && input.color !== null) {
       const colored = await unit.tags.setColor(id, input.color, timestamp);
       if (!colored.ok) return err(colored.error);
