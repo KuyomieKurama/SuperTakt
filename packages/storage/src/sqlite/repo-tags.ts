@@ -7,6 +7,7 @@ import type { PoolPort, TagFolderPort, TagPort, Page, Pagination } from '../port
 import type {
   Pool,
   PoolCompletionFilter,
+  PoolDropAction,
   PoolExportFilter,
   PoolId,
   PoolMatchMode,
@@ -22,9 +23,9 @@ import type {
   Todo,
   TodoFilter,
 } from '@takt/domain';
-import { checkFolderMove, err, normalizeName, normalizeTagName, ok, tagNameKey, taktError } from '@takt/domain';
+import { NO_DROP_ACTION, checkFolderMove, err, isDropTarget, normalizeName, normalizeTagName, ok, tagNameKey, taktError } from '@takt/domain';
 
-import { integer, text, placeholders, type SqlConnection } from './database.ts';
+import { integer, text, textOrNull, placeholders, type SqlConnection } from './database.ts';
 import { attemptAtomically } from './atomic.ts';
 import { attempt } from './errors.ts';
 import {
@@ -213,13 +214,17 @@ export function createTagPort(conn: SqlConnection, ids: IdSource): TagPort {
        */
       const usedIn = conn
         .prepare(
+          // Auch die Ablage-Aktion einer Spalte nennt Tags (REQ-038).
           `SELECT DISTINCT p.id AS id, p.name AS name
-             FROM pool_rule r JOIN pool p ON p.id = r.pool_id
-            WHERE r.tag_id = ?
+             FROM pool p
+            WHERE p.id IN (
+                    SELECT pool_id FROM pool_rule WHERE tag_id = ?
+                    UNION
+                    SELECT pool_id FROM pool_drop_tag WHERE tag_id = ?)
             ORDER BY p.position, p.name
             LIMIT ${String(RULE_REFERENCE_PROBE)}`,
         )
-        .all(id);
+        .all(id, id);
 
       if (usedIn.length > 0) {
         const { details, notice } = poolReferences(usedIn);
@@ -631,11 +636,49 @@ export function createPoolPort(
     return { required, excluded, statusIds };
   };
 
+  /**
+   * Die Ablage-Aktion einer Spalte (REQ-038). Keine Zeile heißt: keine Aktion,
+   * und die Spalte ist kein Ablageziel.
+   */
+  const dropActionOf = (id: PoolId): PoolDropAction => {
+    const head = conn.prepare('SELECT status_id, completion FROM pool_drop_action WHERE pool_id = ?').get(id);
+    if (head === undefined) return NO_DROP_ACTION;
+    const tags = conn
+      .prepare('SELECT role, tag_id FROM pool_drop_tag WHERE pool_id = ? ORDER BY role, tag_id')
+      .all(id);
+    const pick = (role: string): TagId[] =>
+      tags.filter((row) => text(row, 'role') === role).map((row) => text(row, 'tag_id') as TagId);
+    const completion = text(head, 'completion');
+    return {
+      statusId: textOrNull(head, 'status_id') as StatusId | null,
+      addTagIds: pick('add'),
+      removeTagIds: pick('remove'),
+      completion: completion === 'set' || completion === 'clear' ? completion : 'keep',
+    };
+  };
+
+  /** Ersetzt die Ablage-Aktion vollständig. Eine Aktion ohne Wirkung löscht die Zeilen. */
+  const writeDropAction = (poolId: PoolId, action: PoolDropAction): void => {
+    conn.prepare('DELETE FROM pool_drop_tag WHERE pool_id = ?').run(poolId);
+    conn.prepare('DELETE FROM pool_drop_action WHERE pool_id = ?').run(poolId);
+    if (!isDropTarget(action)) return;
+    conn
+      .prepare('INSERT INTO pool_drop_action (pool_id, status_id, completion) VALUES (?, ?, ?)')
+      .run(poolId, action.statusId, action.completion);
+    const insert = conn.prepare('INSERT INTO pool_drop_tag (pool_id, role, tag_id) VALUES (?, ?, ?)');
+    for (const tagId of action.addTagIds) insert.run(poolId, 'add', tagId);
+    for (const tagId of action.removeTagIds) insert.run(poolId, 'remove', tagId);
+  };
+
   const loadOne = (id: PoolId): Pool | null => {
     const row = conn.prepare(`SELECT ${POOL_COLUMNS} FROM pool WHERE id = ?`).get(id);
     if (row === undefined) return null;
     const parts = partsOf(id);
-    return toPool(row, parts.required, { excludedTags: parts.excluded, statusIds: parts.statusIds });
+    return toPool(row, parts.required, {
+      excludedTags: parts.excluded,
+      statusIds: parts.statusIds,
+      dropAction: dropActionOf(id),
+    });
   };
 
   /**
@@ -703,6 +746,7 @@ export function createPoolPort(
         return toPool(row, parts.required, {
           excludedTags: parts.excluded,
           statusIds: parts.statusIds,
+          dropAction: dropActionOf(text(row, 'id') as PoolId),
         });
       });
     },
@@ -765,6 +809,7 @@ export function createPoolPort(
           now,
         );
       writeRule(id, pool.rule, axes.excludedTags, axes.statusIds);
+      if (pool.dropAction !== undefined) writeDropAction(id, pool.dropAction);
       const created = loadOne(id);
       if (created === null) throw new Error('Der angelegte Pool ist nicht auffindbar.');
       return created;
@@ -834,6 +879,7 @@ export function createPoolPort(
             pool.statusIds ?? current.statusIds,
           );
         }
+        if (pool.dropAction !== undefined) writeDropAction(id, pool.dropAction);
       });
       if (!outcome.ok) return err(outcome.error);
 

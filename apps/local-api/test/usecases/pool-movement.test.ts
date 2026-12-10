@@ -47,7 +47,7 @@ import type {
   TagId,
   Timestamp,
 } from '@takt/domain';
-import { tagAxisIsUnresolved } from '@takt/domain';
+import { NO_DROP_ACTION, tagAxisIsUnresolved } from '@takt/domain';
 import type { PoolAxesResolution, PoolPort } from '@takt/storage';
 import { poolMovementNamer } from '../../src/pool-movement.ts';
 import type { PoolMovementState } from '../../src/pool-movement.ts';
@@ -88,6 +88,7 @@ function makePool(fixture: PoolFixture): Pool {
     statusIds: [],
     completion: fixture.completion ?? 'any',
     exportState: fixture.exportState ?? 'any',
+    dropAction: NO_DROP_ACTION,
     createdAt: NOW,
     updatedAt: NOW,
   };

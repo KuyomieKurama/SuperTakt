@@ -40,6 +40,7 @@ import {
   MAX_NAME_LENGTH,
   MAX_PRIORITY_NAME_CHARACTERS,
   MAX_WINDOWS_USER_CHARACTERS,
+  colorForExistingPriority,
   decodedBase64ByteLength,
   earlierOf,
   exceedsMaximumDuration,
@@ -87,11 +88,15 @@ export const DATA_ARCHIVE_FORMAT = 'de.supertakt.data-archive' as const;
  */
 // Version 11 (T-397, A-28.1, A-28.2): `app_setting` carries `version_check_enabled` and
 // `ui_language`. Version 12 adds the global motion preference. Version 13 adds
-// `todo.no_evidence`; older archives receive false.
-export const DATA_ARCHIVE_VERSION = 13 as const;
+// `todo.no_evidence`; older archives receive false. Version 14 (REQ-038) adds `todo_priority.color`
+// (older archives receive a palette colour by rank) and the tables `pool_drop_action` / `pool_drop_tag`
+// (older archives have no drop actions).
+export const DATA_ARCHIVE_VERSION = 14 as const;
+
+const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Die Fassungen, die eingelesen werden. Alles andere wird abgewiesen, nicht geraten. */
-const READABLE_VERSIONS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+const READABLE_VERSIONS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
 
 /** Die Fassungen **ohne** `data.files` — sie kennen die Bytes der Anhänge nicht. */
 const VERSIONS_WITHOUT_FILES = Object.freeze([1, 2, 3, 4, 5]);
@@ -317,7 +322,7 @@ export function parseArchive(value: unknown): UseCaseResult<TaktDataArchive> {
 
   const tables = {} as Record<(typeof DATA_ARCHIVE_TABLES)[number], readonly ArchiveRow[]>;
   for (const table of DATA_ARCHIVE_TABLES) {
-    const rows = (table === 'todo_priority' && version < 10) || ((table === 'todo_mail' || table === 'addin_mail_receipt') && version < 7) || (table === 'timer_idle' && version <= 3) ? [] : rawTables[table];
+    const rows = (table === 'todo_priority' && version < 10) || ((table === 'pool_drop_action' || table === 'pool_drop_tag') && version < 14) || ((table === 'todo_mail' || table === 'addin_mail_receipt') && version < 7) || (table === 'timer_idle' && version <= 3) ? [] : rawTables[table];
     if (!Array.isArray(rows) || rows.length > 250_000) {
       return { ok: false, error: taktError('validation_error', `Die Tabelle „${table}“ fehlt oder ist zu groß.`) };
     }
@@ -457,6 +462,16 @@ export function parseArchive(value: unknown): UseCaseResult<TaktDataArchive> {
         }
       }
       checked.push(upgraded as ArchiveRow);
+    }
+    if (table === 'todo_priority' && version < 14) {
+      // Same order as migration 0033: weight descending, then name without case, then id.
+      const ranked = [...checked].sort((a, b) =>
+        Number(b['weight']) - Number(a['weight']) ||
+        compareText(String(a['name']).toLowerCase(), String(b['name']).toLowerCase()) ||
+        compareText(String(a['id']), String(b['id'])));
+      const colors = new Map(ranked.map((row, rank) => [row['id'], colorForExistingPriority(rank)]));
+      tables[table] = checked.map((row) => ({ ...row, color: colors.get(row['id']) ?? 'blue' }));
+      continue;
     }
     tables[table] = checked;
   }

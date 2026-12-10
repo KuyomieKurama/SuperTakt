@@ -24,7 +24,9 @@ import type {
   PoolId,
   PoolCompletionFilter,
   PoolExportFilter,
+  PoolDropAction,
   PoolPlacement,
+  PriorityColor,
   PoolTagTerm,
   PoolSurface,
   QuarterHours,
@@ -200,6 +202,8 @@ export const DATA_ARCHIVE_TABLES = [
   'todo_attachment',
   'pool',
   'pool_rule',
+  'pool_drop_action',
+  'pool_drop_tag',
   'default_tag',
   'export_template',
   'export_run',
@@ -1255,8 +1259,11 @@ export interface PoolPort {
       | 'statusIds'
       | 'completion'
       | 'exportState'
+      | 'dropAction'
     > & {
       readonly placement?: PoolPlacement;
+      /** Ablage-Aktion (REQ-038). Ohne Angabe keine: die Spalte ist kein Ablageziel. */
+      readonly dropAction?: PoolDropAction;
       /**
        * Die vier Achsen aus T-076 sind weglassbar und stehen dann auf ihrem
        * **Neutralwert** — dieselbe Vorgabe, die auch das Schema setzt
@@ -2047,6 +2054,7 @@ export interface MailPort {
 export interface TodoPriorityPort {
   list(): Promise<readonly TodoPriority[]>;
   load(id: string): Promise<TodoPriority | null>;
-  save(id: string | null, name: string, weight: number, now: Timestamp): Promise<Result<TodoPriority, TaktError>>;
+  /** `color` fehlt: Beim Anlegen wählt die Speicherung eine zufällige Farbe der Palette, beim Ändern bleibt die Farbe (REQ-038). */
+  save(id: string | null, name: string, weight: number, now: Timestamp, color?: PriorityColor): Promise<Result<TodoPriority, TaktError>>;
   remove(id: string): Promise<Result<void, TaktError>>;
 }

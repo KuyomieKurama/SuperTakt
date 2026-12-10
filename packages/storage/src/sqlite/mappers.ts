@@ -1,4 +1,4 @@
-import { DESIGN_THEMES } from '@takt/domain';
+import { DESIGN_THEMES, NO_DROP_ACTION } from '@takt/domain';
 /**
  * Felder ausdrücklich abbilden, damit neue Datenbankspalten nicht unbemerkt in Antworten oder
  * Exportwerte gelangen.
@@ -22,6 +22,7 @@ import type {
   ExportTemplateId,
   CalendarDay,
   Pool,
+  PoolDropAction,
   PoolId,
   PoolCompletionFilter,
   PoolExportFilter,
@@ -213,6 +214,7 @@ export function toPoolExportState(value: SqlValue | undefined): PoolExportFilter
 export interface PoolRuleParts {
   readonly excludedTags?: readonly PoolTagTerm[];
   readonly statusIds?: readonly StatusId[];
+  readonly dropAction?: PoolDropAction;
 }
 
 export function toPool(
@@ -232,6 +234,7 @@ export function toPool(
     statusIds: parts.statusIds ?? [],
     completion: toPoolCompletion(row['completion']),
     exportState: toPoolExportState(row['export_state']),
+    dropAction: parts.dropAction ?? NO_DROP_ACTION,
     createdAt: asTimestamp(text(row, 'created_at')),
     updatedAt: asTimestamp(text(row, 'updated_at')),
   };

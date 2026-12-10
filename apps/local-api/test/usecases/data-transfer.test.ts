@@ -357,7 +357,7 @@ describe('Takt-Datenarchiv (A-20.4 und A-20.5)', () => {
       title: 'Ohne Nachweis', callNumber: null, statusId: null, tagIds: [], note: '', noEvidence: true, now: NOW,
     }, []));
     const archive = await exportDataArchive(context);
-    expect(archive.schemaVersion).toBe(13);
+    expect(archive.schemaVersion).toBe(14);
     expect((await importDataArchive(context, archive)).ok).toBe(true);
     await database.transactions.inTransaction(async unit => expect((await unit.todos.load(todo.id))?.noEvidence).toBe(true));
     const legacy = { ...archive, schemaVersion: 12, data: { ...archive.data, tables: { ...archive.data.tables,
@@ -374,7 +374,7 @@ describe('Takt-Datenarchiv (A-20.4 und A-20.5)', () => {
       await unit.settings.update({ theme: 'dark', designTheme: 'catppuccin-mocha', density: 'compact', motionIntensity: 'expressive', promptOnTimerStop: false, idleDetectionEnabled: false, idleKeepTimerRunning: false, idleThresholdMinutes: 15, now: NOW });
     });
     const archive = await exportDataArchive(context);
-    expect(archive.schemaVersion).toBe(13);
+    expect(archive.schemaVersion).toBe(14);
     await database.transactions.inTransaction(async (unit) => {
       await unit.settings.update({ theme: 'light', designTheme: 'classic', density: 'comfortable', motionIntensity: 'subtle', promptOnTimerStop: true, idleDetectionEnabled: true, idleKeepTimerRunning: true, idleThresholdMinutes: 5, now: NOW });
     });
@@ -384,14 +384,14 @@ describe('Takt-Datenarchiv (A-20.4 und A-20.5)', () => {
     });
   });
 
-  it('A-28.1/A-28.2: eine Fassung-10-Sicherung liest neue Darstellungswerte als Vorgabe; Fassung 13 überlebt abweichende Werte im Rundlauf; Fassung 14 wird abgewiesen (T-397)', async () => {
+  it('A-28.1/A-28.2: eine Fassung-10-Sicherung liest neue Darstellungswerte als Vorgabe; Fassung 14 überlebt abweichende Werte im Rundlauf; Fassung 15 wird abgewiesen (T-397)', async () => {
     const { database, context } = await setup();
     opened = database;
     await database.transactions.inTransaction(async (unit) => {
       await unit.settings.update({ versionCheckEnabled: false, uiLanguage: 'en', motionIntensity: 'expressive', now: NOW });
     });
     const archive = await exportDataArchive(context);
-    expect(archive.schemaVersion).toBe(13);
+    expect(archive.schemaVersion).toBe(14);
     expect(archive.data.tables.app_setting[0]?.['version_check_enabled']).toBe(0);
     expect(archive.data.tables.app_setting[0]?.['ui_language']).toBe('en');
     expect(archive.data.tables.app_setting[0]?.['motion_intensity']).toBe('expressive');
@@ -429,8 +429,8 @@ describe('Takt-Datenarchiv (A-20.4 und A-20.5)', () => {
       expect(await unit.settings.load()).toMatchObject({ versionCheckEnabled: false, uiLanguage: 'en', motionIntensity: 'expressive' });
     });
 
-    // Fassung 14 liegt über der höchsten lesbaren und wird abgewiesen, nicht geraten.
-    const tooNew = { ...archive, schemaVersion: 14 };
+    // Fassung 15 liegt über der höchsten lesbaren und wird abgewiesen, nicht geraten.
+    const tooNew = { ...archive, schemaVersion: 15 };
     expect((await importDataArchive(context, tooNew)).ok).toBe(false);
   });
 
@@ -690,7 +690,7 @@ describe('A-19.34 — die Bytes der übernommenen Dateien reisen mit dem Archiv 
     });
 
     const archive = await exportDataArchive(context);
-    expect(archive.schemaVersion).toBe(13);
+    expect(archive.schemaVersion).toBe(14);
     expect(archive.data.files).toHaveLength(1);
     expect(archive.data.files[0]?.base64).toBe(bytes.toString('base64'));
     // Die Bytes sind da — die Sicherung meldet keinen Verlust.
@@ -794,7 +794,7 @@ describe('T-301/T-305 — die alte Richtung: eine Fassung-6-Sicherung überschre
     });
 
     const archive = await exportDataArchive(context);
-    expect(archive.schemaVersion).toBe(13);
+    expect(archive.schemaVersion).toBe(14);
     expect(archive.data.tables.app_setting[0]?.['idle_keep_timer_running']).toBe(0);
 
     // Der Bestand ändert sich, bevor die Sicherung wieder eingespielt wird —
@@ -829,7 +829,7 @@ describe('parseArchive — die neun Abweisungen aus T-301 Abschnitt 4 (Fassung 6
   type Mutator = (archive: TaktDataArchive) => unknown;
 
   const CASES: readonly (readonly [string, Mutator])[] = [
-    ['Fassung 14 — über der höchsten lesbaren', (a) => ({ ...a, schemaVersion: 14 })],
+    ['Fassung 15 — über der höchsten lesbaren', (a) => ({ ...a, schemaVersion: 15 })],
     ['Fassung 0', (a) => ({ ...a, schemaVersion: 0 })],
     ['die Fassung als Zeichenkette "6" statt einer Zahl', (a) => ({ ...a, schemaVersion: '6' })],
     [
