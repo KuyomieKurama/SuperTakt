@@ -63,7 +63,7 @@ import { AsyncBoundary } from "../../shared/ui/AsyncBoundary";
 import { ScreenBody } from "../../shared/ui/ScreenBody";
 import { ScreenHeader } from "../../shared/ui/ScreenHeader";
 import { ExportTabs } from "./ExportTabs";
-import { listUnassignedTimeEntries } from "../timer/api";
+import { UNASSIGNED_VIEW, listUnassignedTimeEntries } from "../timer/api";
 import { assignTexts } from "../timer/assignTexts";
 import { GroupRowDetail, type TemplateFieldsResult } from "./GroupRowDetail";
 import { ExportRunList } from "./ExportRunList";
@@ -717,7 +717,7 @@ export function ExportScreen({ query = {} }: { readonly query?: Readonly<Record<
             title={assignTexts().exportNotice(unassignedCount)}
             className="message--inline-action"
             action={
-              <Button size="sm" variant="secondary" onClick={() => navigate("unassigned")}>
+              <Button size="sm" variant="secondary" onClick={() => navigate("time", undefined, { ansicht: UNASSIGNED_VIEW })}>
                 {assignTexts().view}
               </Button>
             }

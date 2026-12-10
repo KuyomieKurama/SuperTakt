@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { listTimeEntries } from "../bookings/api";
-import { listUnassignedTimeEntries } from "./api";
+import { UNASSIGNED_VIEW, listUnassignedTimeEntries } from "./api";
 import { assignTexts } from "./assignTexts";
 import {
   listTodos,
@@ -182,7 +182,7 @@ export function TimeScreen() {
                     <p className="hidden-notice">
                       <Icon name="info" size={14} />
                       <span>{assignTexts().waiting(value.unassignedCount)}</span>
-                      <Button size="sm" variant="ghost" onClick={() => navigate("unassigned")}>
+                      <Button size="sm" variant="ghost" onClick={() => navigate("time", undefined, { ansicht: UNASSIGNED_VIEW })}>
                         {assignTexts().view}
                       </Button>
                     </p>

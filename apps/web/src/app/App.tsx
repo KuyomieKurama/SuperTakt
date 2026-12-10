@@ -1,6 +1,7 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { listTimeEntries } from "../features/bookings/api";
 import { listUnassignedTimeEntries } from "../features/timer/api";
+import { UNASSIGNED_VIEW } from "../features/timer/api";
 import {
   listTodos,
 } from "../features/todos/api";
@@ -482,9 +483,8 @@ function Screen({ route }: { readonly route: Route }) {
     case "board":
       return <BoardScreen />;
     case "time":
-      return <TimeScreen />;
-    case "unassigned":
-      return <UnassignedScreen />;
+      // A-6.10: „Nicht zugeordnet“ is a view of the time tracking, not a route of its own.
+      return route.query["ansicht"] === UNASSIGNED_VIEW ? <UnassignedScreen /> : <TimeScreen />;
     case "bookings":
       return <ExportScreen query={{ status: "", von: "", bis: "", ...route.query }} />;
     case "export":

@@ -184,3 +184,6 @@ export function assignUnassignedTimeEntry(id: Id, parts: readonly AssignmentPart
     body: { parts },
   });
 }
+
+/** `?ansicht=` value of the time tracking route that shows the list „Nicht zugeordnet“ (A-6.10). */
+export const UNASSIGNED_VIEW = "nicht-zugeordnet";

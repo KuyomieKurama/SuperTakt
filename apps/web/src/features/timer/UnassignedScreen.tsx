@@ -8,7 +8,7 @@ import { formatDateTime, formatDuration } from "../../lib/format";
 import { AsyncBoundary } from "../../shared/ui/AsyncBoundary";
 import { Foreign } from "../../shared/ui/Foreign";
 import { Button, Card, EmptyState } from "../../shared/ui/Primitives";
-import { ScreenFrame, ScreenBody } from "../../shared/ui/ScreenBody";
+import { ScreenBody } from "../../shared/ui/ScreenBody";
 import { ScreenHeader } from "../../shared/ui/ScreenHeader";
 import { assignUnassignedTimeEntry, listUnassignedTimeEntries, type AssignmentPart } from "./api";
 import { assignTexts } from "./assignTexts";
@@ -59,7 +59,7 @@ export function UnassignedScreen() {
         {(value) => {
           const total = value.entries.reduce((sum, entry) => sum + entry.durationSeconds, 0);
           return (
-            <ScreenFrame label={text.listTitleScreen}>
+            <ScreenBody label={text.listTitleScreen}>
               {value.entries.length === 0 ? (
                 <EmptyState icon="check" title={text.emptyTitle} description={text.emptyBody} />
               ) : (
@@ -97,7 +97,7 @@ export function UnassignedScreen() {
                   </table>
                 </Card>
               )}
-            </ScreenFrame>
+            </ScreenBody>
           );
         }}
       </AsyncBoundary>

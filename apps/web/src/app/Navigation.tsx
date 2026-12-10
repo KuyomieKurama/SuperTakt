@@ -71,7 +71,6 @@ export function Navigation({ active, openTodoCount, openEntryCount, unassignedCo
           const current =
             active === item.route ||
             (item.route === "todos" && active === "todo") ||
-            (item.route === "time" && active === "unassigned") ||
             (item.route === "export" && (active === "bookings" || active === "templates" || active === "exportAudit"));
           const badge =
             item.route === "todos"
