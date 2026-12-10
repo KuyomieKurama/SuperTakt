@@ -100,7 +100,7 @@ test.describe('TAGCOLOR — Tags tragen eine Palettenfarbe', () => {
     const title = `E2E-TAGCOLOR-${run}`;
     const tagName = `E2E-Schnell-${run}`;
     await gotoTodos(page);
-    await page.getByRole('button', { name: 'Neues Todo' }).click();
+    await page.getByRole('button', { name: 'Neues Todo', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Neues Todo' });
     await dialog.getByLabel('Titel').fill(title);
     const tagsBox = dialog.getByRole('combobox', { name: 'Tags' });
