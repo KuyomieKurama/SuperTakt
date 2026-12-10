@@ -41,8 +41,10 @@ import type {
   TagId,
   TagTree,
   TaktError,
+  PlannedAssignmentPart,
   TimeEntry,
   TimeEntryId,
+  UnassignedTimeEntry,
   Timestamp,
   Todo,
   TodoCreate,
@@ -1485,6 +1487,30 @@ export interface TimeEntryPort {
     now: Timestamp,
   ): Promise<Result<TimeEntry, TaktError>>;
 
+  /**
+   * A-6.10: Die Liste „Nicht zugeordnet" — abgeschlossene Zeit ohne Todo, neueste zuerst.
+   *
+   * Eigene Abfrage statt eines Filters auf `search`: Ein `TimeEntry` hat immer ein Todo, und alles, was
+   * `search` liest (Export, Summen, Berichte), darf diese Zeit nie sehen.
+   */
+  listUnassigned(): Promise<readonly UnassignedTimeEntry[]>;
+
+  loadUnassigned(id: TimeEntryId): Promise<UnassignedTimeEntry | null>;
+
+  /**
+   * A-6.10, Z5: Weist eine nicht zugeordnete Zeit zu — eine Teilbuchung je Eintrag in `parts`, in einem Zug.
+   *
+   * Die erste Teilbuchung behält die Zeile (und damit Kennung und Anlagezeitpunkt), die übrigen werden neu
+   * angelegt. Der Aufrufer gibt die Teile aus `planTimeAssignment` herein, der Port prüft sie gegen die Zeile
+   * (lückenlos, Summe, Start und Ende) und lehnt alles andere ab, ohne etwas zu schreiben. Ein „Erledigt" an
+   * einem Ziel wird nicht angefasst: Zeit zuzuweisen ist kein Timerstart (A-2.5).
+   */
+  assignUnassigned(
+    id: TimeEntryId,
+    parts: readonly PlannedAssignmentPart[],
+    now: Timestamp,
+  ): Promise<Result<readonly TimeEntry[], TaktError<'not_found' | 'validation_error' | 'time_entry_too_long'>>>;
+
   /** A-6.9: Der Adapter weist eine gesperrte Buchung ab, zusätzlich zum Trigger. */
   update(
     id: TimeEntryId,
@@ -1540,14 +1566,14 @@ export interface TimerPort {
    * Timer anlegen. Ein Abbruch dazwischen hinterlässt keinen der Teilschritte.
    */
   start(
-    todoId: TodoId,
+    todoId: TodoId | null,
     stopRunning: boolean,
     now: Timestamp,
   ): Promise<
     Result<
       {
         readonly started: RunningTimeEntry;
-        readonly stopped: TimeEntry | null;
+        readonly stopped: TimeEntry | UnassignedTimeEntry | null;
         readonly doneCleared: boolean;
       },
       TaktError<'timer_already_running' | 'timer_stop_end_required' | 'not_found'>
@@ -1566,8 +1592,26 @@ export interface TimerPort {
     now: Timestamp,
   ): Promise<
     Result<
-      { readonly kind: 'recorded'; readonly entry: TimeEntry } | { readonly kind: 'discarded' },
+      | { readonly kind: 'recorded'; readonly entry: TimeEntry | UnassignedTimeEntry }
+      | { readonly kind: 'discarded' },
       TaktError<'timer_not_running' | 'timer_stop_end_required'>
+    >
+  >;
+
+  /**
+   * A-6.10, Z2: Setzt das Todo des laufenden Timers ohne Aufgabe. Start, Notiz und Heartbeat bleiben
+   * unberührt — der Timer läuft ohne Unterbrechung und ohne Zeitverlust weiter. Ein erledigtes Ziel wird wie
+   * beim Start wieder aktiv (A-2.5). `timer_not_running`: es läuft keiner; `conflict`: der laufende Timer hat
+   * schon ein Todo oder ist ein anderer als `entryId`.
+   */
+  assignRunning(
+    entryId: TimeEntryId,
+    todoId: TodoId,
+    now: Timestamp,
+  ): Promise<
+    Result<
+      { readonly running: RunningTimeEntry; readonly doneCleared: boolean },
+      TaktError<'timer_not_running' | 'conflict' | 'not_found'>
     >
   >;
 }
@@ -1576,7 +1620,8 @@ export interface TimerPort {
 export interface IdleSession {
   readonly previousPeriods?: readonly Omit<IdleSession, "previousPeriods">[];
   readonly id: TimeEntryId;
-  readonly todoId: TodoId;
+  /** `null`: Der Timer läuft ohne Aufgabe (A-6.10). */
+  readonly todoId: TodoId | null;
   readonly startedAt: Timestamp;
   readonly returnedAt: Timestamp | null;
   readonly note: string;

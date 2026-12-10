@@ -77,11 +77,11 @@ describe('Tag-Farbe im Archiv (REQ-039)', () => {
     // „rot“ trägt schon einen Schlüssel und hat — wie nach der Migration — keine Protokollzeile.
   });
 
-  it('Fassung 15: Rundlauf ohne Änderung (Farben und Protokoll)', async () => {
+  it('Fassung 16: Rundlauf ohne Änderung (Farben und Protokoll)', async () => {
     const { archive, database, context } = await legacyArchive();
     expect((await importDataArchive(context, archive)).ok).toBe(true);
     const exported = await exportDataArchive(context);
-    expect(exported.schemaVersion).toBe(15);
+    expect(exported.schemaVersion).toBe(16);
     const before = tagColors(database);
     expect((await importDataArchive(context, exported)).ok).toBe(true);
     expect(tagColors(database)).toEqual(before);

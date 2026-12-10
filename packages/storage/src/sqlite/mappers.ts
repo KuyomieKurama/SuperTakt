@@ -39,6 +39,8 @@ import type {
   TaktFieldError,
   TimeEntry,
   TimeEntryId,
+  TodoId,
+  UnassignedTimeEntry,
   TimeEntrySource,
   Timestamp,
   Todo,
@@ -395,10 +397,35 @@ export function toTimeEntry(row: SqlRow): TimeEntry {
   };
 }
 
-export function toRunningTimeEntry(row: SqlRow): RunningTimeEntry {
+/** A-6.10: Abgeschlossene Zeit ohne Todo. Wirft bei einer Zeile mit Todo oder ohne Ende — das wäre ein Fehler der Abfrage. */
+export function toUnassignedTimeEntry(row: SqlRow): UnassignedTimeEntry {
+  const endedAt = textOrNull(row, 'ended_at');
+  if (endedAt === null || textOrNull(row, 'todo_id') !== null) {
+    throw new Error('Nur abgeschlossene Zeit ohne Todo ist nicht zugeordnet.');
+  }
   return {
     id: brand<TimeEntryId>(text(row, 'id')),
-    todoId: brand(text(row, 'todo_id')),
+    todoId: null,
+    startedAt: asTimestamp(text(row, 'started_at')),
+    endedAt: asTimestamp(endedAt),
+    durationSeconds: integer(row, 'duration_seconds'),
+    note: text(row, 'note'),
+    source: toSource(text(row, 'source')),
+    createdAt: asTimestamp(text(row, 'created_at')),
+    updatedAt: asTimestamp(text(row, 'updated_at')),
+  };
+}
+
+/** Eine abgeschlossene Buchung, mit oder ohne Todo — für den Timerstopp, der beides liefern kann. */
+export function toTimeEntryOrUnassigned(row: SqlRow): TimeEntry | UnassignedTimeEntry {
+  return textOrNull(row, 'todo_id') === null ? toUnassignedTimeEntry(row) : toTimeEntry(row);
+}
+
+export function toRunningTimeEntry(row: SqlRow): RunningTimeEntry {
+  const todoId = textOrNull(row, 'todo_id');
+  return {
+    id: brand<TimeEntryId>(text(row, 'id')),
+    todoId: todoId === null ? null : brand<TodoId>(todoId),
     startedAt: asTimestamp(text(row, 'started_at')),
     note: text(row, 'note'),
     source: 'timer',

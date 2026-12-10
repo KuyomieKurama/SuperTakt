@@ -94,13 +94,15 @@ export const DATA_ARCHIVE_FORMAT = 'de.supertakt.data-archive' as const;
 // (older archives receive a palette colour by rank) and the tables `pool_drop_action` / `pool_drop_tag`
 // (older archives have no drop actions). Version 15 (REQ-039) holds palette keys in `tag.color` and the table
 // `tag_color_migration` (old value, reason, new key); older archives are mapped by the one rule in
-// `@takt/domain` (`assignTagColors`) and the protocol is generated from it.
-export const DATA_ARCHIVE_VERSION = 15 as const;
+// `@takt/domain` (`assignTagColors`) and the protocol is generated from it. Version 16 (REQ-041) allows
+// `todo_id: null` in `time_entry` and `timer_idle` (time without a todo, A-6.10); older archives always have a
+// todo, so they are read unchanged, and an older reader refuses a version 16 archive instead of misreading it.
+export const DATA_ARCHIVE_VERSION = 16 as const;
 
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Die Fassungen, die eingelesen werden. Alles andere wird abgewiesen, nicht geraten. */
-const READABLE_VERSIONS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+const READABLE_VERSIONS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
 
 /** Die Fassungen **ohne** `data.files` — sie kennen die Bytes der Anhänge nicht. */
 const VERSIONS_WITHOUT_FILES = Object.freeze([1, 2, 3, 4, 5]);
@@ -371,7 +373,7 @@ export function parseArchive(value: unknown): UseCaseResult<TaktDataArchive> {
         const validHistory = Array.isArray(history) && history.length <= 127 && history.every(raw => {
           const period = record(raw);
           if (period === null || Object.keys(period).sort().join(',') !== 'id,note,returnedAt,startedAt,todoId' ||
-              typeof period['id'] !== 'string' || typeof period['todoId'] !== 'string' || typeof period['note'] !== 'string' ||
+              typeof period['id'] !== 'string' || (typeof period['todoId'] !== 'string' && period['todoId'] !== null) || typeof period['note'] !== 'string' ||
               typeof period['startedAt'] !== 'string' || typeof period['returnedAt'] !== 'string') return false;
           const start = Date.parse(period['startedAt']);
           const end = Date.parse(period['returnedAt']);

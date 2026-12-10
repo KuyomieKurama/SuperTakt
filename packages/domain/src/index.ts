@@ -22,6 +22,7 @@ export * from './priority-color.ts';
 export * from './tag-color.ts';
 export * from './tag-name.ts';
 export * from './time-entry.ts';
+export * from './time-assignment.ts';
 export * from './export-status.ts';
 export * from './idle.ts';
 export * from './export.ts';

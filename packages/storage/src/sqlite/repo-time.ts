@@ -13,13 +13,14 @@ import type {
   TimeEntryId,
   Timestamp,
   TodoId,
+  UnassignedTimeEntry,
 } from '@takt/domain';
-import { calendarDayBounds, decideTimerStop, err, exceedsMaximumDuration, ok, taktError } from '@takt/domain';
+import { calendarDayBounds, decideTimerStop, err, exceedsMaximumDuration, ok, secondsBetween, taktError } from '@takt/domain';
 
 import { SEARCH_FOLD_FUNCTION, chunk, foldForSearch, integer, placeholders, text, type SqlConnection, type SqlValue } from './database.ts';
 import { attemptAtomically } from './atomic.ts';
 import { attempt } from './errors.ts';
-import { toRunningTimeEntry, toTimeEntry } from './mappers.ts';
+import { toRunningTimeEntry, toTimeEntry, toTimeEntryOrUnassigned, toUnassignedTimeEntry } from './mappers.ts';
 import { escapeLike, todoFilterConditions, type PoolResolver } from './repo-todos.ts';
 import { decodeCursor, encodeCursor, pageSize } from './paging.ts';
 import type { IdSource } from './ids.ts';
@@ -50,7 +51,8 @@ function filterConditions(
   readonly sql: string;
   readonly params: readonly SqlValue[];
 } {
-  const parts: string[] = ['ended_at IS NOT NULL'];
+  // A-6.10: A `TimeEntry` always has a todo; time without one is read by `listUnassigned` only.
+  const parts: string[] = ['ended_at IS NOT NULL', 'todo_id IS NOT NULL'];
   const params: SqlValue[] = [];
 
   const boundsOf = (day: CalendarDay): CalendarDayBounds =>
@@ -136,13 +138,78 @@ export function createTimeEntryPort(
   const loadOne = (id: TimeEntryId): TimeEntry | null => {
     const row = conn.prepare(`SELECT ${COLUMNS} FROM time_entry WHERE id = ?`).get(id);
     if (row === undefined) return null;
-    if (row['ended_at'] === null) return null;
+    if (row['ended_at'] === null || row['todo_id'] === null) return null;
     return toTimeEntry(row);
+  };
+
+  const loadUnassignedOne = (id: TimeEntryId): UnassignedTimeEntry | null => {
+    const row = conn
+      .prepare(`SELECT ${COLUMNS} FROM time_entry WHERE id = ? AND todo_id IS NULL AND ended_at IS NOT NULL`)
+      .get(id);
+    return row === undefined ? null : toUnassignedTimeEntry(row);
   };
 
   return {
     async load(id) {
       return loadOne(id);
+    },
+
+    async listUnassigned() {
+      return conn
+        .prepare(
+          `SELECT ${COLUMNS} FROM time_entry
+            WHERE todo_id IS NULL AND ended_at IS NOT NULL
+            ORDER BY started_at DESC, id DESC`,
+        )
+        .all()
+        .map(toUnassignedTimeEntry);
+    },
+
+    async loadUnassigned(id) {
+      return loadUnassignedOne(id);
+    },
+
+    async assignUnassigned(id, parts, now) {
+      const entry = loadUnassignedOne(id);
+      if (entry === null) {
+        return err(taktError('not_found', 'Diese nicht zugeordnete Zeit gibt es nicht (mehr).'));
+      }
+      // The caller plans the parts; the port still refuses anything that would lose or invent time.
+      const [first, ...rest] = parts;
+      const contiguous = parts.every((part, index) =>
+        part.startedAt === (index === 0 ? entry.startedAt : parts[index - 1]!.endedAt) &&
+        secondsBetween(part.startedAt, part.endedAt) === part.seconds);
+      if (first === undefined || !contiguous || parts[parts.length - 1]!.endedAt !== entry.endedAt) {
+        return err(taktError('validation_error', 'Die Teile füllen die erfasste Zeit nicht lückenlos aus.'));
+      }
+      for (const todoId of new Set(parts.map((part) => part.todoId))) {
+        if (conn.prepare('SELECT 1 FROM todo WHERE id = ?').get(todoId) === undefined) {
+          return err(taktError('not_found', 'Eine der gewählten Aufgaben gibt es nicht (mehr).'));
+        }
+      }
+
+      const outcome = attemptAtomically(conn, 'takt_time_assign', () => {
+        conn
+          .prepare('UPDATE time_entry SET todo_id = ?, ended_at = ?, note = ?, updated_at = ? WHERE id = ?')
+          .run(first.todoId, first.endedAt, first.note, now, id);
+        const created: TimeEntryId[] = [id];
+        for (const part of rest) {
+          const partId = ids.next() as TimeEntryId;
+          conn
+            .prepare(
+              `INSERT INTO time_entry (id, todo_id, started_at, ended_at, note, export_status, export_count, source, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, 'open', 0, ?, ?, ?)`,
+            )
+            .run(partId, part.todoId, part.startedAt, part.endedAt, part.note, entry.source, now, now);
+          created.push(partId);
+        }
+        return created.map((createdId) => {
+          const booked = loadOne(createdId);
+          if (booked === null) throw new Error('Die zugewiesene Buchung ist nicht auffindbar.');
+          return booked;
+        });
+      });
+      return outcome.ok ? ok(outcome.value) : err(outcome.error as never);
     },
 
     async search(filter, pagination?: Pagination): Promise<Page<TimeEntry>> {
@@ -336,10 +403,10 @@ export function createTimerPort(conn: SqlConnection, ids: IdSource): TimerPort {
     return row === undefined ? null : toRunningTimeEntry(row);
   };
 
-  const loadEntry = (id: TimeEntryId): TimeEntry | null => {
+  const loadEntry = (id: TimeEntryId): TimeEntry | UnassignedTimeEntry | null => {
     const row = conn.prepare(`SELECT ${COLUMNS} FROM time_entry WHERE id = ?`).get(id);
     if (row === undefined || row['ended_at'] === null) return null;
-    return toTimeEntry(row);
+    return toTimeEntryOrUnassigned(row);
   };
 
   return {
@@ -388,11 +455,12 @@ export function createTimerPort(conn: SqlConnection, ids: IdSource): TimerPort {
       });
     },
 
-    async start(todoId: TodoId, stopRunning: boolean, now: Timestamp) {
+    async start(todoId: TodoId | null, stopRunning: boolean, now: Timestamp) {
       if (conn.prepare('SELECT id FROM timer_idle WHERE id = 1').get() !== undefined) {
         return err(taktError('timer_already_running', 'Ordnen Sie zuerst die noch offene inaktive Zeit zu.'));
       }
-      const todo = conn.prepare('SELECT id, completed_at FROM todo WHERE id = ?').get(todoId);
+      // A-6.10: A timer without a todo has nothing to look up and nothing to reopen.
+      const todo = todoId === null ? null : conn.prepare('SELECT id, completed_at FROM todo WHERE id = ?').get(todoId);
       if (todo === undefined) {
         return err(taktError('not_found', 'Dieses Todo gibt es nicht.'));
       }
@@ -410,7 +478,7 @@ export function createTimerPort(conn: SqlConnection, ids: IdSource): TimerPort {
 
       const id = ids.next() as TimeEntryId;
       const outcome = attemptAtomically(conn, 'takt_timer_start', () => {
-        let stopped: TimeEntry | null = null;
+        let stopped: TimeEntry | UnassignedTimeEntry | null = null;
         if (current !== null) {
           const decision = decideTimerStop({ running: current, note: current.note, now });
           if (decision.kind === 'recorded') {
@@ -429,7 +497,7 @@ export function createTimerPort(conn: SqlConnection, ids: IdSource): TimerPort {
         // (E-023): Das Erledigen hat die Karte nie verschoben. Die
         // Pool-Zugehörigkeit ist aus den Tags abgeleitet und nirgends gespeichert
         // (A-3.4) — sie kommt ohne Schreibvorgang zurück.
-        const doneCleared = todo['completed_at'] !== null;
+        const doneCleared = todo !== null && todo['completed_at'] !== null;
         if (doneCleared) {
           conn
             .prepare('UPDATE todo SET completed_at = NULL, updated_at = ? WHERE id = ?')
@@ -454,6 +522,29 @@ export function createTimerPort(conn: SqlConnection, ids: IdSource): TimerPort {
       if (!outcome.ok) return err(outcome.error as never);
 
       return ok(outcome.value);
+    },
+
+    /** A-6.10, Z2. One statement for the todo, so start, note and heartbeat cannot be touched. */
+    async assignRunning(entryId: TimeEntryId, todoId: TodoId, now: Timestamp) {
+      const current = running();
+      if (current === null) return err(taktError('timer_not_running', 'Es läuft kein Timer.'));
+      if (current.id !== entryId || current.todoId !== null) {
+        return err(taktError('conflict', 'Der laufende Timer ist nicht mehr der ohne Aufgabe.'));
+      }
+      const todo = conn.prepare('SELECT completed_at FROM todo WHERE id = ?').get(todoId);
+      if (todo === undefined) return err(taktError('not_found', 'Dieses Todo gibt es nicht.'));
+
+      const outcome = attemptAtomically(conn, 'takt_timer_assign', () => {
+        const doneCleared = todo['completed_at'] !== null;
+        if (doneCleared) {
+          conn.prepare('UPDATE todo SET completed_at = NULL, updated_at = ? WHERE id = ?').run(now, todoId);
+        }
+        conn.prepare('UPDATE time_entry SET todo_id = ?, updated_at = ? WHERE id = ?').run(todoId, now, entryId);
+        const assigned = running();
+        if (assigned === null) throw new Error('Der zugewiesene Timer ist nicht auffindbar.');
+        return { running: assigned, doneCleared };
+      });
+      return outcome.ok ? ok(outcome.value) : err(outcome.error as never);
     },
 
     /**

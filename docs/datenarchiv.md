@@ -43,8 +43,10 @@ Die automatischen Sicherungen sind genau diese verschlüsselte Datei (`exportDat
 Die maßgeblichen Angaben stehen in
 [`data-transfer.ts`](../apps/local-api/src/features/data-transfer/data-transfer.ts):
 `DATA_ARCHIVE_VERSION` bestimmt die Schreibfassung, `READABLE_VERSIONS` die lesbaren
-Fassungen und `parseArchive` deren Prüfung und Ergänzungen. Aktuell wird Fassung 15
-geschrieben; Fassungen 1 bis 15 werden gelesen. Fassung 15 (REQ-039) trägt in `tag.color` Palettenschlüssel
+Fassungen und `parseArchive` deren Prüfung und Ergänzungen. Aktuell wird Fassung 16
+geschrieben; Fassungen 1 bis 16 werden gelesen. Fassung 16 (REQ-041, A-6.10) erlaubt
+`todo_id: null` in `time_entry` (nicht zugeordnete Zeit und laufender Timer ohne Aufgabe) und in `timer_idle`;
+ältere Archive haben immer ein Todo und werden unverändert gelesen. Fassung 15 (REQ-039) trägt in `tag.color` Palettenschlüssel
 und die Tabelle `tag_color_migration`; ältere Archive werden beim Einlesen nach der Regel in
 `docs/datenmodell.md` 8.4m abgebildet. Unbekannte Fassungen werden abgewiesen.
 Die Erzeugerkennung bleibt aus Kompatibilitätsgründen `Takt`.

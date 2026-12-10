@@ -46,20 +46,46 @@ export interface TimeEntry {
   readonly updatedAt: Timestamp;
 }
 
-/** Eine laufende Buchung: kein Ende, keine Dauer, nie exportierbar. */
+/**
+ * Eine laufende Buchung: kein Ende, keine Dauer, nie exportierbar.
+ *
+ * `todoId` ist `null` bei einem Timer ohne Aufgabe (A-6.10); er bekommt sein Todo später per Zuweisung.
+ */
 export interface RunningTimeEntry {
   readonly id: TimeEntryId;
-  readonly todoId: TodoId;
+  readonly todoId: TodoId | null;
   readonly startedAt: Timestamp;
   readonly note: string;
   readonly source: 'timer';
+}
+
+/**
+ * Abgeschlossene Zeit ohne Aufgabe (A-6.10, „Nicht zugeordnet").
+ *
+ * Ein eigener Typ und kein `TimeEntry` mit leerem `todoId`: Alles, was ein `TimeEntry` liest — Export, Summen
+ * je Todo, Berichte —, kann so nie versehentlich Zeit ohne Todo mitzählen. `todoId` steht trotzdem als
+ * `null` da, damit `TimeEntry | UnassignedTimeEntry` über dieses Feld unterscheidbar bleibt.
+ * Exportstatus und Exportzähler gibt es nicht: Diese Zeit wird nie exportiert.
+ */
+export interface UnassignedTimeEntry {
+  readonly id: TimeEntryId;
+  readonly todoId: null;
+  readonly startedAt: Timestamp;
+  readonly endedAt: Timestamp;
+  readonly durationSeconds: Seconds;
+  /** Die Leistung, falls beim Stoppen eine erfasst wurde. */
+  readonly note: string;
+  readonly source: TimeEntrySource;
+  readonly createdAt: Timestamp;
+  readonly updatedAt: Timestamp;
 }
 
 // Timer-Regel (A-6.8, A-2.5)
 
 /** Ein laufender Timer darf nur nach ausdrücklicher Zustimmung beendet werden. */
 export interface TimerStartRequest {
-  readonly todoId: TodoId;
+  /** `null`: Timer ohne Aufgabe (A-6.10). */
+  readonly todoId: TodoId | null;
   readonly stopRunning: boolean;
   readonly now: Timestamp;
 }
@@ -75,8 +101,8 @@ export type TimerStartResult =
   | {
       readonly kind: 'started';
       readonly entry: RunningTimeEntry;
-      /** Der vorher laufende Timer, falls einer gestoppt wurde. */
-      readonly stopped: TimeEntry | null;
+      /** Der vorher laufende Timer, falls einer gestoppt wurde. Ohne Todo, wenn er keines hatte. */
+      readonly stopped: TimeEntry | UnassignedTimeEntry | null;
       /**
        * Der Start hebt „Erledigt“ auf; mögliche Spaltenwechsel ergeben sich daraus über die
        * Poolregeln.
@@ -87,7 +113,7 @@ export type TimerStartResult =
       readonly kind: 'confirmation_required';
       /** Der Timer, der ohne Bestätigung weiterliefe. Für den Dialog. */
       readonly running: RunningTimeEntry;
-      /** Titel des Todos, auf dem der laufende Timer sitzt. */
+      /** Titel des Todos, auf dem der laufende Timer sitzt. Leer, wenn er keines hat. */
       readonly runningTodoTitle: string;
     };
 
@@ -127,7 +153,7 @@ export type TimerStopResult =
 
 /** Ein neuer, noch nicht gespeicherter laufender Timer. */
 export interface RunningTimeEntryDraft {
-  readonly todoId: TodoId;
+  readonly todoId: TodoId | null;
   readonly startedAt: Timestamp;
   readonly note: string;
   readonly source: 'timer';
@@ -139,7 +165,7 @@ export interface RunningTimeEntryDraft {
  */
 export interface StoppedTimeEntryDraft {
   readonly id: TimeEntryId;
-  readonly todoId: TodoId;
+  readonly todoId: TodoId | null;
   readonly startedAt: Timestamp;
   readonly endedAt: Timestamp;
   readonly durationSeconds: Seconds;
