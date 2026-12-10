@@ -1131,7 +1131,7 @@ paths:
               properties:
                 name: { type: string, minLength: 1, maxLength: 200 }
                 folderId: { oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
-                color: { $ref: '#/components/schemas/Color' }
+                color: { $ref: '#/components/schemas/TagColorInput' }
       responses:
         '201':
           description: Angelegt.
@@ -1169,7 +1169,7 @@ paths:
               properties:
                 name: { type: string, minLength: 1, maxLength: 200 }
                 folderId: { oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
-                color: { $ref: '#/components/schemas/Color' }
+                color: { $ref: '#/components/schemas/TagColorInput' }
       responses:
         '200':
           description: Geändert.
@@ -5627,11 +5627,22 @@ components:
         color: { $ref: '#/components/schemas/PriorityColor' }
         createdAt: { $ref: '#/components/schemas/Timestamp' }
         updatedAt: { $ref: '#/components/schemas/Timestamp' }
+    TagColorInput:
+      description: |
+        Farbe eines Tags beim Anlegen oder Ändern (REQ-039, T5). Ein Schlüssel der Palette wird so gespeichert.
+        Fehlt die Angabe oder ist sie `null`, wählt der Dienst beim **Anlegen** zufällig eine Farbe (bevorzugt eine
+        der bei Tags am seltensten vergebenen) und ändert beim **Ändern** nichts. Jeder andere Text (ein älterer
+        Client schickt `#rrggbb`) wird **nicht abgewiesen**, sondern dem Farbton nach auf einen Schlüssel
+        abgebildet (`docs/datenmodell.md`, „Tag-Farbe“); Farbloses und Unlesbares ändert beim Ändern nichts.
+      anyOf:
+        - { $ref: '#/components/schemas/PriorityColor' }
+        - { type: string, maxLength: 64 }
+        - { type: 'null' }
     PriorityColor:
       type: string
       enum: [blue, teal, green, ochre, orange, red, magenta, purple]
       description: |
-        Schlüssel einer festen Farbpalette (REQ-038, P1/P2). Gespeichert wird der
+        Schlüssel einer festen Farbpalette (REQ-038, P1/P2; auch die Tag-Farbe, REQ-039). Gespeichert wird der
         Schlüssel, nie ein Farbwert: Die Oberfläche löst ihn je Modus und Theme
         über die Token `--prio-*` auf, damit die Farbe in hell und dunkel lesbar
         bleibt.
@@ -6223,14 +6234,24 @@ components:
 
     Tag:
       type: object
-      required: [id, folderId, name, color, createdAt, updatedAt]
+      required: [id, folderId, name, color, legacyColor, createdAt, updatedAt]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         folderId:
           oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
           description: '`null` bedeutet Wurzelebene.'
         name: { type: string, minLength: 1, maxLength: 200 }
-        color: { $ref: '#/components/schemas/Color' }
+        color:
+          description: |
+            Schlüssel der Palette (REQ-039) — nach dem Update eines Bestands **nie** `null` und nie ein
+            Hexwert. Die Oberfläche löst ihn über die Token `--prio-*` auf. Die Ausnahme ist ein Tag, dessen
+            Zeile an der Anwendung vorbei geschrieben wurde: dann `null`.
+          oneOf: [{ $ref: '#/components/schemas/PriorityColor' }, { type: 'null' }]
+        legacyColor:
+          description: |
+            Der Farbwert vor der Migration 0035 (z. B. `#E01B24`), solange `color` noch dem Ergebnis der
+            Abbildung nach Farbton entspricht; sonst `null`. Nur zur Anzeige im Dialog „Tag bearbeiten“.
+          oneOf: [{ type: string, maxLength: 64 }, { type: 'null' }]
         createdAt: { $ref: '#/components/schemas/Timestamp' }
         updatedAt: { $ref: '#/components/schemas/Timestamp' }
 

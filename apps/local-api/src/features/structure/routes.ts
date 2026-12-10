@@ -47,6 +47,7 @@ import {
 import { data, fail, failValidation } from '../../http/problem.ts';
 import {
   colorSchema,
+  tagColorSchema,
   idSchema,
   nameSchema,
   patchOf,
@@ -61,13 +62,13 @@ import type { TaktEnv } from '../../http/guards.ts';
 const tagCreateSchema = z.object({
   name: nameSchema,
   folderId: idSchema.nullish(),
-  color: colorSchema.optional(),
+  color: tagColorSchema.optional(),
 });
 
 const tagUpdateSchema = z.object({
   name: nameSchema.optional(),
   folderId: idSchema.nullish(),
-  color: colorSchema.optional(),
+  color: tagColorSchema.optional(),
 });
 
 /** Fragezeichenparameter von `GET /pools` (E-054). `all` ist keine Fläche, sondern der Verzicht auf den Filter. */

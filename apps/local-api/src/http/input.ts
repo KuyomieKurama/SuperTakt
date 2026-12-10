@@ -264,6 +264,13 @@ export const colorSchema = z
   .string()
   .regex(/^#[0-9a-fA-F]{6}$/, 'Erwartet wird eine Farbe der Form #rrggbb.')
   .nullable();
+/**
+ * Farbe eines Tags (REQ-039, T5): ein Paletten-Schlüssel, `null` oder — von einem älteren Client — ein
+ * beliebiger kurzer Text. Letzterer wird **nicht abgewiesen**, sondern im Speicher nach der Abbildungsregel
+ * (`readLegacyTagColor`) auf einen Schlüssel gebracht: Ein Anlegen, das vorher ging, darf nicht scheitern.
+ * Die Länge ist begrenzt, damit das Feld kein Ablageort für beliebige Texte wird.
+ */
+export const tagColorSchema = z.string().max(64).nullable();
 
 /**
  * Eine **Teiländerung** aus einem geprüften Rumpf (T-089).
