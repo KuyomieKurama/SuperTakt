@@ -44,8 +44,8 @@ import { NO_ENTRIES, poolMovementNamer, resolvedPoolRule } from '../../pool-move
 
 export interface TodoDropResult {
   readonly todo: Todo;
-  /** Serverseitig vor dem Schreiben erfasster Erledigtzeitpunkt für das Rückgängig. */
-  readonly completedAtBefore: Timestamp | null;
+  /** Opaque Referenz auf den serverseitig gespeicherten Undo-Snapshot, sonst null. */
+  readonly undoToken: string | null;
   /** `false`: Die Karte entsprach der Ablage-Aktion schon; es wurde nichts geschrieben. */
   readonly changed: boolean;
   readonly changes: DropChanges;
@@ -273,14 +273,19 @@ export function dropTodoOnPool(
     }
 
     if (outcome.isNoop) {
-      const unchanged: TodoDropResult = { todo, completedAtBefore: todo.completedAt, changed: false, changes: NO_CHANGES, poolMovement: null };
+      const unchanged: TodoDropResult = { todo, undoToken: null, changed: false, changes: NO_CHANGES, poolMovement: null };
       return ok(unchanged);
     }
 
     const written = await writeChanges(unit, todo, outcome, outcome.changes.done, timestamp);
+    const undoToken = await unit.dropUndo.create({
+      todoId,
+      before: { statusId: todo.statusId, tagIds: todo.tagIds, completedAt: todo.completedAt },
+      after: { statusId: written.statusId, tagIds: written.tagIds, completedAt: written.completedAt, updatedAt: written.updatedAt, fingerprint: JSON.stringify(written) },
+    });
     const dropped: TodoDropResult = {
       todo: written,
-      completedAtBefore: todo.completedAt,
+      undoToken,
       changed: true,
       changes: outcome.changes,
       poolMovement: await movementOf(unit, todo, written),
@@ -289,13 +294,9 @@ export function dropTodoOnPool(
   });
 }
 
-/** Was `POST /todos/{id}/drop/undo` mitbringt: die Änderungen der Ablage und der Stand danach. */
+/** Was `POST /todos/{id}/drop/undo` mitbringt: nur die opaque, serverseitig gebundene Referenz. */
 export interface UndoDropInput {
-  /** `updatedAt` des Todos aus der Antwort der Ablage. Hat es sich seither geändert, wird abgelehnt. */
-  readonly updatedAt: Timestamp;
-  readonly changes: DropChanges;
-  /** Server-Snapshot aus der Ablageantwort; nur bei einer Erledigtänderung relevant. */
-  readonly completedAtBefore: Timestamp | null;
+  readonly undoToken: string;
 }
 
 /**
@@ -313,30 +314,34 @@ export function undoTodoDrop(
 ): Promise<UseCaseResult<TodoDropResult>> {
   const timestamp = now(context);
   return inDropTransaction(context, async (unit) => {
+    const snapshot = await unit.dropUndo.load(input.undoToken);
+    if (snapshot === null || snapshot.todoId !== todoId) {
+      return err(dropError('conflict', 'Dieses Rückgängig ist bereits verbraucht oder gehört nicht zu diesem Todo. Es wurde nichts zurückgesetzt.'));
+    }
     const todo = await unit.todos.load(todoId);
     if (todo === null) return err(dropError('not_found', 'Dieses Todo gibt es nicht.'));
-    if (todo.updatedAt !== input.updatedAt) {
+    if (
+      todo.updatedAt !== snapshot.after.updatedAt ||
+      JSON.stringify(todo) !== snapshot.after.fingerprint ||
+      todo.statusId !== snapshot.after.statusId ||
+      todo.completedAt !== snapshot.after.completedAt ||
+      todo.tagIds.length !== snapshot.after.tagIds.length ||
+      todo.tagIds.some((id, index) => id !== snapshot.after.tagIds[index])
+    ) {
       return err(
         dropError('conflict', 'Das Todo wurde seit dem Verschieben geändert. Es wurde nichts zurückgesetzt.', [
           { field: 'updatedAt', message: 'Das Todo wurde seit dem Verschieben geändert.', code: 'dropStale' },
         ]),
       );
     }
-    const { status, addedTagIds, removedTagIds, done } = input.changes;
-    const added = new Set<TagId>(addedTagIds);
-    const tagIds = [...todo.tagIds.filter((id) => !added.has(id))];
-    for (const id of removedTagIds) if (!tagIds.includes(id)) tagIds.push(id);
-    const statusId = status === null ? todo.statusId : status.from;
-    const reverse: 'set' | 'clear' | null = done === 'set' ? 'clear' : done === 'clear' ? 'set' : null;
+    const tagIds = snapshot.before.tagIds;
+    const statusId = snapshot.before.statusId;
+    const reverse: 'set' | 'clear' | null = snapshot.before.completedAt === null && todo.completedAt !== null ? 'clear' : snapshot.before.completedAt !== null && todo.completedAt === null ? 'set' : null;
 
     let written: Todo;
     if (reverse === 'set') {
-      const completedAtBefore = input.completedAtBefore;
-      if (completedAtBefore === null) {
-        throw new AbortDrop(dropError('conflict', 'Der ursprüngliche Erledigtzeitpunkt fehlt. Es wurde nichts zurückgesetzt.'));
-      }
       await writeChanges(unit, todo, { statusId, tagIds }, null, timestamp);
-      const restored = await unit.todos.restoreDone(todo.id, completedAtBefore, timestamp);
+      const restored = await unit.todos.restoreDone(todo.id, snapshot.before.completedAt!, timestamp);
       if (!restored.ok) throw new AbortDrop(restored.error);
       written = restored.value;
     } else {
@@ -344,11 +349,12 @@ export function undoTodoDrop(
     }
     const changes: DropChanges = {
       status: statusId === todo.statusId ? null : { from: todo.statusId, to: statusId },
-      addedTagIds: removedTagIds,
-      removedTagIds: addedTagIds,
+      addedTagIds: tagIds.filter((id) => !todo.tagIds.includes(id)),
+      removedTagIds: todo.tagIds.filter((id) => !tagIds.includes(id)),
       done: reverse,
     };
-    const undone: TodoDropResult = { todo: written, completedAtBefore: todo.completedAt, changed: true, changes, poolMovement: await movementOf(unit, todo, written) };
+    await unit.dropUndo.consume(input.undoToken);
+    const undone: TodoDropResult = { todo: written, undoToken: null, changed: true, changes, poolMovement: await movementOf(unit, todo, written) };
     return ok(undone);
   });
 }

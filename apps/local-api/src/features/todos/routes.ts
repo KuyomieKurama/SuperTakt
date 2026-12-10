@@ -270,19 +270,8 @@ const dueSortSchema = z.enum(['asc', 'desc']);
 /** Eine Karte auf eine Kanban-Spalte ablegen (REQ-038). */
 const dropSchema = z.object({ poolId: idSchema }).strict();
 
-/** Die Änderungen der Ablage, wie die Antwort sie nannte — alle in einem Schritt zurück. */
-const undoDropSchema = z
-  .object({
-    updatedAt: timestampSchema,
-    completedAtBefore: timestampSchema.nullable(),
-    changes: z.object({
-      status: z.object({ from: idSchema, to: idSchema }).nullable(),
-      addedTagIds: z.array(idSchema).max(200),
-      removedTagIds: z.array(idSchema).max(200),
-      done: z.enum(['set', 'clear']).nullable(),
-    }),
-  })
-  .strict();
+/** Das Undo trägt keine Felder des wiederherzustellenden Todos, nur sein opaque Server-Token. */
+const undoDropSchema = z.object({ undoToken: idSchema }).strict();
 
 export const REQUEST_SCHEMAS = Object.freeze({
   dropTodo: dropSchema,
@@ -511,16 +500,8 @@ export function createTodoRoutes(context: AppContext): Hono<TaktEnv> {
   routes.post('/:todoId/drop/undo', async (c) => {
     const parsed = undoDropSchema.safeParse(await readJson(c.req.raw));
     if (!parsed.success) return failValidation(c, toFieldErrors(parsed.error));
-    const { changes } = parsed.data;
     const result = await undoTodoDrop(context, c.req.param('todoId') as TodoId, {
-      updatedAt: parsed.data.updatedAt as Timestamp,
-      completedAtBefore: parsed.data.completedAtBefore === null ? null : parsed.data.completedAtBefore as Timestamp,
-      changes: {
-        status: changes.status === null ? null : { from: changes.status.from as StatusId, to: changes.status.to as StatusId },
-        addedTagIds: changes.addedTagIds as TagId[],
-        removedTagIds: changes.removedTagIds as TagId[],
-        done: changes.done,
-      },
+      undoToken: parsed.data.undoToken,
     });
     return result.ok ? data(c, result.value) : fail(c, result.error);
   });

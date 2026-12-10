@@ -69,7 +69,7 @@ const poolOf = async (fixture: Fixture, id: string): Promise<{ dropAction: unkno
 
 interface DropData {
   todo: Todo;
-  completedAtBefore: string | null;
+  undoToken: string | null;
   changed: boolean;
   changes: { status: { from: string; to: string } | null; addedTagIds: string[]; removedTagIds: string[]; done: string | null };
   poolMovement: { appears: string[]; enters: string[]; leaves: string[] } | null;
@@ -265,27 +265,19 @@ describe('D4 — alles oder nichts', () => {
 });
 
 describe('D5 — Rückgängig in einem Schritt', () => {
-  it('setzt Status, Tags und Erledigt gemeinsam zurück', async () => {
+  it('setzt Status, Tags und Erledigt atomar aus dem Server-Snapshot zurück', async () => {
     const fixture = await setup();
     try {
       const target = await column(fixture, {
         name: 'Alles',
         statusIds: [fixture.statusDoing],
-        dropAction: {
-          statusId: fixture.statusDoing,
-          addTagIds: [fixture.tagA],
-          removeTagIds: [fixture.tagB],
-          completion: 'set',
-        },
+        dropAction: { statusId: fixture.statusDoing, addTagIds: [fixture.tagA], removeTagIds: [fixture.tagB], completion: 'set' },
       });
       const todo = await card(fixture, { tagIds: [fixture.tagB] });
       const dropped = dataOf<DropData>(await call(fixture.service, 'POST', `/todos/${todo.id}/drop`, { poolId: target }));
+      expect(dropped.undoToken).not.toBeNull();
 
-      const undo = await call(fixture.service, 'POST', `/todos/${todo.id}/drop/undo`, {
-        updatedAt: dropped.todo.updatedAt,
-        changes: dropped.changes,
-        completedAtBefore: dropped.completedAtBefore,
-      });
+      const undo = await call(fixture.service, 'POST', `/todos/${todo.id}/drop/undo`, { undoToken: dropped.undoToken });
       expect(undo.status, undo.text).toBe(200);
       const after = await load(fixture, todo.id);
       expect(after.statusId).toBe(todo.statusId);
@@ -301,23 +293,37 @@ describe('D5 — Rückgängig in einem Schritt', () => {
     try {
       const target = await column(fixture, { name: 'Offen', completion: 'open', dropAction: { completion: 'clear' } });
       const todo = await card(fixture);
-      const done = await call(fixture.service, 'PUT', `/todos/${todo.id}/done`, {});
-      expect(done.status, done.text).toBe(200);
+      expect((await call(fixture.service, 'PUT', `/todos/${todo.id}/done`, {})).status).toBe(200);
       const before = (await load(fixture, todo.id)).completedAt;
       expect(before).not.toBeNull();
-
-      const dropped = dataOf<DropData & { completedAtBefore: string | null }>(
-        await call(fixture.service, 'POST', `/todos/${todo.id}/drop`, { poolId: target }),
-      );
+      const dropped = dataOf<DropData>(await call(fixture.service, 'POST', `/todos/${todo.id}/drop`, { poolId: target }));
       expect(dropped.todo.completedAt).toBeNull();
-      expect(dropped.completedAtBefore).toBe(before);
 
-      const undo = await call(fixture.service, 'POST', `/todos/${todo.id}/drop/undo`, {
-        updatedAt: dropped.todo.updatedAt,
-        changes: dropped.changes,
-        completedAtBefore: dropped.completedAtBefore,
-      });
+      const undo = await call(fixture.service, 'POST', `/todos/${todo.id}/drop/undo`, { undoToken: dropped.undoToken });
       expect(undo.status, undo.text).toBe(200);
+      expect((await load(fixture, todo.id)).completedAt).toBe(before);
+    } finally {
+      fixture.service.database?.close();
+    }
+  });
+
+  it('lehnt einen manipulierten clientseitigen Vorherwert ab, ohne den Server-Snapshot zu verändern', async () => {
+    const fixture = await setup();
+    try {
+      const target = await column(fixture, { name: 'Offen', completion: 'open', dropAction: { completion: 'clear' } });
+      const todo = await card(fixture);
+      await call(fixture.service, 'PUT', `/todos/${todo.id}/done`, {});
+      const before = (await load(fixture, todo.id)).completedAt;
+      const dropped = dataOf<DropData>(await call(fixture.service, 'POST', `/todos/${todo.id}/drop`, { poolId: target }));
+
+      const manipulated = await call(fixture.service, 'POST', `/todos/${todo.id}/drop/undo`, {
+        undoToken: dropped.undoToken,
+        completedAtBefore: '2000-01-01T00:00:00Z',
+      });
+      expect(manipulated.status, manipulated.text).toBe(422);
+      expect((await load(fixture, todo.id)).completedAt).toBeNull();
+
+      expect((await call(fixture.service, 'POST', `/todos/${todo.id}/drop/undo`, { undoToken: dropped.undoToken })).status).toBe(200);
       expect((await load(fixture, todo.id)).completedAt).toBe(before);
     } finally {
       fixture.service.database?.close();
@@ -330,18 +336,26 @@ describe('D5 — Rückgängig in einem Schritt', () => {
       const target = await column(fixture, { name: 'Doing', statusIds: [fixture.statusDoing], dropAction: { statusId: fixture.statusDoing } });
       const todo = await card(fixture);
       const dropped = dataOf<DropData>(await call(fixture.service, 'POST', `/todos/${todo.id}/drop`, { poolId: target }));
-      // Zeit vergeht, dann ändert jemand die Karte anderweitig.
       await call(fixture.service, 'PATCH', `/todos/${todo.id}`, { title: 'Umbenannt' });
-      const changedTitle = await load(fixture, todo.id);
-      const staleAt = changedTitle.updatedAt === dropped.todo.updatedAt ? '2000-01-01T00:00:00Z' : dropped.todo.updatedAt;
 
-      const undo = await call(fixture.service, 'POST', `/todos/${todo.id}/drop/undo`, {
-        updatedAt: staleAt,
-        changes: dropped.changes,
-        completedAtBefore: dropped.completedAtBefore,
-      });
+      const undo = await call(fixture.service, 'POST', `/todos/${todo.id}/drop/undo`, { undoToken: dropped.undoToken });
       expect(undo.status, undo.text).toBe(409);
       expect((await load(fixture, todo.id)).statusId).toBe(fixture.statusDoing);
+    } finally {
+      fixture.service.database?.close();
+    }
+  });
+
+  it('ein erfolgreiches Undo-Token ist nur einmal wirksam', async () => {
+    const fixture = await setup();
+    try {
+      const target = await column(fixture, { name: 'Doing', statusIds: [fixture.statusDoing], dropAction: { statusId: fixture.statusDoing } });
+      const todo = await card(fixture);
+      const dropped = dataOf<DropData>(await call(fixture.service, 'POST', `/todos/${todo.id}/drop`, { poolId: target }));
+      expect((await call(fixture.service, 'POST', `/todos/${todo.id}/drop/undo`, { undoToken: dropped.undoToken })).status).toBe(200);
+      const second = await call(fixture.service, 'POST', `/todos/${todo.id}/drop/undo`, { undoToken: dropped.undoToken });
+      expect(second.status, second.text).toBe(409);
+      expect((await load(fixture, todo.id)).statusId).toBe(todo.statusId);
     } finally {
       fixture.service.database?.close();
     }

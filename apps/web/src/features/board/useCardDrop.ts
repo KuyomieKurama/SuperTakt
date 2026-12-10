@@ -32,7 +32,8 @@ export function useCardDrop() {
     (todo: Todo, result: TodoDropResult) => ({
       label: todoTexts().undo,
       onSelect: () => {
-        void undoTodoDrop(todo.id, result.todo.updatedAt, result.changes, result.completedAtBefore)
+        if (result.undoToken === null) return;
+        void undoTodoDrop(todo.id, result.undoToken)
           .then((undone) => {
             bump();
             const text = boardTexts();

@@ -24,6 +24,7 @@ import { createAttachmentPort } from './repo-attachments.ts';
 import { createTodoNotePort, createTodoPort, type PoolResolver } from './repo-todos.ts';
 import { createDataArchivePort } from './repo-data-archive.ts';
 import { createBackupSettingPort } from './repo-backup.ts';
+import { createDropUndoPort } from './repo-drop-undo.ts';
 import type { Page, Pagination } from '../ports.ts';
 import type { Todo } from '@takt/domain';
 
@@ -111,6 +112,7 @@ export function createUnitOfWork(conn: SqlConnection, options: UnitOptions = {})
     defaultTags: createDefaultTagPort(conn),
     dataArchive: createDataArchivePort(conn),
     backupSettings: createBackupSettingPort(conn),
+    dropUndo: createDropUndoPort(conn, ids),
   };
 }
 

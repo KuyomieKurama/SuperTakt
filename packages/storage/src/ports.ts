@@ -115,6 +115,23 @@ export interface UnitOfWork {
   readonly dataArchive: DataArchivePort;
   /** Einstellungen und Stand der wiederkehrenden Sicherungen (REQ-028). */
   readonly backupSettings: BackupSettingPort;
+  /** Serverseitige, einmal verwendbare Snapshots für Kanban-Ablagen (REQ-040). */
+  readonly dropUndo: DropUndoPort;
+}
+
+/** Der vor und nach einer Ablage gespeicherte Vergleichs- und Rücksetzstand. */
+export interface DropUndoSnapshot {
+  readonly token: string;
+  readonly todoId: TodoId;
+  readonly before: { readonly statusId: StatusId; readonly tagIds: readonly TagId[]; readonly completedAt: Timestamp | null };
+  readonly after: { readonly statusId: StatusId; readonly tagIds: readonly TagId[]; readonly completedAt: Timestamp | null; readonly updatedAt: Timestamp; readonly fingerprint: string };
+}
+
+export interface DropUndoPort {
+  create(input: Omit<DropUndoSnapshot, 'token'>): Promise<string>;
+  load(token: string): Promise<DropUndoSnapshot | null>;
+  /** Wird erst in derselben Transaktion wie die vollständige Wiederherstellung aufgerufen. */
+  consume(token: string): Promise<void>;
 }
 
 // Wiederkehrende Sicherungen (REQ-028)
