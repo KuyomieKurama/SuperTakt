@@ -183,3 +183,70 @@ test('the entry Nicht zugeordnet stays visible at 0 and opens the empty state (A
   await expect(page).toHaveURL(/#\/zeiterfassung$/);
   await expect(areas.getByRole('link', { name: 'Zeiterfassung' })).toHaveAttribute('aria-current', 'page');
 });
+
+/** One closed entry as the service would list it; only the list answer is replaced, the screen is the real one. */
+const listed = (id: string, note: string) => ({
+  id,
+  todoId: null,
+  startedAt: '2026-12-01T08:00:00.000Z',
+  endedAt: '2026-12-01T08:30:00.000Z',
+  durationSeconds: 1800,
+  note,
+  source: 'timer',
+  createdAt: '2026-12-01T08:30:00.000Z',
+  updatedAt: '2026-12-01T08:30:00.000Z',
+});
+
+async function answerUnassignedList(page: Page, answer: () => { status: number; json: unknown }): Promise<void> {
+  await page.route(
+    (url) => url.pathname.endsWith('/time-entries/unassigned'),
+    (route) => (route.request().method() === 'GET' ? route.fulfill(answer()) : route.continue()),
+  );
+}
+
+const LOAD_FAILED = 'Nicht zugeordnete Zeiten konnten nicht geladen werden.';
+const SERVICE_DOWN = { status: 503, json: { error: { code: 'unavailable', message: 'offline' } } };
+
+test('a failed first load shows the prescribed inline error with "Erneut laden", and the retry loads the list (AC-16)', async ({ page }) => {
+  let failing = true;
+  const rows = { count: 1, entries: [listed('e2e-unassigned-1', 'Nach dem Fehler')] };
+  await answerUnassignedList(page, () => (failing ? SERVICE_DOWN : { status: 200, json: { data: rows } }));
+  await page.goto('/#/zeiterfassung?ansicht=nicht-zugeordnet');
+
+  await expect(page.getByText(LOAD_FAILED)).toBeVisible();
+  await expect(page.getByRole('table')).toHaveCount(0);
+  const retry = page.getByRole('button', { name: 'Erneut laden' });
+  await expect(retry).toHaveCount(1);
+
+  failing = false;
+  await retry.click();
+  await expect(page.getByText('Nach dem Fehler')).toBeVisible();
+  await expect(page.getByText(LOAD_FAILED)).toHaveCount(0);
+});
+
+test('a failed refresh keeps the loaded rows and puts the error above the table (AC-16)', async ({ page }) => {
+  let failing = false;
+  const rows = { count: 2, entries: [listed('e2e-unassigned-a', 'Zeile Alpha'), listed('e2e-unassigned-b', 'Zeile Beta')] };
+  await answerUnassignedList(page, () => (failing ? SERVICE_DOWN : { status: 200, json: { data: rows } }));
+  await page.goto('/#/zeiterfassung?ansicht=nicht-zugeordnet');
+  await expect(page.getByText('Zeile Alpha')).toBeVisible();
+  await expect(page.getByText('Zeile Beta')).toBeVisible();
+
+  // Coming back to the window refreshes the data; this time the service is down.
+  failing = true;
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const error = page.getByText(LOAD_FAILED);
+  await expect(error).toBeVisible();
+  await expect(page.getByText('Zeile Alpha')).toBeVisible();
+  await expect(page.getByText('Zeile Beta')).toBeVisible();
+  const errorBox = await error.boundingBox();
+  const tableBox = await page.getByRole('table').boundingBox();
+  expect(errorBox).not.toBeNull();
+  expect(tableBox).not.toBeNull();
+  expect((errorBox?.y ?? Infinity)).toBeLessThan(tableBox?.y ?? 0);
+
+  failing = false;
+  await page.getByRole('button', { name: 'Erneut laden' }).click();
+  await expect(page.getByText(LOAD_FAILED)).toHaveCount(0);
+  await expect(page.getByText('Zeile Beta')).toBeVisible();
+});
