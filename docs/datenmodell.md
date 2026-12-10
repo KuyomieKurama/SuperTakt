@@ -2501,7 +2501,8 @@ Prüfvektoren (`packages/domain/test/tag-color.test.ts`): `#E01B24` → `red`, `
 zufällig (`node:crypto`) eine der **am seltensten vergebenen** Farben. Ein Schlüssel wird so gespeichert,
 anderer Text nach Schritt 1 bis 4 abgebildet (nie abgewiesen: ein älterer Client darf nicht scheitern).
 **Ändern:** `PATCH /tags/{id}` setzt die Farbe (bis REQ-039 nahm der Dienst sie an und schrieb sie nie);
-`null` und Unlesbares ändern nichts.
+`null` ändert nichts; jeder andere Wert läuft durch dieselbe Abbildung wie beim Anlegen — auch Farbloses
+und Unlesbares (verteilt wie beim Anlegen, ohne die bisherige Farbe des Tags mitzuzählen). Nichts wird verworfen.
 
 **Die Migration** besteht aus zwei Schritten in **einer** Transaktion: das SQL in `0035_tag_color.up.sql`
 legt `tag_color_migration (tag_id, old_value, reason, new_color, distributed)` an und sichert dort den

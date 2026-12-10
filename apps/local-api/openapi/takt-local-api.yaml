@@ -5633,7 +5633,8 @@ components:
         Fehlt die Angabe oder ist sie `null`, wählt der Dienst beim **Anlegen** zufällig eine Farbe (bevorzugt eine
         der bei Tags am seltensten vergebenen) und ändert beim **Ändern** nichts. Jeder andere Text (ein älterer
         Client schickt `#rrggbb`) wird **nicht abgewiesen**, sondern dem Farbton nach auf einen Schlüssel
-        abgebildet (`docs/datenmodell.md`, „Tag-Farbe“); Farbloses und Unlesbares ändert beim Ändern nichts.
+        abgebildet (`docs/datenmodell.md`, „Tag-Farbe“); Farbloses und Unlesbares bekommt — beim Anlegen wie beim
+        Ändern — eine zufällige, am seltensten vergebene Farbe der Palette. Nichts wird verworfen.
       anyOf:
         - { $ref: '#/components/schemas/PriorityColor' }
         - { type: string, maxLength: 64 }

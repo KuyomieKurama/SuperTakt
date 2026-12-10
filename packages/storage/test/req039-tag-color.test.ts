@@ -59,7 +59,7 @@ describe('Tag-Farbe beim Anlegen (T2)', () => {
     expect(gray.ok && gray.value.color !== null && PALETTE_COLOR_KEYS.includes(gray.value.color)).toBe(true);
   });
 
-  it('setColor ändert die Farbe und zieht updated_at mit; Farbloses und Unlesbares ändert nichts; unbekanntes Tag → not_found', async () => {
+  it('setColor ändert die Farbe und zieht updated_at mit; lesbares Hex wird nach Farbton abgebildet; unbekanntes Tag → not_found', async () => {
     db = openTestDatabase();
     const created = await db.unit.tags.create(null, 'färben', 'blue', NOW);
     if (!created.ok) throw new Error('Vorbereitung');
@@ -69,11 +69,41 @@ describe('Tag-Farbe beim Anlegen (T2)', () => {
     expect(changed.ok && changed.value.updatedAt).toBe(later);
     const mapped = await db.unit.tags.setColor(created.value.id, '#2ec27e', later);
     expect(mapped.ok && mapped.value.color).toBe('green');
-    const kept = await db.unit.tags.setColor(created.value.id, 'banana', '2026-12-12T08:00:00Z' as Timestamp);
-    expect(kept.ok && kept.value.color).toBe('green');
-    expect(kept.ok && kept.value.updatedAt).toBe(later);
     const missing = await db.unit.tags.setColor('tag-gibt-es-nicht' as never, 'red', later);
     expect(missing.ok).toBe(false);
+  });
+
+  it.each([
+    ['#808080', 'achromatic'],
+    ['#ffffff', 'achromatic'],
+    ['#000000', 'achromatic'],
+    ['banana', 'unreadable'],
+  ])('setColor mit %s (%s) wird nicht verworfen: die Farbe wird verteilt (am seltensten vergeben), updated_at zieht mit', async (value) => {
+    db = openTestDatabase();
+    // Sieben Tags decken alle Schlüssel außer 'teal' ab; das Ziel trägt 'red' (zählt beim Ändern nicht mit).
+    for (const key of PALETTE_COLOR_KEYS.filter((candidate) => candidate !== 'teal')) {
+      await db.unit.tags.create(null, `fest-${key}`, key, NOW);
+    }
+    const target = await db.unit.tags.create(null, 'ziel', 'red', NOW);
+    if (!target.ok) throw new Error('Vorbereitung');
+    const later = '2026-12-11T08:00:00Z' as Timestamp;
+    const result = await db.unit.tags.setColor(target.value.id, value, later);
+    expect(result.ok && result.value.color).toBe('teal');
+    expect(result.ok && result.value.updatedAt).toBe(later);
+    expect((await db.unit.tags.load(target.value.id))?.color).toBe('teal');
+    // Es gibt kein Protokoll der Migration für diese Änderung: der Hexwert wird nicht als alter Wert gezeigt.
+    expect(result.ok && result.value.legacyColor).toBeNull();
+  });
+
+  it('setColor zählt die bisherige Farbe des Tags selbst nicht mit (sie wird gerade ersetzt)', async () => {
+    db = openTestDatabase();
+    for (const key of PALETTE_COLOR_KEYS.filter((candidate) => candidate !== 'ochre')) {
+      await db.unit.tags.create(null, `fest-${key}`, key, NOW);
+    }
+    const target = await db.unit.tags.create(null, 'ziel', 'ochre', NOW);
+    if (!target.ok) throw new Error('Vorbereitung');
+    const result = await db.unit.tags.setColor(target.value.id, '#808080', '2026-12-11T08:00:00Z' as Timestamp);
+    expect(result.ok && result.value.color).toBe('ochre');
   });
 
   it('das Archiv trägt die Tag-Farbe über Sicherung und Wiederherstellung', async () => {
