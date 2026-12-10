@@ -1,10 +1,12 @@
 /**
- * Prioritätsfarbe (REQ-038, A-27.13).
+ * Farbpalette für Priorität (REQ-038, A-27.13) und Tag (REQ-039, A-27.14).
  *
- * Gespeichert wird der **Schlüssel** der Palette, nie ein Hex-Wert: So folgt
- * die Farbe dem Modus (hell/dunkel) und jedem Design-Theme. Die Werte stehen
- * als `--prio-*` in `packages/ui-tokens/tokens.css` und sind dort gegen
- * Kontrast geprüft (`apps/web/scripts/contrast-check.mjs`).
+ * Gespeichert wird der **Schlüssel** der Palette („Paletten-Schlüssel“), nie
+ * ein Hex-Wert: So folgt die Farbe dem Modus (hell/dunkel) und jedem
+ * Design-Theme. Die Werte stehen als `--prio-*` in
+ * `packages/ui-tokens/tokens.css` und sind dort gegen Kontrast geprüft
+ * (`apps/web/scripts/contrast-check.mjs`). Die Tokens heißen weiter `--prio-*`
+ * (REQ-039 F7); `PaletteColor` ist die gemeinsame Bezeichnung im Code.
  */
 
 export const PRIORITY_COLOR_KEYS = Object.freeze([
@@ -20,8 +22,14 @@ export const PRIORITY_COLOR_KEYS = Object.freeze([
 
 export type PriorityColor = (typeof PRIORITY_COLOR_KEYS)[number];
 
+/** Gemeinsame Bezeichnung für Priorität und Tag (REQ-039 D2) — dasselbe wie `PriorityColor`. */
+export type PaletteColor = PriorityColor;
+export const PALETTE_COLOR_KEYS = PRIORITY_COLOR_KEYS;
+
 export const isPriorityColor = (value: unknown): value is PriorityColor =>
   typeof value === 'string' && (PRIORITY_COLOR_KEYS as readonly string[]).includes(value);
+
+export const isPaletteColor = isPriorityColor;
 
 /**
  * Eine zufällige Farbe der Palette. Ungenutzte Farben haben Vorrang, damit zwei
@@ -47,3 +55,6 @@ export function pickPriorityColor(used: readonly PriorityColor[], random: () => 
 export function colorForExistingPriority(rank: number): PriorityColor {
   return PRIORITY_COLOR_KEYS[((rank % PRIORITY_COLOR_KEYS.length) + PRIORITY_COLOR_KEYS.length) % PRIORITY_COLOR_KEYS.length] ?? 'blue';
 }
+
+/** Gemeinsame Bezeichnung für Tags (REQ-039): dieselbe Regel „am seltensten genutzt, unter Gleichen Zufall“. */
+export const pickPaletteColor = pickPriorityColor;

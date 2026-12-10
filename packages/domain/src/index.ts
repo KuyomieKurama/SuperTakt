@@ -19,6 +19,7 @@ export * from './board.ts';
 export * from './pool-movement.ts';
 export * from './pool-drop.ts';
 export * from './priority-color.ts';
+export * from './tag-color.ts';
 export * from './tag-name.ts';
 export * from './time-entry.ts';
 export * from './export-status.ts';
