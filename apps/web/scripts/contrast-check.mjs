@@ -853,6 +853,43 @@ const pairs = [
   { group: "Anhaenge", fg: "--text-primary", bg: "--bg-inset", min: 4.5, note: "Dateiname in der Rueckfrage" },
   { group: "Anhaenge", fg: "--text-secondary", bg: "--bg-inset", min: 4.5, note: "Vollstaendiger Pfad in der Rueckfrage" },
   { group: "Anhaenge", fg: "--text-muted", bg: "--bg-inset", min: 4.5, note: "Beschriftungen in der Rueckfrage" },
+
+  // Prioritaetsfarben (REQ-038 P4): Balken links an der Karte und Farbfeld in den
+  // Einstellungen sind Grafikobjekte (SC 1.4.11, 3:1). `presets: true` misst sie auch
+  // in den Design-Themes, weil deren Flaechen sich von der Basis unterscheiden.
+  { group: "Prioritaet (REQ-038)", fg: "--prio-blue", bg: "--bg-surface", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld blue auf Karte, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-blue", bg: "--bg-subtle", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld blue auf Spalte/Listenzeile, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-blue", bg: "--bg-canvas", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld blue auf Seitengrund, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-teal", bg: "--bg-surface", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld teal auf Karte, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-teal", bg: "--bg-subtle", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld teal auf Spalte/Listenzeile, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-teal", bg: "--bg-canvas", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld teal auf Seitengrund, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-green", bg: "--bg-surface", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld green auf Karte, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-green", bg: "--bg-subtle", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld green auf Spalte/Listenzeile, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-green", bg: "--bg-canvas", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld green auf Seitengrund, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-ochre", bg: "--bg-surface", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld ochre auf Karte, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-ochre", bg: "--bg-subtle", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld ochre auf Spalte/Listenzeile, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-ochre", bg: "--bg-canvas", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld ochre auf Seitengrund, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-orange", bg: "--bg-surface", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld orange auf Karte, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-orange", bg: "--bg-subtle", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld orange auf Spalte/Listenzeile, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-orange", bg: "--bg-canvas", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld orange auf Seitengrund, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-red", bg: "--bg-surface", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld red auf Karte, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-red", bg: "--bg-subtle", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld red auf Spalte/Listenzeile, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-red", bg: "--bg-canvas", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld red auf Seitengrund, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-magenta", bg: "--bg-surface", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld magenta auf Karte, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-magenta", bg: "--bg-subtle", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld magenta auf Spalte/Listenzeile, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-magenta", bg: "--bg-canvas", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld magenta auf Seitengrund, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-purple", bg: "--bg-surface", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld purple auf Karte, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-purple", bg: "--bg-subtle", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld purple auf Spalte/Listenzeile, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--prio-purple", bg: "--bg-canvas", min: 3, presets: true, note: "Prioritaetsbalken/Farbfeld purple auf Seitengrund, SC 1.4.11" },
+  { group: "Prioritaet (REQ-038)", fg: "--text-on-solid", bg: "--prio-blue", min: 3, presets: true, note: "Haken im Farbfeld blue" },
+  { group: "Prioritaet (REQ-038)", fg: "--text-on-solid", bg: "--prio-teal", min: 3, presets: true, note: "Haken im Farbfeld teal" },
+  { group: "Prioritaet (REQ-038)", fg: "--text-on-solid", bg: "--prio-green", min: 3, presets: true, note: "Haken im Farbfeld green" },
+  { group: "Prioritaet (REQ-038)", fg: "--text-on-solid", bg: "--prio-ochre", min: 3, presets: true, note: "Haken im Farbfeld ochre" },
+  { group: "Prioritaet (REQ-038)", fg: "--text-on-solid", bg: "--prio-orange", min: 3, presets: true, note: "Haken im Farbfeld orange" },
+  { group: "Prioritaet (REQ-038)", fg: "--text-on-solid", bg: "--prio-red", min: 3, presets: true, note: "Haken im Farbfeld red" },
+  { group: "Prioritaet (REQ-038)", fg: "--text-on-solid", bg: "--prio-magenta", min: 3, presets: true, note: "Haken im Farbfeld magenta" },
+  { group: "Prioritaet (REQ-038)", fg: "--text-on-solid", bg: "--prio-purple", min: 3, presets: true, note: "Haken im Farbfeld purple" },
+  { group: "Prioritaet (REQ-038)", fg: "--border-strong", bg: "--bg-subtle", min: 1, presets: true, note: "Gepunktete Linie der Nicht-Ablageziele — Zierde, Text und Symbol tragen die Auskunft" },
 ];
 
 /* Ausfuehrung                                                         */
@@ -870,7 +907,9 @@ const themeBaseTokens = parseDeclarations(
     ':root[data-design-theme]:not([data-design-theme="classic"]):not([data-design-theme="clear"])',
   ),
 );
-const statusPairs = pairs.filter((pair) => /--(info|success|warning|danger)-/.test(`${pair.fg} ${pair.bg}`));
+const statusPairs = pairs.filter(
+  (pair) => /--(info|success|warning|danger)-/.test(`${pair.fg} ${pair.bg}`) || pair.presets === true,
+);
 
 /** Liest die Presets und die passende helle/dunkle Variante jeder Theme-Datei. */
 for (const filename of readdirSync(themeDirectory).filter((entry) => entry.endsWith(".css") && entry !== "classic.css")) {
@@ -1458,6 +1497,34 @@ probe("eine Warn-Hue allein wird als rotes Statuspaar erkannt", () => {
   }
   expect(failures.length > 0, "die allein gesetzte Warn-Hue laesst alle Statuspaare gruen");
   return failures.join("; ");
+});
+
+probe("eine zu helle Prioritaetsfarbe im hellen und eine zu dunkle im dunklen Thema wird rot (REQ-038 P4)", () => {
+  const found = [];
+  for (const [label, tokens, broken] of [
+    ["hell", lightTokens, "#ffd0d0"],
+    ["dunkel", darkTokens, "#401010"],
+  ]) {
+    const changed = new Map(tokens);
+    changed.set("--prio-red", broken);
+    const failed = pairs.filter(
+      (pair) =>
+        pair.fg === "--prio-red" &&
+        measure(changed, pair, `Gegenprobe ${label}`) < pair.min,
+    );
+    expect(failed.length > 0, `${label}: eine unbrauchbare Prioritaetsfarbe laesst alle Paare gruen`);
+    found.push(`${label} ${failed.length} Paare rot`);
+  }
+  return found.join("; ");
+});
+
+probe("jede Prioritaetsfarbe der Palette steht in beiden Dunkelbloecken mit demselben Wert", () => {
+  const keys = [...lightTokens.keys()].filter((name) => name.startsWith("--prio-") && !name.startsWith("--prio-bar"));
+  expect(keys.length === 8, `erwartet acht Palettenfarben, gefunden ${keys.length}`);
+  for (const key of keys) {
+    expect(darkTokens.get(key) !== lightTokens.get(key), `${key}: das dunkle Thema erbt den hellen Wert`);
+  }
+  return `${keys.length} Farben, hell und dunkel verschieden`;
 });
 
 /*

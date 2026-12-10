@@ -1,6 +1,6 @@
 import { Select } from "../../shared/ui/Select";
 import { listPriorities } from "../settings/api";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage, isServiceError } from "../../api/client";
 import { updatePool } from "../structure/api";
 import type { Id, Pool, PoolRuleTerm, Todo } from "../../api/types";
@@ -32,6 +32,9 @@ import { getBoard } from "./api";
 import { BoardColumn } from "./BoardColumn";
 import { BoardEmptyState } from "./BoardEmptyState";
 import { BoardSetupDialog } from "./BoardSetupDialog";
+import { MoveCardDialog } from "./MoveCardDialog";
+import { useCardDrop } from "./useCardDrop";
+import { hasDropAction } from "../../lib/dropAction";
 
 /**
  * Takt — S-04, das Kanban-Board (A-5.1, A-5.3 bis A-5.6, E-054).
@@ -147,7 +150,7 @@ export function BoardScreen() {
   const [perColumn, setPerColumn] = useState(PAGE_SIZE);
   const [setupOpen, setSetupOpen] = useState(false);
   /** Offener Regel-Dialog: `null` zu, sonst anlegen (`pool` fehlt) oder ändern. */
-  const [ruleForm, setRuleForm] = useState<{ readonly pool?: Pool } | null>(null);
+  const [ruleForm, setRuleForm] = useState<{ readonly pool?: Pool; readonly section?: "drop" } | null>(null);
   /**
    * Die Spalte, die gerade umbenannt wird (O-A).
    *
@@ -161,6 +164,14 @@ export function BoardScreen() {
   const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
   const [highlighted, setHighlighted] = useState<Id | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const cardDrop = useCardDrop();
+  /** Gezogen wird: die Karte, ihre Spalte und die Spalte unter dem Zeiger (REQ-038). */
+  const [drag, setDrag] = useState<{ readonly todo: Todo; readonly fromColumnId: Id; readonly overId: Id | null } | null>(null);
+  /** Der Dialog „Verschieben nach …“ ist für diese Karte offen. */
+  const [moving, setMoving] = useState<{ readonly todo: Todo; readonly fromColumnId: Id } | null>(null);
+  /** Wohin der Fokus nach dem Verschieben gehört, sobald das Board neu geladen ist. */
+  const [focusAfter, setFocusAfter] = useState<{ readonly todoId: Id; readonly columnId: Id } | null>(null);
+  const dragStartTimer = useRef<number | null>(null);
 
   const data = useAsync(async () => {
     const [board, summaries] = await Promise.all([
@@ -181,6 +192,58 @@ export function BoardScreen() {
    * Spalte auch mit dem einer Regel, die nur in den Pools steht (O-A).
    */
   const allRules = structure.state.status === "ready" ? structure.state.value.rules : [];
+
+  const columnsOfBoard = data.state.status === "ready" ? data.state.value.board.columns.map((view) => view.column) : [];
+  const dropColumns = columnsOfBoard.filter((column) => hasDropAction(column.dropAction));
+
+  /*
+    Das Band je Spalte erscheint erst im **nächsten** Durchlauf nach `dragstart`: Verändert sich der
+    Baum schon im Ereignis, bricht Chromium das Ziehen ab.
+  */
+  const startDrag = useCallback((todo: Todo, fromColumnId: Id) => {
+    if (dragStartTimer.current !== null) window.clearTimeout(dragStartTimer.current);
+    dragStartTimer.current = window.setTimeout(() => {
+      dragStartTimer.current = null;
+      setDrag({ todo, fromColumnId, overId: null });
+    }, 0);
+  }, []);
+  const endDrag = useCallback(() => {
+    if (dragStartTimer.current !== null) window.clearTimeout(dragStartTimer.current);
+    dragStartTimer.current = null;
+    setDrag(null);
+  }, []);
+  const dragOver = useCallback((columnId: Id | null) => {
+    setDrag((current) => (current === null || current.overId === columnId ? current : { ...current, overId: columnId }));
+  }, []);
+  const dropOn = useCallback(
+    (column: Pool) => {
+      const current = drag;
+      endDrag();
+      if (current === null || column.id === current.fromColumnId) return;
+      if (!hasDropAction(column.dropAction)) {
+        cardDrop.notTarget(current.todo, column);
+        return;
+      }
+      cardDrop.drag(current.todo, column);
+    },
+    [cardDrop, drag, endDrag],
+  );
+  const moveCard = useCallback(
+    async (todo: Todo, column: Pool) => {
+      await cardDrop.commit(todo, column);
+      setFocusAfter({ todoId: todo.id, columnId: column.id });
+    },
+    [cardDrop],
+  );
+
+  useEffect(() => {
+    if (focusAfter === null || data.state.status !== "ready" || data.state.refreshing) return;
+    const column = document.querySelector(`[data-column-id="${CSS.escape(focusAfter.columnId)}"]`);
+    const card = column?.querySelector(`[data-card-id="${CSS.escape(focusAfter.todoId)}"] .kcard__open`);
+    const target = card ?? column?.querySelector(".kcolumn__menu");
+    if (target instanceof HTMLElement) target.focus();
+    setFocusAfter(null);
+  }, [data.state, focusAfter]);
 
   const toggleDone = useCallback(
     (todo: Todo) => {
@@ -343,6 +406,12 @@ export function BoardScreen() {
         onSelect: () => setRuleForm({ pool: column }),
       },
       {
+        id: "drop-action",
+        label: text.editDropAction,
+        icon: "drag",
+        onSelect: () => setRuleForm({ pool: column, section: "drop" }),
+      },
+      {
         id: "list",
         label: text.allTodosInList,
         icon: "arrow-up-right",
@@ -482,7 +551,7 @@ export function BoardScreen() {
                 kein neuer Oberflaechentext (A-25.7).
               */}
               <ScreenFrame>
-                <div className={`board${value.board.columns.length === 1 ? " board--single" : ""}`} {...runAreaSurface(text.screenTitle, true)}>
+                <div className={`board${value.board.columns.length === 1 ? " board--single" : ""}${drag === null ? "" : " board--dragging"}`} {...runAreaSurface(text.screenTitle, true)}>
                   {value.board.columns.map((view) => (
                     <BoardColumn
                     priorities={priorities.state.status === "ready" ? priorities.state.value : []}
@@ -524,6 +593,13 @@ export function BoardScreen() {
                       isReactivated={(todo) => timer.reactivated.has(todo.id)}
                       today={today}
                       statusName={(todo) => structure.statusName(todo.statusId)}
+                      drag={drag === null ? null : { todoId: drag.todo.id, fromColumnId: drag.fromColumnId, overId: drag.overId }}
+                      canMove={dropColumns.some((candidate) => candidate.id !== view.column.id)}
+                      onDragStart={startDrag}
+                      onDragEnd={endDrag}
+                      onDragOver={dragOver}
+                      onDropOn={dropOn}
+                      onMove={(todo, columnId) => setMoving({ todo, fromColumnId: columnId })}
                     />
                   ))}
                 </div>
@@ -583,9 +659,21 @@ export function BoardScreen() {
         }}
       />
 
+      <MoveCardDialog
+        todo={moving?.todo ?? null}
+        columns={dropColumns}
+        originId={moving?.fromColumnId ?? null}
+        alsoIn={new Set(data.state.status === "ready" && moving !== null
+          ? (data.state.value.board.appearances.find((entry) => entry.todoId === moving.todo.id)?.columnIds ?? [])
+          : [])}
+        onMove={moveCard}
+        onClose={() => setMoving(null)}
+      />
+
       <PoolFormDialog
         open={ruleForm !== null}
         {...(ruleForm?.pool === undefined ? {} : { pool: ruleForm.pool })}
+        {...(ruleForm?.section === undefined ? {} : { initialSection: ruleForm.section })}
         defaultPlacement="board"
         onClose={() => setRuleForm(null)}
       />

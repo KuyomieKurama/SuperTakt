@@ -4,6 +4,7 @@ import type {
   Pagination,
   CalendarDay,
   DraftText,
+  DropChanges,
   EncodedBytes,
   ForeignText,
   Id,
@@ -248,4 +249,30 @@ export function markTodoDone(id: Id): Promise<TodoDoneResult> {
 
 export function clearTodoDone(id: Id): Promise<TodoDoneResult> {
   return request<TodoDoneResult>(`/todos/${encodeURIComponent(id)}/done`, { method: "DELETE" });
+}
+
+/* Ablage auf eine Kanban-Spalte (REQ-038) */
+
+/** Antwort von `POST /todos/{id}/drop`; `changed: false` heißt: Es war nichts zu tun. */
+export interface TodoDropResult {
+  readonly todo: Todo;
+  readonly changed: boolean;
+  readonly changes: DropChanges;
+  readonly poolMovement: PoolMovement | null;
+}
+
+/** Legt die Karte auf eine Spalte ab. Der Dienst leitet aus der Ablage-Aktion alles ab und schreibt atomar. */
+export function dropTodo(id: Id, poolId: Id): Promise<TodoDropResult> {
+  return request<TodoDropResult>(`/todos/${encodeURIComponent(id)}/drop`, {
+    method: "POST",
+    body: { poolId },
+  });
+}
+
+/** Setzt **alle** durch die Ablage geänderten Felder in einem Schritt zurück. */
+export function undoTodoDrop(id: Id, updatedAt: Timestamp, changes: DropChanges): Promise<TodoDropResult> {
+  return request<TodoDropResult>(`/todos/${encodeURIComponent(id)}/drop/undo`, {
+    method: "POST",
+    body: { updatedAt, changes },
+  });
 }

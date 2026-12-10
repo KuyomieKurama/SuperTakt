@@ -167,6 +167,11 @@ export interface FormDialogProps {
   readonly onCancel: () => void;
   /** Breiter Dialog, etwa für eine Vorschau. */
   readonly wide?: boolean;
+  /**
+   * Das Element, das beim Öffnen den Fokus bekommt (CSS-Auswahl innerhalb des Dialogs); findet sich
+   * keines, gilt das erste Feld. Für Aufrufer, die gezielt in einen Abschnitt führen (REQ-038).
+   */
+  readonly initialFocusSelector?: string;
 }
 
 /**
@@ -203,6 +208,7 @@ export function FormDialog({
   footerClassName,
   onCancel,
   wide = false,
+  initialFocusSelector,
 }: FormDialogProps) {
   const errorRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -357,7 +363,11 @@ export function FormDialog({
       onDismiss={onCancel}
       /* Waehrend der Dialog arbeitet, bricht Escape nichts ab — wie vorher. */
       closeOnEscape={!busy}
-      initialFocus={firstFieldWithin}
+      initialFocus={
+        initialFocusSelector === undefined
+          ? firstFieldWithin
+          : (content) => content.querySelector<HTMLElement>(initialFocusSelector) ?? firstFieldWithin(content)
+      }
       className={cx(
         "dialog",
         "dialog--form",

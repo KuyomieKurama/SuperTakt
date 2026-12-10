@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import type { CalendarDay, ForeignText } from "../../api/types";
+import { useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import type { CalendarDay, ForeignText, PriorityColor } from "../../api/types";
 import { cx } from "../../lib/cx";
 import { doneFlagState, labels } from "../../lib/labels";
 import { boardTexts } from "./texts";
@@ -16,17 +16,19 @@ import { Foreign } from "../../shared/ui/Foreign";
 /**
  * Kanban-Board — A-5.1, A-5.3 bis A-5.6, E-054.
  *
- * ## Warum hier nichts mehr gezogen wird
+ * ## Ziehen — nur dort, wo der Benutzer es eingestellt hat (REQ-038)
  *
  * Bis E-054 war eine Spalte ein Statuswert, und Ziehen setzte diesen Wert. Seit
- * E-054 ist eine Spalte eine **Regel**, seit E-055 eine über fünf Bedingungen:
- * erforderliche Tags, ausgeschlossene Tags, Status, „Erledigt" und
- * Exportstatus. Eine Regel lässt sich nicht durch Verschieben umkehren, ohne
- * Tags zu setzen — und dass Takt von sich aus Tags setzt, hat der Auftraggeber
- * ausgeschlossen. A-5.2 und I-14 sind damit
- * aufgehoben; `draggable`, `DataTransfer` und die Tastaturalternative dazu
- * (SC 2.5.7) stehen deshalb nicht mehr in dieser Datei. Was es nicht gibt,
- * braucht keine Ersatzbedienung.
+ * E-054 ist eine Spalte eine **Regel**; eine Regel lässt sich nicht durch
+ * Verschieben umkehren, ohne dass jemand sagt, was dabei geschehen soll. REQ-038
+ * (Weg 2) gibt diese Antwort dem Benutzer: Jede Spalte kann eine **Ablage-Aktion**
+ * tragen (Status setzen, Tags hinzufügen/entfernen, Erledigt). Nur Spalten mit
+ * Aktion sind Ablageziele; Takt setzt von sich aus nichts.
+ *
+ * Diese Datei zeichnet nur: Sie hält keinen Ziehzustand und rechnet keine Regel
+ * nach. Was beim Ablegen geschieht, entscheidet der Dienst (`POST /todos/{id}/drop`);
+ * `BoardScreen` hält den Zustand. Die Tastaturalternative (SC 2.5.7) ist das
+ * Kartenmenü „Verschieben nach …“.
  *
  * Der **Status** bleibt als Eigenschaft am Todo. Er steht auf der Karte, damit
  * niemand ihn auf dem Board sucht, und geändert wird er dort, wo er hingehört:
@@ -78,7 +80,12 @@ export interface KanbanCardData {
   readonly tags: readonly KanbanTagRef[];
   readonly tagCount?: number;
   /** The todo's priority; `weight` decides the arrow (only a positive weight points up). */
-  readonly priority?: { readonly name: ForeignText; readonly weight: number };
+  readonly priority?: {
+    readonly name: ForeignText;
+    readonly weight: number;
+    /** Palettenschlüssel (REQ-038, P3); die Farbe selbst steht in `--prio-*`. */
+    readonly color?: PriorityColor;
+  };
   /** Bereits formatierte Gesamtdauer, zum Beispiel "4:15 h". */
   readonly trackedDisplay: string;
   /** Unformatted duration; only a positive duration is shown on the card. */
@@ -139,7 +146,15 @@ export interface KanbanCardProps {
    * Augenblick, und es läuft ein Zeitgeber statt einem je Spalte.
    */
   readonly today: CalendarDay;
+  /** Die Karte lässt sich ziehen (es gibt mindestens eine andere Spalte mit Ablage-Aktion). */
+  readonly draggable?: boolean;
+  readonly dragging?: boolean;
+  readonly onDragStart?: () => void;
+  readonly onDragEnd?: () => void;
 }
+
+/** Bedienelemente in der Karte bleiben Klickflächen: Von dort aus beginnt kein Ziehen. */
+const INTERACTIVE = "button, a, summary, input, select, textarea, [role='button']";
 
 export function KanbanCard({
   card,
@@ -149,8 +164,13 @@ export function KanbanCard({
   onHighlight,
   highlighted = false,
   today,
+  draggable = false,
+  dragging = false,
+  onDragStart,
+  onDragEnd,
 }: KanbanCardProps) {
   const [tagsOpen, setTagsOpen] = useState(false);
+  const pressedOnControl = useRef(false);
   const text = boardTexts();
   const cardFlagState = doneFlagState(card.done, card.reactivated === true);
   const others = card.appearance?.otherColumns ?? [];
@@ -165,7 +185,30 @@ export function KanbanCard({
         card.done && "kcard--done",
         card.reactivated === true && "kcard--reactivated",
         highlighted && "kcard--linked",
+        dragging && "kcard--dragging",
       )}
+      data-card-id={card.id}
+      {...(card.priority?.color === undefined ? {} : { "data-priority-color": card.priority.color })}
+      {...(draggable
+        ? {
+            draggable: true,
+            onMouseDown: (event: ReactMouseEvent) => {
+              pressedOnControl.current =
+                event.target instanceof Element && event.target.closest(INTERACTIVE) !== null;
+            },
+            onDragStart: (event: DragEvent<HTMLElement>) => {
+              if (pressedOnControl.current || event.target !== event.currentTarget) {
+                event.preventDefault();
+                return;
+              }
+              event.dataTransfer.effectAllowed = "move";
+              // Firefox beginnt ohne Nutzdaten kein Ziehen. Die Kennung wird nirgends gelesen.
+              event.dataTransfer.setData("text/plain", card.id);
+              onDragStart?.();
+            },
+            onDragEnd: () => onDragEnd?.(),
+          }
+        : {})}
     >
       <div className="kcard__main">
         <h4 className="kcard__title">
@@ -196,9 +239,11 @@ export function KanbanCard({
             hält.
           */}
           <DeadlineFlag dueDate={card.dueDate} today={today} className="kcard__deadline" />
-          {card.priority !== undefined && card.priority.weight > 0 ? (
-            <span className="kcard__priority">
-              <Icon name="arrow-up" size={12} />
+          {/* Der Name steht bei **jeder** Priorität an der Karte: Der Streifen links ist Zierde,
+              Farbe nie das einzige Merkmal (REQ-038 P3, SC 1.4.1). Der Pfeil bleibt bei Gewicht > 0. */}
+          {card.priority !== undefined ? (
+            <span className={cx("kcard__priority", card.priority.weight <= 0 && "kcard__priority--plain")}>
+              {card.priority.weight > 0 ? <Icon name="arrow-up" size={12} /> : null}
               <Foreign value={card.priority.name} />
             </span>
           ) : null}
@@ -290,6 +335,25 @@ export interface KanbanColumnProps {
   /** Beschriftung des Pluszeichens, falls "Todo in X anlegen" nicht passt. */
   readonly addLabel?: string;
   readonly children: ReactNode;
+  /** Ablage-Aktion in Worten (REQ-038); fehlt sie, steht in der Spalte dazu nichts. */
+  readonly dropSummary?: string;
+  /** Ziehzustand dieser Spalte; ohne Ziehen `undefined`. */
+  readonly drop?: ColumnDropState;
+  /** Kennung der Spalte, für den Fokus nach dem Verschieben. */
+  readonly columnId?: string;
+}
+
+/**
+ * Wie eine Spalte während des Ziehens dasteht. Vier Zustände, unterschieden in Text,
+ * Symbol **und** Linienform — nie nur in der Farbe (SC 1.4.1).
+ */
+export interface ColumnDropState {
+  readonly kind: "target" | "none" | "origin";
+  /** Der Zeiger mit der Karte steht gerade über dieser Spalte. */
+  readonly over: boolean;
+  readonly onEnter: () => void;
+  readonly onLeave: () => void;
+  readonly onDrop: () => void;
 }
 
 export function KanbanColumn({
@@ -302,6 +366,9 @@ export function KanbanColumn({
   onAdd,
   addLabel,
   children,
+  dropSummary,
+  drop,
+  columnId,
 }: KanbanColumnProps) {
   const text = boardTexts();
   const full = total ?? count;
@@ -315,7 +382,36 @@ export function KanbanColumn({
     .join(", ");
 
   return (
-    <section className="kcolumn" aria-label={accessibleName}>
+    <section
+      className={cx(
+        "kcolumn",
+        drop?.kind === "target" && "kcolumn--drop-ok",
+        drop?.kind === "target" && drop.over && "kcolumn--drop-over",
+        drop?.kind === "none" && "kcolumn--drop-no",
+        drop?.kind === "origin" && "kcolumn--drop-origin",
+      )}
+      aria-label={accessibleName}
+      {...(columnId === undefined ? {} : { "data-column-id": columnId })}
+      {...(drop === undefined
+        ? {}
+        : {
+            onDragOver: (event: DragEvent<HTMLElement>) => {
+              if (drop.kind === "origin") return;
+              // Nur über Ablageziele ist Loslassen erlaubt (`preventDefault`); sonst zeigt der Zeiger „nein“.
+              if (drop.kind === "target") event.preventDefault();
+              event.dataTransfer.dropEffect = drop.kind === "target" ? "move" : "none";
+              if (!drop.over) drop.onEnter();
+            },
+            onDragLeave: (event: DragEvent<HTMLElement>) => {
+              if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+              drop.onLeave();
+            },
+            onDrop: (event: DragEvent<HTMLElement>) => {
+              event.preventDefault();
+              drop.onDrop();
+            },
+          })}
+    >
       <header className="kcolumn__head">
         <div className="kcolumn__heading">
           <h3 className="kcolumn__title">
@@ -347,7 +443,34 @@ export function KanbanColumn({
           entries={entries}
         />
       </header>
-      {rule === undefined ? null : <div className="kcolumn__rule">{rule}</div>}
+      {drop === undefined ? null : (
+        <div className="kcolumn__drop" aria-hidden>
+          <Icon
+            name={drop.kind === "target" ? "arrow-down" : drop.kind === "none" ? "slash-circle" : "inbox"}
+            size={14}
+          />
+          <span>
+            {drop.kind === "target"
+              ? drop.over
+                ? text.dropRelease
+                : text.dropHere
+              : drop.kind === "none"
+                ? text.dropNone
+                : text.dropOrigin}
+          </span>
+        </div>
+      )}
+      {rule === undefined && dropSummary === undefined ? null : (
+        <div className="kcolumn__rule">
+          {rule}
+          {dropSummary === undefined ? null : (
+            <p className="kcolumn__drop-summary">
+              <Icon name="drag" size={12} />
+              <span>{dropSummary}</span>
+            </p>
+          )}
+        </div>
+      )}
       <div className="kcolumn__body">{children}</div>
     </section>
   );

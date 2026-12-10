@@ -5,6 +5,8 @@ import {
   createPool,
 } from "./api";
 import type {
+  DropFault,
+  PoolDropCompletion,
   Id,
   Pool,
   PoolCompletionFilter,
@@ -25,6 +27,10 @@ import {
   type StatusOption,
 } from "./RulePickers";
 import { Select } from "../../shared/ui/Select";
+import { Button } from "../../shared/ui/Primitives";
+import { Icon } from "../../shared/ui/Icon";
+import { describeDropAction, hasDropAction } from "../../lib/dropAction";
+import { useDropNames } from "../../app/useDropNames";
 import { TagInput } from "../tags/TagInput";
 import { useRefresh } from "../../app/RefreshContext";
 import { useStructure } from "../../app/StructureContext";
@@ -35,6 +41,7 @@ import { plural } from "../../lib/format";
 import { labels } from "../../lib/labels";
 import { useLanguage } from "../../lib/language";
 import { structureTexts } from "./texts";
+import { boardTexts } from "../board/texts";
 import {
   axesOf,
   describeRule,
@@ -164,6 +171,51 @@ export function FormSection({
  * zeigen statt nur in dem einen guten.
  */
 
+/** Keine Ablage-Aktion: der Zustand jeder Spalte nach dem Update (D1). */
+const NO_DROP = { statusId: null, addTagIds: [], removeTagIds: [], completion: "keep" } as const;
+
+/**
+ * D8: Die Befunde des Dienstes in Sätzen. Der Dienst hat sie gefunden, die Oberfläche beschreibt sie
+ * nur — sie rechnet die Regel nicht nach.
+ */
+function DropFaultList({ faults }: { readonly faults: readonly DropFault[] }) {
+  const structure = useStructure();
+  const text = structureTexts();
+  const tags = (ids: readonly Id[]): string =>
+    ids
+      .flatMap((id) => {
+        const name = structure.tagInfo(id)?.tag.name;
+        return name === undefined ? [] : [quotedName(name)];
+      })
+      .join(", ");
+  const sentence = (fault: DropFault): string => {
+    switch (fault.code) {
+      case "requiredTagNotSet":
+        return fault.tagIds.length === 1
+          ? text.dropFaultRequiredOne(tags(fault.tagIds))
+          : fault.mode === "all"
+            ? text.dropFaultRequiredAll(tags(fault.tagIds))
+            : text.dropFaultRequiredAny(tags(fault.tagIds));
+      case "statusExcluded":
+        return text.dropFaultStatus(quotedName(structure.statusName(fault.statusId)));
+      case "excludedTagAdded":
+        return text.dropFaultExcludedTag(tags(fault.tagIds));
+      case "completionContradiction":
+        return fault.wants === "done" ? text.dropFaultDone : text.dropFaultOpen;
+    }
+  };
+  return (
+    <>
+      <ul role="status">
+        {faults.map((fault) => (
+          <li key={`${fault.code}-${"tagIds" in fault ? fault.tagIds.join() : ""}`}>{sentence(fault)}</li>
+        ))}
+      </ul>
+      <p>{text.dropFaultTail}</p>
+    </>
+  );
+}
+
 /* Der Dialog                                                           */
 
 export interface PoolFormDialogProps {
@@ -172,6 +224,8 @@ export interface PoolFormDialogProps {
   readonly pool?: Pool;
   /** Vorbelegter Anzeigeort beim Anlegen. */
   readonly defaultPlacement?: PoolPlacement;
+  /** `"drop"` öffnet mit dem Fokus im Abschnitt „Beim Hineinziehen“ (Spaltenmenü, REQ-038). */
+  readonly initialSection?: "drop";
   readonly onClose: () => void;
   readonly onSaved?: (pool: Pool) => void;
 }
@@ -180,6 +234,7 @@ export function PoolFormDialog({
   open,
   pool,
   defaultPlacement = "pool",
+  initialSection,
   onClose,
   onSaved,
 }: PoolFormDialogProps) {
@@ -243,8 +298,28 @@ export function PoolFormDialog({
    */
   const [nameTouched, setNameTouched] = useState(false);
 
+  /*
+    Ablage-Aktion (REQ-038 D1) als Entwurf. Der Status steht als `"none"` für „nicht ändern“, weil die
+    Auswahlliste nur Zeichenketten kennt.
+  */
+  const [dropStatusId, setDropStatusId] = useState<string>("none");
+  const [dropAdd, setDropAdd] = useState<readonly Id[]>([]);
+  const [dropRemove, setDropRemove] = useState<readonly Id[]>([]);
+  const [dropCompletion, setDropCompletion] = useState<PoolDropCompletion>("keep");
+  /** Erst nach dem ersten Absendeversuch zeigt der Dialog die Doppelung als Fehler (E-093). */
+  const [attempted, setAttempted] = useState(false);
+  /** D8: Befunde der Antwort. Gesetzt heißt: gespeichert, der Dialog bleibt einmal offen. */
+  const [dropFaults, setDropFaults] = useState<readonly DropFault[] | null>(null);
+  const dropNames = useDropNames();
+
   useEffect(() => {
     if (!open) return;
+    setDropStatusId(pool?.dropAction.statusId ?? "none");
+    setDropAdd(pool?.dropAction.addTagIds ?? []);
+    setDropRemove(pool?.dropAction.removeTagIds ?? []);
+    setDropCompletion(pool?.dropAction.completion ?? "keep");
+    setAttempted(false);
+    setDropFaults(null);
     setName(pool?.name ?? "");
     setNameTouched(false);
     setPlacement(pool?.placement ?? defaultPlacement);
@@ -263,6 +338,17 @@ export function PoolFormDialog({
   const nameError = nameTouched && trimmed.length === 0 ? labels().nameMissing : undefined;
 
   const isBoardColumn = placement !== "pool";
+  const dropDraft = useMemo(
+    () => ({
+      statusId: dropStatusId === "none" ? null : dropStatusId,
+      addTagIds: dropAdd,
+      removeTagIds: dropRemove,
+      completion: dropCompletion,
+    }),
+    [dropStatusId, dropAdd, dropRemove, dropCompletion],
+  );
+  const dropConflict = dropAdd.find((id) => dropRemove.includes(id));
+  const dropConflictName = dropConflict === undefined ? undefined : structure.tagInfo(dropConflict)?.tag.name;
   const language = useLanguage();
   const text = structureTexts();
   const shared = labels();
@@ -392,12 +478,20 @@ export function PoolFormDialog({
           : text.editTitle(quotedName(pool.name))
       }
       description={text.formLead}
-      submitLabel={pool === undefined ? text.create : text.save}
-      submitDisabled={trimmed.length === 0}
+      submitLabel={dropFaults !== null ? shared.close : pool === undefined ? text.create : text.save}
+      submitDisabled={dropFaults === null && trimmed.length === 0}
       busy={mutation.busy}
       error={mutation.error}
       errorFromService={mutation.errorFromService}
+      {...(initialSection === "drop" ? { initialFocusSelector: "[data-drop-section] button, [data-drop-section] input" } : {})}
+      {...(dropFaults !== null ? { cancelLabel: shared.close } : {})}
       onSubmit={() => {
+        if (dropFaults !== null) {
+          onClose();
+          return;
+        }
+        setAttempted(true);
+        if (dropConflict !== undefined && isBoardColumn) return;
         void mutation.run(async () => {
           const body = {
             name: trimmed,
@@ -409,6 +503,8 @@ export function PoolFormDialog({
             statusIds,
             completion,
             exportState,
+            // Gehört die Regel nicht aufs Board, bleibt eine gespeicherte Aktion unverändert (ohne Wirkung).
+            dropAction: isBoardColumn ? dropDraft : (pool?.dropAction ?? NO_DROP),
           };
           const saved = pool === undefined ? await createPool(body) : await updatePool(pool.id, body);
           structure.reload();
@@ -450,6 +546,16 @@ export function PoolFormDialog({
                 : words.poolCreated
               : words.ruleChanged;
 
+          if (saved.dropFaults.length > 0 && isBoardColumn) {
+            /*
+              D8: Der Dienst hat gespeichert und sagt, dass die Spalte ihre Regel so nie erfüllen kann.
+              Kein Toast: Er stünde nach dem Schließen ohne den Zusammenhang da. Der Dialog bleibt
+              **einmal** offen, nennt die Befunde und bietet „Schließen“ an.
+            */
+            setDropFaults(saved.dropFaults);
+            onSaved?.(saved);
+            return;
+          }
           if (savedFault.kind === "empty-folder") {
             toasts.show({
               tone: "warning",
@@ -476,6 +582,12 @@ export function PoolFormDialog({
       }}
       onCancel={onClose}
     >
+      {dropFaults !== null ? (
+        <InlineMessage tone="warning" title={text.dropSavedBut}>
+          <DropFaultList faults={dropFaults} />
+        </InlineMessage>
+      ) : (
+      <>
       <TextField
         label={text.name}
         value={name}
@@ -693,6 +805,76 @@ export function PoolFormDialog({
         </InlineMessage>
       ) : null}
 
+      {isBoardColumn ? (
+        <div data-drop-section>
+        <FormSection title={text.dropTitle} lead={text.dropLead}>
+          <Select
+            label={text.dropStatus}
+            value={dropStatusId}
+            onChange={setDropStatusId}
+            options={[
+              { value: "none", label: text.dropStatusNone },
+              ...statuses.map((status) => ({ value: status.id, label: status.name })),
+            ]}
+            hint={text.dropStatusHint}
+          />
+          <TagInput
+            label={text.dropAddTags}
+            value={dropAdd}
+            onChange={setDropAdd}
+            placeholder={text.dropAddTagsPlaceholder}
+            hint={text.dropAddTagsHint}
+          />
+          <TagInput
+            label={text.dropRemoveTags}
+            value={dropRemove}
+            onChange={setDropRemove}
+            placeholder={text.dropRemoveTagsPlaceholder}
+            hint={text.dropRemoveTagsHint}
+          />
+          <div className="field__live" role="alert">
+            {attempted && dropConflict !== undefined ? (
+              <p className="field__error">
+                {text.dropConflictOnRemove(quotedName(dropConflictName ?? ""))}
+              </p>
+            ) : null}
+          </div>
+          <RadioRow
+            label={text.dropDone}
+            value={dropCompletion}
+            onChange={setDropCompletion}
+            options={[
+              { value: "keep", label: text.dropDoneKeep, hint: text.dropDoneKeepHint },
+              { value: "set", label: text.dropDoneSet, hint: text.dropDoneSetHint },
+              { value: "clear", label: text.dropDoneClear, hint: text.dropDoneClearHint },
+            ]}
+          />
+          <p className="kcolumn__drop-summary">
+            <Icon name={hasDropAction(dropDraft) ? "drag" : "slash-circle"} size={14} />
+            <span>
+              {hasDropAction(dropDraft)
+                ? boardTexts().dropSummary(describeDropAction(dropDraft, dropNames))
+                : text.dropSummaryNone}
+            </span>
+          </p>
+          {hasDropAction(dropDraft) ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setDropStatusId("none");
+                setDropAdd([]);
+                setDropRemove([]);
+                setDropCompletion("keep");
+              }}
+            >
+              {text.dropClear}
+            </Button>
+          ) : null}
+        </FormSection>
+        </div>
+      ) : null}
+
       <FormSection title={text.ruleMatches} lead={text.ruleMatchesLead}>
         <RuleSummary
           description={description}
@@ -752,6 +934,8 @@ export function PoolFormDialog({
         Damit ist dieses Formular durchgehend zustandsgebunden: Jede
         verbleibende Flaeche darin erscheint nur bei ihrem Befund.
       */}
+      </>
+      )}
     </FormDialog>
   );
 }

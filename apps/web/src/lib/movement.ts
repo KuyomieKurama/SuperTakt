@@ -61,3 +61,14 @@ export function bookingSentence(movement: PoolMovement | null): string | null {
 export function withMovement(body: string, sentence: string | null): string {
   return sentence === null ? body : `${body} ${sentence}`;
 }
+
+/**
+ * „Es steht weiterhin in …“ — die Spalten und Pools, in denen die Karte nach der Ablage steht und
+ * die sie nicht erst durch diese Handlung betreten hat (REQ-038, D5). `null`, wenn es keine gibt.
+ * Reine Mengenrechnung auf den Namenslisten des Dienstes, keine Regelauswertung.
+ */
+export function stillInSentence(movement: PoolMovement | null): string | null {
+  if (movement === null) return null;
+  const stays = movement.appears.filter((name) => !movement.enters.includes(name));
+  return stays.length === 0 ? null : labels().poolMovement.stillIn(names(stays));
+}

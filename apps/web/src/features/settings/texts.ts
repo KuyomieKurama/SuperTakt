@@ -194,6 +194,12 @@ const de = {
   priorityNameMissing: "Name fehlt.",
   priorityNameTooLong: "Name ist länger als 120 Zeichen.",
   priorityWeightInvalid: "Gewichtung ist keine ganze Zahl.",
+  // REQ-038 P1: Prioritätsfarbe
+  priorityColor: "Farbe",
+  priorityColorHint: "Die Farbe steht als Streifen links an den Karten dieser Priorität auf dem Kanban-Board. Der Name bleibt immer dabei.",
+  priorityColorAuto: "Automatisch",
+  priorityColorAutoHint: "Beim Speichern wählt SuperTakt eine Farbe der Palette.",
+  priorityColorOf: (name: string) => `Farbe ${name}`,
 
   // DefaultTagSettings
   defaultTags: "Standard-Tags",
@@ -631,6 +637,11 @@ const en: typeof de = {
   priorityNameMissing: "Name is missing.",
   priorityNameTooLong: "Name is longer than 120 characters.",
   priorityWeightInvalid: "Weighting is not a whole number.",
+  priorityColor: "Color",
+  priorityColorHint: "The color shows as a stripe on the left of the cards of this priority on the Kanban board. The name always stays with it.",
+  priorityColorAuto: "Automatic",
+  priorityColorAutoHint: "When you save, SuperTakt picks a color from the palette.",
+  priorityColorOf: (name: string) => `Color ${name}`,
 
   defaultTags: "Default tags",
   defaultTagsLead: "Also from the add-in.",

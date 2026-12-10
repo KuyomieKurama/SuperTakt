@@ -134,12 +134,43 @@ const de = {
     left: (leaves: string) => `Es ist aus ${leaves} verschwunden.`,
     enteredAndLeft: (enters: string, leaves: string) =>
       `Es steht jetzt in ${enters} und ist aus ${leaves} verschwunden.`,
+    // REQ-038 D5: nach einer Ablage — wo die Karte trotz der Bewegung weiterhin steht.
+    stillIn: (names: string) => `Es steht weiterhin in ${names}.`,
+  },
+
+  // Ablage-Aktion einer Spalte (REQ-038). Reihenfolge der Sätze immer: Status, Tags hinzufügen,
+  // Tags entfernen, Erledigt — gebildet in `lib/dropAction.ts`.
+  dropAction: {
+    status: (name: string) => `Status ${name}`,
+    addTags: (names: string, count: number) => (count === 1 ? `Tag ${names} hinzufügen` : `Tags ${names} hinzufügen`),
+    removeTags: (names: string, count: number) => (count === 1 ? `Tag ${names} entfernen` : `Tags ${names} entfernen`),
+    setDone: "Erledigt setzen",
+    clearDone: "Erledigt aufheben",
+    none: "Keine Ablage-Aktion",
+    separator: "; ",
+    changedStatus: (from: string, to: string) => `Status von ${from} auf ${to}`,
+    changedAddedTags: (names: string, count: number) => (count === 1 ? `Tag ${names} hinzugefügt` : `Tags ${names} hinzugefügt`),
+    changedRemovedTags: (names: string, count: number) => (count === 1 ? `Tag ${names} entfernt` : `Tags ${names} entfernt`),
+    changedDone: "als erledigt markiert",
+    changedReopened: "Erledigt aufgehoben",
+  },
+
+  // Namen der Prioritätsfarben (REQ-038 P1); gespeichert wird der Schlüssel, nie der Name.
+  priorityColors: {
+    blue: "Blau",
+    teal: "Türkis",
+    green: "Grün",
+    ochre: "Ocker",
+    orange: "Orange",
+    red: "Rot",
+    magenta: "Magenta",
+    purple: "Purpur",
   },
 
   // The definition (board setup) and the behaviour (board lead), T-181 ST-05.
   ruleIsARule: "Eine Spalte ist eine Regel — über Tags, Status, „Erledigt“ und den Exportstatus.",
   ruleWhatMovesACard:
-    "Welche Karte wo steht, entscheidet die Regel — nicht die Maus. Eine Karte wandert, wenn sich am Todo etwas ändert, das die Regel abfragt.",
+    "Welche Karte wo steht, entscheidet die Regel. Eine Karte wandert, wenn sich am Todo etwas ändert, das die Regel abfragt — auch durch Ziehen auf eine Spalte, für die Sie eine Ablage-Aktion eingestellt haben.",
 
   // Locked sentence SP-08 (formerly `BILLING_NOTE_MAY_BE_EMPTY`), under the note field of both booking surfaces (E-034).
   // End of a booking (A-28.6, welle-18-fluss.md 4.2); the first word is the field label (T-177 P-2).
@@ -387,11 +418,38 @@ const en: typeof de = {
     entered: (enters: string) => `It is now in ${enters}.`,
     left: (leaves: string) => `It has left ${leaves}.`,
     enteredAndLeft: (enters: string, leaves: string) => `It is now in ${enters} and has left ${leaves}.`,
+    stillIn: (names: string) => `It is still in ${names}.`,
+  },
+
+  dropAction: {
+    status: (name: string) => `Status ${name}`,
+    addTags: (names: string, count: number) => (count === 1 ? `Add tag ${names}` : `Add tags ${names}`),
+    removeTags: (names: string, count: number) => (count === 1 ? `Remove tag ${names}` : `Remove tags ${names}`),
+    setDone: "Mark as done",
+    clearDone: "Clear done",
+    none: "No drop action",
+    separator: "; ",
+    changedStatus: (from: string, to: string) => `status from ${from} to ${to}`,
+    changedAddedTags: (names: string, count: number) => (count === 1 ? `tag ${names} added` : `tags ${names} added`),
+    changedRemovedTags: (names: string, count: number) => (count === 1 ? `tag ${names} removed` : `tags ${names} removed`),
+    changedDone: "marked as done",
+    changedReopened: "done cleared",
+  },
+
+  priorityColors: {
+    blue: "Blue",
+    teal: "Teal",
+    green: "Green",
+    ochre: "Ochre",
+    orange: "Orange",
+    red: "Red",
+    magenta: "Magenta",
+    purple: "Purple",
   },
 
   ruleIsARule: "A column is a rule — over tags, status, “Done” and the export status.",
   ruleWhatMovesACard:
-    "The rule decides which card stands where — not the mouse. A card moves when something changes on the todo that the rule asks about.",
+    "The rule decides which card stands where. A card moves when something changes on the todo that the rule asks about — also by dragging it onto a column for which you have set a drop action.",
 
   bookingEndProblem: {
     missing: "End is missing.",

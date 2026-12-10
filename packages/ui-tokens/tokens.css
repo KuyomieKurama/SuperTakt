@@ -116,6 +116,27 @@
   --border-control: #7e8a9e; /* Eingabefeld, Auswahlliste, Sekundaerknopf */
   --border-strong: #5d6879; /* Bedienelement unter dem Zeiger */
   --border-accent: #2159da;
+
+  /* Prioritaetsfarben (REQ-038, A-27.13): Palettenschluessel, nie Hex in Klassen */
+  --prio-blue: #3061b6;
+  --prio-teal: #196a6a;
+  --prio-green: #227f3e;
+  --prio-ochre: #896e16;
+  --prio-orange: #904e22;
+  --prio-red: #cc4145;
+  --prio-magenta: #cd308c;
+  --prio-purple: #a929dc;
+
+  /* Prioritaetsbalken und Farbwahl (REQ-038) */
+  --prio-bar-width: 4px;
+  --prio-bar-inset-inline: var(--space-1);
+  --prio-bar-inset-block: var(--space-3);
+  --prio-bar-radius: var(--radius-pill);
+  --board-card-padding-inline-start: var(--space-4);
+  --drop-band-min-height: 2rem;
+  --color-tile-min-width: 5rem;
+  --color-swatch-size: 1.75rem;
+  --color-swatch-size-sm: 1rem;
   /* 5. Semantisch — Aktion                                             */
 
   --accent-bg: #2159da;
@@ -405,6 +426,16 @@
     --border-strong: #8098c0;
     --border-accent: #6091f8;
 
+    /* Prioritaetsfarben (REQ-038, A-27.13): Palettenschluessel, nie Hex in Klassen */
+    --prio-blue: #85b2f1;
+    --prio-teal: #32bdbd;
+    --prio-green: #50d678;
+    --prio-ochre: #e0bc43;
+    --prio-orange: #ee9a5c;
+    --prio-red: #e99a9d;
+    --prio-magenta: #f09acb;
+    --prio-purple: #dfb6ed;
+
     --accent-bg: #6091f8;
     --accent-bg-hover: #93b4fc;
     --accent-bg-active: #bdd1fe;
@@ -506,6 +537,16 @@
   --border-control: #61779e;
   --border-strong: #8098c0;
   --border-accent: #6091f8;
+
+  /* Prioritaetsfarben (REQ-038, A-27.13): Palettenschluessel, nie Hex in Klassen */
+  --prio-blue: #85b2f1;
+  --prio-teal: #32bdbd;
+  --prio-green: #50d678;
+  --prio-ochre: #e0bc43;
+  --prio-orange: #ee9a5c;
+  --prio-red: #e99a9d;
+  --prio-magenta: #f09acb;
+  --prio-purple: #dfb6ed;
 
   --accent-bg: #6091f8;
   --accent-bg-hover: #93b4fc;

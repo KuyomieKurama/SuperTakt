@@ -9,6 +9,7 @@ import type {
   Timestamp,
   TodoStatus,
   DefaultTag,
+  PriorityColor,
 } from "../../api/types";
 import { request } from "../../api/client";
 
@@ -266,12 +267,27 @@ export function listTodoStatuses(): Promise<readonly TodoStatus[]> {
   return request<readonly TodoStatus[]>("/todo-statuses");
 }
 
-export interface TodoPriority { readonly id: string; readonly name: string; readonly weight: number }
+export interface TodoPriority {
+  readonly id: string;
+  readonly name: string;
+  readonly weight: number;
+  /** Palettenschlüssel (REQ-038 P1); jede Priorität hat einen. */
+  readonly color: PriorityColor;
+}
 export const listPriorities = () => request<readonly TodoPriority[]>("/priorities");
-export function savePriority(id: string | null, name: string, weight: number): Promise<TodoPriority> {
+/**
+ * Legt eine Priorität an (`id === null`) oder ändert sie. `color` fehlt beim Anlegen, wenn der Benutzer
+ * „Automatisch“ wählt — dann vergibt der Dienst eine Farbe und speichert sie (P2).
+ */
+export function savePriority(
+  id: string | null,
+  name: string,
+  weight: number,
+  color: PriorityColor | undefined,
+): Promise<TodoPriority> {
   if (id === null) {
-    return request<TodoPriority>("/priorities", { method: "POST", body: { name, weight } });
+    return request<TodoPriority>("/priorities", { method: "POST", body: { name, weight, color } });
   }
-  return request<TodoPriority>(`/priorities/${encodeURIComponent(id)}`, { method: "PUT", body: { name, weight } });
+  return request<TodoPriority>(`/priorities/${encodeURIComponent(id)}`, { method: "PUT", body: { name, weight, color } });
 }
 export const deletePriority = (id: string) => request<void>(`/priorities/${encodeURIComponent(id)}`, { method: "DELETE" });
