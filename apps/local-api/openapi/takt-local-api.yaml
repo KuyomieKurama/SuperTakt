@@ -965,15 +965,14 @@ paths:
       description: |
         Setzt **alle** Felder zurück, die die Ablage geändert hat: Status, die
         hinzugefügten und entfernten Tags und das Erledigt-Kennzeichen. Der
-        Aufrufer schickt die `changes` und den `updatedAt` aus der Antwort der
-        Ablage.
+        Aufrufer schickt ausschließlich das opaque `undoToken` aus der Antwort
+        der Ablage; der Dienst bindet es an seinen serverseitigen Snapshot.
 
-        Hat sich das Todo seither geändert (`updatedAt` weicht ab), antwortet der
-        Dienst 409 und ändert nichts: ein Zurücknehmen, das fremde Änderungen
-        überschriebe, ist schlimmer als keines. Hat die Ablage ein Erledigt
-        aufgehoben, stellt der Dienst beim Zurücknehmen den vor der Ablage
-        erfassten Erledigtzeitpunkt exakt wieder her; ein dabei gestoppter Timer
-        läuft nicht weiter.
+        Hat sich das Todo seither geändert, antwortet der Dienst 409 und ändert
+        nichts: ein Zurücknehmen, das fremde Änderungen überschriebe, ist
+        schlimmer als keines. Bei Erfolg stellt der Dienst den vor der Ablage
+        gespeicherten Erledigtzeitpunkt exakt wieder her; ein dabei gestoppter
+        Timer läuft nicht weiter. Das Token wird dabei atomar verbraucht.
       requestBody:
         required: true
         content:
@@ -5720,19 +5719,21 @@ components:
     TodoDropUndoWrite:
       type: object
       additionalProperties: false
-      required: [updatedAt, changes, completedAtBefore]
+      required: [undoToken]
       properties:
-        updatedAt: { $ref: '#/components/schemas/Timestamp' }
-        changes: { $ref: '#/components/schemas/DropChanges' }
-        completedAtBefore:
-          oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }]
+        undoToken:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Opaque Referenz auf den serverseitig gespeicherten Snapshot dieser Ablage.
     TodoDropResult:
       type: object
-      required: [todo, completedAtBefore, changed, changes, poolMovement]
+      required: [todo, undoToken, changed, changes, poolMovement]
       properties:
         todo: { $ref: '#/components/schemas/Todo' }
-        completedAtBefore:
-          oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }]
+        undoToken:
+          oneOf: [{ type: string }, { type: 'null' }]
+          description: Opaque Referenz für genau dieses erfolgreiche Ablegen; `null`, wenn keine Änderung stattfand oder das Undo abgeschlossen ist.
         changed: { type: boolean }
         changes: { $ref: '#/components/schemas/DropChanges' }
         poolMovement:
@@ -6098,7 +6099,7 @@ components:
                 geprüft am **zerlegten** Schema und nicht an einem Präfix der
                 Rohfassung (A-A-2). Zusätzlich: Wirt vorhanden und nicht leer,
                 **keine** Zugangsdaten im Wirtsteil
-                (`https://evil.example@gutartig.example/` liest sich wie ein
+                (`https://***@gutartig.example/` liest sich wie ein
                 anderer Wirt, als es ansteuert), keine Steuer- und
                 Richtungszeichen, kein `U+200B` und kein `U+FEFF` (A-A-14 — der
                 Zerleger entfernt sie stillschweigend und läßt damit Anzeige
@@ -6872,7 +6873,7 @@ components:
         columns:
           type: array
           items: { $ref: '#/components/schemas/BoardColumn' }
-          description: In der Reihenfolge von `position`. Leer heißt: keine Spalte eingerichtet.
+          description: 'In der Reihenfolge von `position`. Leer heißt: keine Spalte eingerichtet.'
         appearances:
           type: array
           items: { $ref: '#/components/schemas/BoardAppearance' }
