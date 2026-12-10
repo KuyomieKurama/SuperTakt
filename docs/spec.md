@@ -81,7 +81,7 @@ das beim Verschieben.
 | ID | Anforderung |
 |---|---|
 | A-5.1 | Die Anwendung enthält ein Kanban-Board. |
-| A-5.2 | ~~Todos lassen sich per Drag & Drop zwischen Status-Spalten verschieben.~~ **Aufgehoben** durch E-054, bestätigt am 2026-09-23 (E-120, O-E): Board-Spalten sind Regeln über Tags und Status; es wird nicht gezogen. |
+| A-5.2 | **Neu gefasst 2026-12-10 (REQ-038):** Todos lassen sich mit der Maus von einer Kanban-Spalte auf eine andere Spalte ziehen, die eine **Ablage-Aktion** hat; gleichwertig über das Kartenmenü „Verschieben nach …“. Die Ablage-Aktion stellt der Benutzer je Spalte im Regeldialog ein: Status setzen (genau einer), Tags hinzufügen, Tags entfernen, Erledigt setzen oder aufheben; beliebig kombinierbar. Ohne Ablage-Aktion ist eine Spalte kein Ablageziel. Der Dienst führt die Ablage als eine Handlung aus: Er prüft vor dem Schreiben, ob die Karte danach die Regel der Zielspalte erfüllt, und schreibt alles oder nichts. Die Reihenfolge innerhalb einer Spalte bleibt Priorität oder Änderungsdatum. Spalten bleiben Regeln (E-054, E-055); Takt setzt nie von sich aus Tags, Tags ändern sich nur durch eine vom Benutzer eingestellte Ablage-Aktion. Ändert E-120 (O-E) insoweit. Frühere Fassung: „Todos lassen sich per Drag & Drop zwischen Status-Spalten verschieben“, aufgehoben durch E-054. |
 | A-5.3 | Beispielspalten: Backlog, In Progress, Waiting, Done. |
 | A-5.4 | Die Statusstruktur ist konfigurierbar. |
 | A-5.5 | Ein Todo lässt sich direkt aus dem Board öffnen und bearbeiten. |
@@ -680,6 +680,8 @@ Die Datumsfilter in Export und Buchungen verwenden eine gemeinsame, im App-Desig
 **A-27.11:** Die Oberfläche liest das lokale Versionsprüfergebnis in der ersten Minute alle fünf Sekunden, solange noch keines bekannt ist; danach bei unbekanntem Ergebnis minütlich, bei bekanntem Ergebnis alle fünf Minuten. Rückkehr zur sichtbaren Anwendung und wiederhergestellte Netzwerkverbindung aktualisieren den lokalen Stand mit mindestens fünf Sekunden Abstand. Verborgene Fenster pausieren Abfragen; parallele Abfragen und Wirkungen nach dem Schließen sind ausgeschlossen. Ein bereits bekanntes Update bleibt bei vorübergehenden lokalen Fehlern erhalten. Der Dienst behält seinen begrenzten GitHub-Prüftakt; mehrfache Start-Aufrufe setzen ihn nicht zurück.
 
 **A-27.12:** Automatische Update-Hinweise erscheinen auch beim Start ohne modalen Dialog; erst „Ansehen“ öffnet die Details. Übersprungene Versionen werden vor der Anzeige mit den geladenen Einstellungen abgeglichen. Download und Installation erfolgen weiterhin über die offizielle Release-Seite.
+
+**A-27.13 (2026-12-10, REQ-038):** Jede Priorität hat eine Farbe aus einer festen Palette von acht Farben (hell und dunkel, in allen Themes lesbar). Der Benutzer wählt sie in Einstellungen → Prioritäten; legt er keine fest, vergibt Takt beim Anlegen eine – bevorzugt eine noch ungenutzte – und speichert sie. Bestehende Prioritäten erhalten beim Update der Reihe nach eine Farbe. Kanban-Karten mit Priorität zeigen links einen Streifen in dieser Farbe; der Prioritätsname steht immer als Text an der Karte.
 
 ---
 
