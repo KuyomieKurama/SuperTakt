@@ -683,6 +683,8 @@ Die Datumsfilter in Export und Buchungen verwenden eine gemeinsame, im App-Desig
 
 **A-27.13 (2026-12-10, REQ-038):** Jede Priorität hat eine Farbe aus einer festen Palette von acht Farben (hell und dunkel, in allen Themes lesbar). Der Benutzer wählt sie in Einstellungen → Prioritäten; legt er keine fest, vergibt Takt beim Anlegen eine – bevorzugt eine noch ungenutzte – und speichert sie. Bestehende Prioritäten erhalten beim Update der Reihe nach eine Farbe. Kanban-Karten mit Priorität zeigen links einen Streifen in dieser Farbe; der Prioritätsname steht immer als Text an der Karte.
 
+**A-27.14 (2026-12-10, REQ-039):** Jedes Tag hat eine Farbe aus derselben Palette wie Prioritäten. Der Benutzer wählt sie beim Anlegen oder Bearbeiten in Einstellungen → Tags; legt er keine fest (auch beim schnellen Anlegen und über das Outlook-Add-in), vergibt Takt eine – bevorzugt eine der am wenigsten genutzten – und speichert sie. Bestehende Tags ohne Farbe erhalten beim Update eine; ältere Farbwerte werden nach einer dokumentierten Regel auf die Palette abgebildet, nichts wird stillschweigend verworfen. Tags zeigen ihre Farbe als Punkt überall, wo sie als Marke erscheinen; der Tag-Name bleibt Text. Ordner haben keine Farbe.
+
 ---
 
 ## 28. Nachträge vom 2026-09-23 (E-120)
