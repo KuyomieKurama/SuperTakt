@@ -5547,14 +5547,14 @@ body:has(.scrim) .toast {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
+  gap: var(--space-2);
 }
 .board__filter-fields {
   display: flex;
   flex: 1 1 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
+  gap: var(--space-2);
   min-inline-size: 0;
   min-block-size: var(--control-height-md);
 }
@@ -5566,8 +5566,8 @@ body:has(.scrim) .toast {
 }
 .board__filter-fields > .field .field__label { white-space: nowrap; }
 /* Die Breite gehoert dem Feld, nicht dem Etikett: bei 13 rem verlore „Prioritaet: wichtigste zuerst“ sein Ende. */
-.board__filter-fields > .field:nth-of-type(1) .select { inline-size: 13rem; }
-.board__filter-fields > .field:nth-of-type(2) .select { inline-size: 16rem; }
+.board__filter-fields > .field:nth-of-type(1) .select { inline-size: 9.5rem; }
+.board__filter-fields > .field:nth-of-type(2) .select { inline-size: 15rem; }
 .board__stamp { flex: 0 1 auto; margin: 0; color: var(--text-muted); font-size: var(--text-xs); line-height: var(--leading-normal); }
 .board__filter-actions {
   display: flex;
