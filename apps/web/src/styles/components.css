@@ -1121,7 +1121,13 @@
 }
 .kcard:hover {
   background-color: var(--board-card-hover-bg);
-  border-color: var(--board-card-border-hover);
+  /* Ein Zustandsrand (laufend, hervorgehoben, aufgehoben) bleibt auch unter dem Zeiger stehen (REQ-045 R2, S1):
+     die Zustandsregeln unten setzen `--kcard-state-border`, der Zeiger stellt nur den Normalrand nach. */
+  border-color: var(--kcard-state-border, var(--board-card-border-hover));
+}
+/* Fusszeile: Die Trennlinie trägt auf der helleren Hover-Fläche denselben Abstand wie sonst (S3). */
+.kcard:hover .kcard__foot {
+  border-top-color: var(--board-card-border-hover);
 }
 .kcard:focus-within {
   border-color: var(--border-accent);
@@ -1143,15 +1149,21 @@
    eins: Flaeche **und** Kontur — die Verbindung darf nicht allein an der
    Farbe haengen (SC 1.4.1). */
 .kcard--linked {
-  border-color: var(--border-accent);
+  --kcard-state-border: var(--border-accent);
+  border-color: var(--kcard-state-border);
   /* Ein Ring statt einer getoenten Flaeche: Die Karte behaelt ihren
      Untergrund, und damit behalten Etiketten, Exportmarker und Zeit die
-     gemessenen Kontraste, die sie auf der Kartenflaeche haben. */
-  box-shadow: inset 0 0 0 2px var(--border-accent);
+     gemessenen Kontraste, die sie auf der Kartenflaeche haben. Der Ring liegt
+     **ausserhalb** des Randes (Umriss) und nicht als Innenschatten: Ein Innenschatten
+     malt ueber den Prioritaetsbalken und liesse von 4 px einen uebrig (REQ-045 R2, S2).
+     Die Spalte laesst 4 px Luft, ein Umriss von 2 px wird nicht abgeschnitten. */
+  outline: 2px solid var(--border-accent);
+  outline-offset: 0;
 }
 /* Laufender Timer: Ring ringsum. Der linke Rand gehoert dem Prioritaetsbalken. */
 .kcard--running {
-  border-color: var(--timer-running-pulse);
+  --kcard-state-border: var(--timer-running-pulse);
+  border-color: var(--kcard-state-border);
 }
 .kcard--done .kcard__title {
   color: var(--text-muted);
@@ -1162,8 +1174,19 @@
 /* Das Erledigt-Kennzeichen ist nicht vom Benutzer gefallen, sondern von der
    Anwendung (A-2.5). Der gestrichelte Umriss sagt: hier hat Takt etwas getan. */
 .kcard--reactivated {
+  --kcard-state-border: var(--border-strong);
   border-style: dashed;
-  border-color: var(--border-strong);
+  border-color: var(--kcard-state-border);
+}
+/* Der linke Rand einer Karte mit Prioritaet ist durchsichtig: Der Balken (Hintergrund bis unter den Rand) steht in
+   voller Breite da, statt dass der 1-px-Rand sein erstes Pixel ueberdeckt (REQ-045 R2, S2, Pixelprobe).
+   Unter erzwungenen Farben gilt stattdessen der Randbalken in app.css. */
+@media (forced-colors: none) {
+  .kcard[data-priority-color],
+  .kcard[data-priority-color]:hover,
+  .kcard[data-priority-color]:focus-within {
+    border-inline-start-color: transparent;
+  }
 }
 
 .kcard__main {
