@@ -175,6 +175,18 @@ trennt das deshalb ausdrücklich:
 Ein Eingabefeld mit `--border-default` sähe moderner aus und wäre nicht barrierefrei. Der
 Unterschied ist gering und gewollt.
 
+### 2.3b Kanban-Schichtung (REQ-045)
+
+Das Board trennt Seite, Spalte und Karte durch **Flächenstufen** statt durch Rahmen. Die Token `--board-page-bg`,
+`--board-column-bg`, `--board-card-bg`, `--board-card-hover-bg` sowie `--board-card-border`,
+`--board-card-border-hover` und `--board-divider` (`packages/ui-tokens/tokens.css`) haben dunkel die Werte
+`#090B11`, `#11151E`, `#1A202B`, `#252D3B`; hell sind es Verweise auf `--bg-canvas`, `--bg-subtle`, `--bg-surface`,
+`--bg-surface-alt` (pixelgleich zu vorher). Paletten-Themes leiten die Stufen in `theme-base.css` per `color-mix` aus
+ihrer Palette ab, damit die Karte in jedem dunklen Theme heller ist als die Spalte. Die Stufe trägt keine Aussage allein:
+Karte, Rand, Name und Zahl tragen sie. `--border-control` und Eingabegrenzen werden nicht abgeschwächt (SC 1.4.11).
+Der Prioritätsbalken ist ein 4-px-Streifen in `--prio-current`; die Prioritätsfarben bleiben die einzige Zuordnung.
+Gemessen in `pnpm contrast`, Gruppe „Kanban-Schichtung (REQ-045)".
+
 ### 2.3a Tag-Farbe (REQ-039)
 
 Tags nutzen die acht Palettenfarben der Priorität (`--prio-*`; am Element `data-tag-color` →

@@ -269,7 +269,7 @@ bearbeiten", Abschnitt „Beim Hineinziehen"). Möglich sind, beliebig kombinier
 setzen, Tags hinzufügen, Tags entfernen, „Erledigt" setzen oder aufheben. Der Exportstatus gehört
 nicht dazu. Der Abschnitt gilt für Regeln, die auf dem Board erscheinen; bei Anzeigeort „Pool"
 bleibt eine gespeicherte Aktion erhalten, wird aber nicht angezeigt. Eine Spalte mit Aktion nennt
-sie unter ihrer Regel („Beim Hineinziehen: …").
+sie im Formular „Regel bearbeiten" und beim Ziehen im Ablageband der Spalte („Beim Hineinziehen: …"); im Ruhezustand steht sie nicht mehr unter dem Spaltenkopf. Dort steht nur noch eine Warnzeile, wenn die Regel nichts treffen kann (zum Beispiel ohne Bedingung).
 
 **Während des Ziehens** nennt jede Spalte, ob sie ein Ablageziel ist („Hier ablegen", „Loslassen
 zum Ablegen"), keines ist („Kein Ablageziel") oder die Ausgangsspalte. Das steht als Text da, nicht

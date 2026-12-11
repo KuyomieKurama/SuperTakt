@@ -438,3 +438,33 @@ Spaltennamen stehen weiter im zugänglichen Namen und im `title`. Exportstand un
 erscheinen nur bei vorhandenen Werten und nie bei Todos ohne Nachweis. Der Status bleibt als
 Inline-Chip mit unsichtbarer Beschriftung sichtbar. K-1 bis K-4, insbesondere DOM-Reihenfolge,
 unverkürzte Marken, freie Höhe und fehlende Höhenanimation, gelten unverändert.
+
+## Nachtrag REQ-045 — optisches Redesign des Boards (A-27.15)
+
+Rein optisch: Logik, Daten, Regeln, Spaltenreihenfolge, Handler, Menüeinträge und Beschriftungen bleiben.
+Die Rangfolge K-1 bis K-4 wird dabei **teilweise abgelöst**; was gilt, steht hier.
+
+- **K-1 abgelöst.** Die Karte hat eine eigene Kopfzeile (`.kcard__head`): Ticketnummer links, Menü rechts. Sie steht
+  auch ohne Nummer da (F7), damit der Titel auf allen Karten gleich hoch beginnt. Darunter der Titel (`.kcard__title`,
+  höchstens drei Zeilen, voller Wortlaut im `title`), danach die Metazeile (`.kcard__tags`): Kennzeichen, Priorität,
+  Frist, Status-Chip, Tags. `.kcard__top` gibt es nicht mehr. Die Reihenfolge im Quelltext ist die Sichtfolge, auch
+  für Tab: Menü, Titel, Tag-Zähler, „Steht auch in", Timer (F9).
+- **Status auf der Karte (F1, vom Nutzer bestätigt).** Der Chip steht, außer die Spalte filtert genau einen Status und
+  heißt wie er (getrimmt, ohne Groß-/Kleinschreibung; reine Funktion `cardShowsStatus`). Die frühere Beschreibung
+  „der Status steht immer an der Karte" gilt damit nicht mehr; der Chip trägt weiter das unsichtbare Wort „Status".
+- **Fußzeile (`.kcard__foot`)** mit dezenter Trennlinie steht immer da: links der Export-Streifen (nur bei Zählern,
+  nativer `title` je Zustand, F8), rechts erfasste Zeit mit Uhr und der Timer-Knopf (24 × 24 px). Zustand und Zählung
+  des gelben Kreises bleiben unverändert.
+- **Prioritätsbalken:** 4 px, volle Kartenhöhe, Farbe nur aus `--prio-current`; ohne Priorität kein Balken. Der Name
+  steht weiter an jeder Karte mit Priorität; der Balken ist Zierde. Windows-Kontrastmodus: Rückfall als Rand.
+- **Schichtung** über `--board-page-bg`, `--board-column-bg`, `--board-card-bg`, `--board-card-hover-bg`: dunkel
+  `#090B11` / `#11151E` / `#1A202B` / `#252D3B`, hell unverändert (Verweise auf bestehende Token). Die Spalte hat keinen
+  Rahmen; die Fläche trägt sie. Der Seitenton gilt nur auf dem Kanban-Bildschirm (F10).
+- **Spalte:** Breite 300 bis 340 px (`clamp(18.75rem, 24vw, 21.25rem)`), Abstand 16 px, Einzelspalte weiter breit (F4).
+  Kopf: Statuspunkt (`aria-hidden`; neutral, „nur Erledigte" grün, „Regel trifft nichts" bernstein — Form und Text
+  tragen die Aussage, F2), Name, Zähler, „+", Menü. Die Regelzusammenfassung und „Beim Hineinziehen" stehen nicht mehr
+  dauerhaft unter dem Kopf; sie stehen im Regelformular, die Ablage-Aktion beim Ziehen im Ablageband. Der Fehlerzustand
+  einer Regel bleibt als schmale Warnzeile (F3).
+- **Prüfung:** `tests/e2e/kanban-redesign.spec.ts` (Maße, Schichtung hell/dunkel, Kopfzeile, Fußzeile),
+  `kanbanCardHeader.test.ts` (Aufbau, Statusregel); Kontrast: Gruppe „Kanban-Schichtung (REQ-045)" in
+  `contrast-check.mjs`.
