@@ -990,10 +990,12 @@ const pairs = [
   { group: "Kanban-Schichtung (REQ-045)", fg: "--warning-fg", bg: "--board-column-bg", min: 4.5, presets: true, note: "Warnzeile der Regel; Statuspunkt „trifft nichts“ (3:1, SC 1.4.11)" },
   { group: "Kanban-Schichtung (REQ-045)", fg: "--timer-running-fg", bg: "--board-card-bg", min: 4.5, presets: true, note: "erfasste Zeit bei laufendem Timer" },
   { group: "Kanban-Schichtung (REQ-045)", fg: "--border-control", bg: "--board-card-bg", min: 3, presets: true, note: "Rand des Zeitknopfs auf der Karte, SC 1.4.11" },
-  // Die vier Exportmarker stehen ohne `presets: true`: In „Everfrost dunkel“ (2,98:1) und „Nord-Polar-Night dunkel“ (2,77:1)
-  // liegt `--status-reopened-marker` auch auf der bisherigen Karte (`--bg-surface`) unter 3:1 — ein Befund aus dem Bestand,
-  // den die Schichtung weder verursacht noch verschlimmert (die Karte ist dort weiter `--bg-surface`). Er ist gemeldet,
-  // nicht behoben; die Zahl am Marker steht als Text daneben.
+  // BENANNTE, BEKANNTE AUSNAHME (REQ-045 R2, F3): Die vier Exportmarker stehen ohne `presets: true`, also nur in Hell und
+  // Dunkel, nicht in den Design-Themes. Grund: `--status-reopened-marker` erreicht in „Everfrost dunkel“ (2,98:1) und
+  // „Nord-Polar-Night dunkel“ (2,77:1) die 3:1 von SC 1.4.11 nicht — gemessen auch auf der bisherigen Karte
+  // (`--bg-surface`). Das ist ein Befund aus dem Bestand, den die Schichtung weder verursacht noch verschlimmert; die Zahl
+  // am Marker steht als Text daneben. Er ist nicht behoben: Es wird bewusst kein Token geaendert (Folgeticket, vom
+  // Orchestrator vorgemerkt). Wer `presets: true` hier setzt, macht `pnpm contrast` rot — erst das Token, dann die Zeile.
   { group: "Kanban-Schichtung (REQ-045)", fg: "--status-open-marker", bg: "--board-card-bg", min: 3, note: "Exportstreifen offen in der Fusszeile, SC 1.4.11" },
   { group: "Kanban-Schichtung (REQ-045)", fg: "--status-reopened-marker", bg: "--board-card-bg", min: 3, note: "Exportstreifen wieder geoeffnet in der Fusszeile, SC 1.4.11" },
   { group: "Kanban-Schichtung (REQ-045)", fg: "--status-exported-marker", bg: "--board-card-bg", min: 3, note: "Exportstreifen exportiert in der Fusszeile, SC 1.4.11" },
