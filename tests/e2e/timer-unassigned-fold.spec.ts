@@ -27,6 +27,9 @@ interface FoldMeasure {
   readonly dialogFullyInWindow: boolean;
   readonly label: string;
   readonly rows: string | null;
+  /** REQ-044 L7: Unterkante der Aufgabenauswahl und die Bedienelemente, die im Dokument zwischen ihr und dem Feld stehen. */
+  readonly selectBottom: number;
+  readonly controlsBetween: readonly string[];
 }
 
 /** Misst das erste Textfeld „Leistung“ des offenen Dialogs gegen den Bildlaufbereich, der es trägt. */
@@ -45,6 +48,13 @@ async function measureField(page: Page): Promise<FoldMeasure> {
       }
       if (node === dialog) break;
     }
+    const taskInput = Array.from(dialog.querySelectorAll('input')).find((el) => (el.labels?.[0]?.textContent ?? '').trim() === 'Aufgabe');
+    const focusable = Array.from(dialog.querySelectorAll<HTMLElement>('input:not([type=hidden]), textarea, select, button'));
+    const from = taskInput === undefined ? -1 : focusable.indexOf(taskInput);
+    const to = focusable.indexOf(field);
+    // Der Auswahlknopf (Pfeil) gehört zur Aufgabenauswahl selbst und zählt nicht als dazwischenliegendes Element.
+    const between = from < 0 ? ['Aufgabenauswahl nicht gefunden'] : focusable.slice(from + 1, to).filter((el) => !el.matches('[data-part="trigger"]')).map((el) => (el.getAttribute('aria-label') ?? el.textContent ?? el.tagName).trim());
+    const selectBottom = taskInput === undefined ? -1 : Math.round(taskInput.getBoundingClientRect().bottom);
     const f = field.getBoundingClientRect();
     const s = scroller.getBoundingClientRect();
     const d = dialog.getBoundingClientRect();
@@ -62,6 +72,8 @@ async function measureField(page: Page): Promise<FoldMeasure> {
       dialogFullyInWindow: d.top >= -0.5 && d.bottom <= window.innerHeight + 0.5,
       label: field.getAttribute('aria-label') ?? field.labels?.[0]?.textContent ?? '',
       rows: field.getAttribute('rows'),
+      selectBottom,
+      controlsBetween: between,
     };
   });
 }
@@ -99,6 +111,42 @@ for (const size of SIZES) {
       expect(measure.fieldFullyInScroller).toBe(true);
       expect(measure.dialogFullyInWindow).toBe(true);
       await expect(page.getByRole('dialog').getByRole('textbox', { name: /Leistung/ })).toBeInViewport({ ratio: 1 });
+    } finally {
+      await stopRunningTimerIfAny();
+      await setTimerPrompt(original);
+    }
+  });
+}
+
+/**
+ * REQ-044 L7 — das Leistungsfeld steht im Stopp-Modus (Einstellung AN, ohne Aufteilen) direkt unter der
+ * Aufgabenauswahl und liegt bei den fünf geforderten Fenster-Innengrößen ohne Scrollen vollständig im sichtbaren
+ * Bildlaufbereich: 1920×990 und 1536×790 (Full HD bzw. 1280×720 bei 125–150 %), 1280×660 und 1280×630
+ * (maximiertes Fenster bei 1280×720), 1024×500. Der Fall stoppt nach 2,5 s, nicht auf dem knappen Pfad unter 2 s.
+ */
+for (const size of [
+  { width: 1920, height: 990 },
+  { width: 1536, height: 790 },
+  { width: 1280, height: 660 },
+  { width: 1280, height: 630 },
+  { width: 1024, height: 500 },
+]) {
+  test(`REQ-044 L7: Leistungsfeld direkt unter der Aufgabenauswahl, ohne Scrollen sichtbar — ${String(size.width)}×${String(size.height)}`, async ({ page }) => {
+    const original = (await getSettings()).promptOnTimerStop;
+    try {
+      await stopRunningTimerIfAny();
+      await setTimerPrompt(true);
+      await page.setViewportSize(size);
+      await stopAfterServiceSeconds(page, 2500);
+      const measure = await measureField(page);
+      // eslint-disable-next-line no-console
+      console.log(`MESSUNG L7 ${String(size.width)}×${String(size.height)} ${JSON.stringify(measure)}`);
+      expect(measure.scrollTop).toBe(0);
+      expect(measure.fieldFullyInScroller).toBe(true);
+      await expect(page.getByRole('dialog').getByRole('textbox', { name: /Leistung/ })).toBeInViewport({ ratio: 1 });
+      // „direkt unter“: Reihenfolge im Dokument (und damit der Tabulatorlauf) ohne Bedienelement dazwischen, Feld unter der Auswahl.
+      expect(measure.controlsBetween).toEqual([]);
+      expect(measure.field.top).toBeGreaterThanOrEqual(measure.selectBottom);
     } finally {
       await stopRunningTimerIfAny();
       await setTimerPrompt(original);
