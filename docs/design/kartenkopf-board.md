@@ -457,8 +457,10 @@ Die Rangfolge K-1 bis K-4 wird dabei **teilweise abgelöst**; was gilt, steht hi
   des gelben Kreises bleiben unverändert.
 - **Prioritätsbalken:** 4 px, volle Kartenhöhe, Farbe nur aus `--prio-current`; ohne Priorität kein Balken. Der Name
   steht weiter an jeder Karte mit Priorität; der Balken ist Zierde. Windows-Kontrastmodus: Rückfall als Rand.
-- **Schichtung** über `--board-page-bg`, `--board-column-bg`, `--board-card-bg`, `--board-card-hover-bg`: dunkel
-  `#090B11` / `#11151E` / `#1A202B` / `#252D3B`, hell unverändert (Verweise auf bestehende Token). Die Spalte hat keinen
+- **Schichtung** über `--board-page-bg`, `--board-column-bg`, `--board-card-bg`, `--board-card-hover-bg`: in
+  jedem Theme und Modus aus den Theme-Token `--bg-canvas`, `--bg-surface`, `--text-primary` abgeleitet (REQ-046; die
+  Richtwerte `#090B11` / `#11151E` / `#1A202B` / `#252D3B` aus REQ-045 entfallen als feste Werte, Ableitung in
+  `packages/ui-tokens/tokens.css`). Die Spalte hat keinen
   Rahmen; die Fläche trägt sie. Der Seitenton gilt nur auf dem Kanban-Bildschirm (F10).
 - **Spalte:** Breite 300 bis 340 px (`clamp(18.75rem, 24vw, 21.25rem)`), Abstand 16 px, Einzelspalte weiter breit (F4).
   Kopf: Statuspunkt (`aria-hidden`; neutral, „nur Erledigte" grün, „Regel trifft nichts" bernstein — Form und Text

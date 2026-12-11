@@ -17,6 +17,7 @@ import {
 } from './support/api';
 import { gotoBoard } from './support/nav';
 import { decodePng } from './support/png-pixels';
+import { designThemes, freezeMotion, luminance, resolveColors } from './support/kanban-theme-probe';
 
 /**
  * REQ-045 / A-27.15 — optisches Redesign des Kanban-Boards (K5–K8, K11, K15, K16, K20-Anschluss).
@@ -68,11 +69,6 @@ async function setup(): Promise<Fixture> {
   };
 }
 
-const rgb = (hex: string): string => {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
-};
-
 async function cardOf(page: Page, title: string) {
   const card = page.locator('.kcard', { hasText: title }).first();
   await expect(card).toBeVisible();
@@ -80,39 +76,65 @@ async function cardOf(page: Page, title: string) {
 }
 
 test.describe('REQ-045 — Kanban-Redesign', () => {
+  // REQ-046 (T1): Die Richtwerte aus REQ-045 (#090b11 …) sind keine festen Werte mehr; das Board malt, was die
+  // Board-Token des aktiven Themes sagen. Welche Werte das sind und dass sie aus den Theme-Token stammen,
+  // prueft `kanban-theme.spec.ts` ueber alle Themes; hier bleibt die Reihenfolge im Standard-Theme.
   test('K8 Dunkel: Seite, Spalte, Karte und Hover tragen die vier Stufen (systemdunkel)', async ({ page }) => {
     const fx = await setup();
     try {
       await page.emulateMedia({ colorScheme: 'dark' });
       await page.setViewportSize({ width: 1440, height: 800 });
       await gotoBoard(page);
+      await freezeMotion(page);
       const card = await cardOf(page, fx.withCall);
       const bg = (selector: string) =>
         page.locator(selector).first().evaluate((el) => getComputedStyle(el).backgroundColor);
-      expect(await bg('.screen--board')).toBe(rgb('#090b11'));
-      expect(await bg('.kcolumn')).toBe(rgb('#11151e'));
-      expect(await card.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(rgb('#1a202b'));
+      const want = await resolveColors(page, {
+        page: 'var(--board-page-bg)',
+        column: 'var(--board-column-bg)',
+        card: 'var(--board-card-bg)',
+        hover: 'var(--board-card-hover-bg)',
+      });
+      const painted = {
+        page: await bg('.screen--board'),
+        column: await bg('.kcolumn'),
+        card: await card.evaluate((el) => getComputedStyle(el).backgroundColor),
+      };
+      expect(painted).toEqual({ page: want['page'], column: want['column'], card: want['card'] });
+      expect(luminance(painted.page)).toBeLessThan(luminance(painted.column));
+      expect(luminance(painted.column)).toBeLessThan(luminance(painted.card));
       await card.hover();
       await expect
         .poll(() => card.evaluate((el) => getComputedStyle(el).backgroundColor))
-        .toBe(rgb('#252d3b'));
+        .toBe(want['hover']);
+      expect(luminance(want['hover']!)).toBeGreaterThan(luminance(painted.card));
     } finally {
       await fx.cleanup();
     }
   });
 
-  test('K8 Hell: die Schichtung bleibt wie vor dem Redesign', async ({ page }) => {
+  test('K8 Hell: die Schichtung folgt den Board-Token, die Karte ist heller als die Spalte', async ({ page }) => {
     const fx = await setup();
     try {
       await page.emulateMedia({ colorScheme: 'light' });
       await page.setViewportSize({ width: 1440, height: 800 });
       await gotoBoard(page);
+      await freezeMotion(page);
       const card = await cardOf(page, fx.withCall);
       const bg = (selector: string) =>
         page.locator(selector).first().evaluate((el) => getComputedStyle(el).backgroundColor);
-      expect(await bg('.screen--board')).toBe(rgb('#f6f8fa'));
-      expect(await bg('.kcolumn')).toBe(rgb('#eff2f6'));
-      expect(await card.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(rgb('#ffffff'));
+      const want = await resolveColors(page, {
+        page: 'var(--board-page-bg)',
+        column: 'var(--board-column-bg)',
+        card: 'var(--board-card-bg)',
+      });
+      const painted = {
+        page: await bg('.screen--board'),
+        column: await bg('.kcolumn'),
+        card: await card.evaluate((el) => getComputedStyle(el).backgroundColor),
+      };
+      expect(painted).toEqual({ page: want['page'], column: want['column'], card: want['card'] });
+      expect(luminance(painted.card)).toBeGreaterThan(luminance(painted.column));
     } finally {
       await fx.cleanup();
     }
@@ -257,18 +279,16 @@ test.describe('REQ-045 — Kanban-Redesign', () => {
         .filter((file) => file.endsWith('.css') && file !== 'dark-base.css')
         .map((file) => file.replace(/\.css$/, ''));
       expect(themes.length).toBeGreaterThanOrEqual(18);
+      // Ein Theme, das nur hell vorgesehen ist (Latte, Snow Storm), hat keinen Dunkelmodus; die Anwendung setzt
+      // `data-theme` dort nie auf dunkel (`forcedMode`). Es ist hier nicht gemeint (REQ-046).
+      const darkCapable = new Set(designThemes().filter((t) => t.mode !== 'light').map((t) => t.id));
       await page.emulateMedia({ colorScheme: 'dark' });
       await gotoBoard(page);
+      // Ohne Uebergaenge: Mitten im Farbwechsel liefert `getComputedStyle` Zwischenwerte (REQ-046).
+      await freezeMotion(page);
       await cardOf(page, fx.withCall);
-      const luminance = (rgbText: string): number => {
-        const [r, g, b] = (rgbText.match(/\d+(\.\d+)?/g) ?? ['0', '0', '0']).slice(0, 3).map(Number).map((v) => {
-          const c = v! / 255;
-          return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-        });
-        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-      };
       const failures: string[] = [];
-      for (const theme of themes) {
+      for (const theme of themes.filter((t) => darkCapable.has(t))) {
         await page.evaluate((t) => {
           const root = document.documentElement;
           root.setAttribute('data-design-theme', t);

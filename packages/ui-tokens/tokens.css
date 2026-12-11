@@ -133,17 +133,21 @@
   --prio-bar-inset-block: var(--space-3);
   --prio-bar-radius: var(--radius-pill);
   --board-card-padding-inline-start: var(--space-4);
-  /* Kanban-Schichtung (REQ-045): Seite, Spalte, Karte, Karte unter dem Zeiger.
-     Hell sind es nur Verweise auf bestehende Token — der Hellmodus bleibt pixelgleich.
-     Die Dunkelwerte stehen in beiden Dunkelbloecken weiter unten; Palette-Themes leiten
-     sie in `theme-base.css` ab. */
+  /* Kanban-Schichtung (REQ-045, REQ-046): Seite, Spalte, Karte, Karte unter dem Zeiger — in jedem Theme und jedem Modus
+     nur aus Theme-Token abgeleitet (`--bg-canvas`, `--bg-surface`, `--text-primary`); kein fester Farbwert, keine
+     Zeile in einer Theme-Datei. Hell ist die Spalte eine Mulde (ein Stueck Textfarbe dunkler als die Seite), die
+     Karte liegt zwischen Seitengrund und Kartenflaeche des Themes und hebt sich so von der Mulde ab; der Zeiger
+     dunkelt sie leicht. Dunkel hellt die Textfarbe stufenweise auf (die Stufen stehen in beiden Dunkelbloecken weiter
+     unten). Die Obergrenze der Dunkelstufen ist der Kontrast der gedaempften Schrift (4,5:1, `pnpm contrast`) in
+     Themes, deren Flaeche nah an der Schrift liegt (Catppuccin Frappe); darueber haelt der Zeiger seine Aussage
+     am Rand. Rand und Trennlinie stehen fuer beide Modi hier einmal. */
   --board-page-bg: var(--bg-canvas);
-  --board-column-bg: var(--bg-subtle);
-  --board-card-bg: var(--bg-surface);
-  --board-card-hover-bg: var(--bg-surface-alt);
-  --board-card-border: var(--border-subtle);
-  --board-card-border-hover: var(--border-default);
-  --board-divider: var(--border-subtle);
+  --board-column-bg: color-mix(in srgb, var(--text-primary) 7%, var(--bg-canvas));
+  --board-card-bg: color-mix(in srgb, var(--bg-surface) 40%, var(--bg-canvas));
+  --board-card-hover-bg: color-mix(in srgb, var(--text-primary) 5%, var(--board-card-bg));
+  --board-card-border: color-mix(in srgb, var(--text-primary) 8%, var(--board-card-bg));
+  --board-card-border-hover: color-mix(in srgb, var(--text-primary) 24%, var(--board-card-bg));
+  --board-divider: var(--board-card-border);
   /* Masse des Boards (REQ-045): Spalte 300 bis 340 px, 16 px Abstand, Karte 10 px Radius. */
   --board-column-width: clamp(18.75rem, 24vw, 21.25rem);
   --board-column-gap: var(--space-4);
@@ -432,13 +436,9 @@
     --bg-hover: #1f2a3e;
     --bg-active: #27344a;
     --bg-selected: #16294a;
-    --board-page-bg: #090b11;
-    --board-column-bg: #11151e;
-    --board-card-bg: #1a202b;
-    --board-card-hover-bg: #252d3b;
-    --board-card-border: color-mix(in srgb, var(--text-primary) 8%, var(--board-card-bg));
-    --board-card-border-hover: color-mix(in srgb, var(--text-primary) 16%, var(--board-card-bg));
-    --board-divider: var(--board-card-border);
+    --board-column-bg: color-mix(in srgb, var(--text-primary) 4%, var(--bg-canvas));
+    --board-card-bg: color-mix(in srgb, var(--text-primary) 8%, var(--bg-canvas));
+    --board-card-hover-bg: color-mix(in srgb, var(--text-primary) 9.5%, var(--bg-canvas));
     --bg-scrim: rgba(3, 6, 12, 0.68);
     --bg-disabled: #1a2334;
 
@@ -551,13 +551,9 @@
   --bg-hover: #1f2a3e;
   --bg-active: #27344a;
   --bg-selected: #16294a;
-  --board-page-bg: #090b11;
-  --board-column-bg: #11151e;
-  --board-card-bg: #1a202b;
-  --board-card-hover-bg: #252d3b;
-  --board-card-border: color-mix(in srgb, var(--text-primary) 8%, var(--board-card-bg));
-  --board-card-border-hover: color-mix(in srgb, var(--text-primary) 16%, var(--board-card-bg));
-  --board-divider: var(--board-card-border);
+  --board-column-bg: color-mix(in srgb, var(--text-primary) 4%, var(--bg-canvas));
+  --board-card-bg: color-mix(in srgb, var(--text-primary) 8%, var(--bg-canvas));
+  --board-card-hover-bg: color-mix(in srgb, var(--text-primary) 9.5%, var(--bg-canvas));
   --bg-scrim: rgba(3, 6, 12, 0.68);
   --bg-disabled: #1a2334;
 
@@ -662,9 +658,9 @@
     --text-muted: var(--text-secondary);
     --focus-ring-width: 3px;
   }
-  /* Die Dunkelbloecke setzen die Kartenraender selbst und stehen mit gleicher Spezifitaet davor; diese
-     Regel steht nach ihnen und hebt Rahmen und Trennlinie im Kontrastmodus an (REQ-045). */
-  :root:not([data-theme="light"]) {
+  /* Rand und Trennlinie stehen einmal in `:root` (Mischung aus Textfarbe und Karte); diese Regel steht danach und hebt
+     sie im Kontrastmodus an, in jedem Theme und Modus (REQ-045, REQ-046). */
+  :root {
     --board-card-border: var(--border-default);
     --board-divider: var(--border-default);
     --board-card-border-hover: var(--border-strong);
