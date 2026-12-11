@@ -308,7 +308,7 @@
  * Standardfenster gemessen (1280×820, `tauri.conf.json`), bei 16px
  * Grundschrift:
  *
- *   Ruhe    274px  — Uhrsymbol, „Kein Timer läuft.", „Zeit erfassen"
+ *   Ruhe    288px  — Uhrsymbol, „Kein Timer läuft.", „Timer starten" (A-6.11, REQ-042)
  *   Lauf    554px  — Puls, Zeit, Todo-Titel (bis 256px), „Stoppen"
  *
  * Als gewöhnliches Flex-Element neben der Suche nahm er sich die Differenz
@@ -346,7 +346,7 @@
  * Rechts (`justify-content: flex-end`), und das ist der zweite Gewinn: Die
  * rechte Kante der Leiste liegt in beiden Zuständen an derselben Stelle
  * (gemessen 1264px), und damit auch der Knopf, der dort sitzt (1255px).
- * „Zeit erfassen" und „Stoppen" lösen einander an derselben Stelle ab, statt
+ * „Timer starten" und „Stoppen" lösen einander an derselben Stelle ab, statt
  * über den halben Kopf zu springen.
  */
 .app__header-timer {

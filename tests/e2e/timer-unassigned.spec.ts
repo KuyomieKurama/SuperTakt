@@ -1,5 +1,6 @@
 /**
  * REQ-041 / A-6.10 — Timer ohne Aufgabe, nachträgliche Zuweisung, Aufteilen, Schnellanlage.
+ * REQ-042 / A-6.11 — der eine Startknopf „Timer starten“ oben rechts.
  *
  * Gegen den echten Dienst und die echte Oberfläche. Die Zahlen werden am Dienst nachgelesen, nicht an der
  * Anzeige: Der Dienst ist maßgeblich (Z9). Die Specs teilen sich eine Datenbank; nicht zugeordnete Zeit
@@ -13,8 +14,9 @@ import { gotoTime } from './support/nav';
 const unique = () => `${String(Date.now())}${String(Math.floor(Math.random() * 1000))}`;
 const pause = (page: Page, ms: number) => page.waitForTimeout(ms);
 
+/** REQ-042 / A-6.11: the one start button in the header bar starts a timer without a todo at once. */
 async function startWithoutTodo(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Timer ohne Aufgabe starten' }).click();
+  await page.locator('.app__header-timer').getByRole('button', { name: 'Timer starten', exact: true }).click();
   await expect(page.getByText('Ohne Aufgabe').first()).toBeVisible();
 }
 
@@ -28,6 +30,32 @@ async function pickTodo(page: Page, index: number, title: string): Promise<void>
 
 test.beforeEach(async () => {
   await stopRunningTimerIfAny();
+});
+
+test('REQ-042: without a running timer the header bar has exactly one button, \"Timer starten\", which starts at once', async ({ page }) => {
+  await gotoTime(page);
+  const bar = page.locator('.app__header-timer');
+  await expect(bar.getByRole('button')).toHaveCount(1);
+  await expect(bar.getByRole('button', { name: 'Timer starten', exact: true })).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'Zeit erfassen' })).toHaveCount(0);
+  await expect(bar.getByRole('button', { name: /Timer ohne Aufgabe/ })).toHaveCount(0);
+
+  // One click, no intermediate dialog: the timer runs without a todo.
+  await bar.getByRole('button', { name: 'Timer starten', exact: true }).click();
+  await expect(bar.getByText('Ohne Aufgabe')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect((await loadRunningTimer())?.entry.todoId).toBeNull();
+
+  // Running bar as before: the assign button only without a todo, and Stoppen.
+  await expect(bar.getByRole('button', { name: 'Aufgabe zuweisen' })).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'Timer stoppen' })).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'Timer starten', exact: true })).toHaveCount(0);
+});
+
+test('REQ-042: time tracking stays reachable through the navigation', async ({ page }) => {
+  await page.goto('/#/todos');
+  await page.getByRole('navigation').getByRole('link', { name: 'Zeiterfassung' }).first().click();
+  await expect(page).toHaveURL(/#\/zeiterfassung/);
 });
 
 test('a timer without a todo is assigned while it runs and keeps running without losing time', async ({ page }) => {

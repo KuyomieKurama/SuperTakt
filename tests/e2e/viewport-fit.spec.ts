@@ -140,6 +140,7 @@ import {
   deleteTagFolder,
   deleteTimeEntry,
   deleteTodo,
+  stopRunningTimerIfAny,
 } from './support/api';
 
 /** `YYYY-MM-DDTHH:MM:SSZ` — dieselbe Bauart wie in `manual-booking-movement.spec.ts`. */
@@ -1014,6 +1015,51 @@ test.describe('T-323 Abschnitt 9 — Meßsatz für fensterfeste Flächen (T-330)
       Math.abs(shortWidth - longWidth),
       `kurze Liste ${shortWidth}px, lange Liste ${longWidth}px — die Bildlaufleisten-Rinne hält die Breite nicht`,
     ).toBeLessThanOrEqual(TOLERANCE_PX);
+  });
+
+
+  /**
+   * REQ-042 / A-6.11, K5 — die Timer-Leiste ohne laufenden Timer trägt genau einen Knopf und liegt bei jeder
+   * Fenstergröße (die sieben aus 9.2) vollständig im Fenster: weder Leiste noch Knopf ragen über den linken
+   * oder rechten Rand, und der Knopf bleibt in der Leiste. Gemessen an Boxen, nicht an Stellvertretern.
+   *
+   * 320×256 fehlt bewusst: Dort ist die Kopfleiste schon vor REQ-042 nur 48px breit (die Suche nimmt den Platz,
+   * `.app__header-timer` hat dort `min-width: 0`), der Knopf liegt außerhalb. Gemessen am Stand e58fe0f: Leiste
+   * 256–304, Knöpfe 338–464 und 472–644. Das ist ein Befund der Kopfzeile, kein Teil von K1–K6 (siehe Bericht).
+   */
+  test('REQ-042 — Timer-Leiste im Ruhezustand: ein Knopf, vollständig im Fenster, bei jeder Größe', async ({ page }) => {
+    test.setTimeout(120_000);
+    await stopRunningTimerIfAny();
+
+    const violations: Violation[] = [];
+
+    for (const size of WINDOW_SIZES) {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await gotoAndSettle(page, href('todos'));
+
+      const bar = page.locator('.app__header-timer .timerbar');
+      const button = bar.getByRole('button');
+      // Wartet, bis die Leiste geladen ist (Ladezustand zeigt keinen Knopf), und stellt die Anzahl fest.
+      await expect(button, `${size.label}: genau ein Knopf`).toHaveCount(1);
+      await expect(button).toHaveText('Timer starten');
+
+      const barBox = await bar.boundingBox();
+      const buttonBox = await button.boundingBox();
+      if (barBox === null || buttonBox === null) {
+        violations.push({ ansicht: 'Kopfleiste', groesse: size.label, zusicherung: 'K5', detail: `nicht meßbar (Leiste ${String(barBox)}, Knopf ${String(buttonBox)})` });
+        continue;
+      }
+      const barRight = barBox.x + barBox.width;
+      const buttonRight = buttonBox.x + buttonBox.width;
+      if (barBox.x < -TOLERANCE_PX || barRight > size.width + TOLERANCE_PX) {
+        violations.push({ ansicht: 'Kopfleiste', groesse: size.label, zusicherung: 'K5 (Leiste im Fenster)', detail: `Leiste von ${barBox.x} bis ${barRight}, Fenster 0 bis ${size.width}` });
+      }
+      if (buttonBox.x < barBox.x - TOLERANCE_PX || buttonRight > barRight + TOLERANCE_PX) {
+        violations.push({ ansicht: 'Kopfleiste', groesse: size.label, zusicherung: 'K5 (Knopf in der Leiste)', detail: `Knopf von ${buttonBox.x} bis ${buttonRight}, Leiste ${barBox.x} bis ${barRight}` });
+      }
+    }
+
+    expect(violations, reportOf(violations)).toEqual([]);
   });
 
   /**
