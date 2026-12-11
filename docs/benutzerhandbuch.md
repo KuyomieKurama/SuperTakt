@@ -361,6 +361,22 @@ Stopp erzeugt eine neue Zeitbuchung mit Startzeit, Endzeit und der daraus berech
 Läuft der Timer kürzer als eine Sekunde, entsteht keine Buchung. Das ist der versehentliche
 Doppelklick auf „Start", nicht geleistete Arbeit, und Takt meldet das auch nicht als Fehler.
 
+### Den Timer oben rechts starten
+
+Läuft kein Timer, zeigt die Leiste oben rechts „Kein Timer läuft.“ und genau einen Knopf: **Timer
+starten**. Ein Klick startet sofort einen Timer ohne Aufgabe — es öffnet sich kein Dialog und
+man wählt nichts aus. Die Leiste zeigt dann die laufende Zeit, „Ohne Aufgabe“, den Knopf
+„Aufgabe zuweisen“ und „Stoppen“.
+
+Wohin die Zeit gehört, entscheidet man später: Mit „Aufgabe zuweisen“ legt man bei laufendem
+Timer ein bestehendes oder neues Todo fest, und der Timer läuft ohne Unterbrechung weiter. Beim
+Stoppen fragt Takt nach dem Ziel; „Später zuweisen“ legt die Zeit unter „Nicht zugeordnet“ in der
+Zeiterfassung ab. Nicht zugeordnete Zeit wird nicht exportiert, bis sie einem Todo zugewiesen ist.
+
+Die Zeiterfassung selbst erreicht man über „Zeiterfassung“ in der Navigation; manuelle Buchungen
+funktionieren unverändert. Der Start auf einem Todo (Detailansicht, Todo-Liste, Kanban-Karte)
+bleibt, wie er war, und die Leiste zeigt dann das Todo statt „Ohne Aufgabe“.
+
 ### Was passiert, wenn zwei Timer gestartet werden
 
 Es läuft immer höchstens ein Timer gleichzeitig. Startet man einen zweiten, während bereits einer
