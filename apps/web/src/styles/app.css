@@ -5562,20 +5562,30 @@ body:has(.scrim) .toast {
   flex: 0 1 auto;
   flex-direction: row;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 .board__filter-fields > .field .field__label { white-space: nowrap; }
-/* Die Breite gehoert dem Feld, nicht dem Etikett: bei 13 rem verlore „Prioritaet: wichtigste zuerst“ sein Ende. */
-.board__filter-fields > .field:nth-of-type(1) .select { inline-size: 9.5rem; }
-.board__filter-fields > .field:nth-of-type(2) .select { inline-size: 15rem; }
-.board__stamp { flex: 0 1 auto; margin: 0; color: var(--text-muted); font-size: var(--text-xs); line-height: var(--leading-normal); }
+/* Die Breite gehoert dem Feld, nicht dem Etikett: „Prioritaet: wichtigste zuerst“ braucht gemessen 14,6 rem (14,75 rem laesst es ungekuerzt; bei 13 rem verlore es sein Ende). */
+.board__filter-fields > .field:nth-of-type(2) .select { inline-size: 14.75rem; }
+/* Priorität wächst mit dem gewählten Namen (REQ-045 R2, S4): mindestens 9,5 rem, höchstens 15 rem; erst darüber kürzt die Auswahl. */
+.board__filter-fields > .field:nth-of-type(1) .select { inline-size: fit-content; min-inline-size: 9.5rem; max-inline-size: 15rem; }
+.board__stamp { flex: 0 1 auto; min-inline-size: 0; margin: 0; color: var(--text-muted); font-size: var(--text-xs); line-height: 1.25; text-align: end; }
 .board__filter-actions {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 14rem;
   align-items: center;
-  gap: var(--space-3);
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-inline-size: 0;
   min-block-size: var(--control-height-md);
   margin-inline-start: auto;
+}
+/* Der Hinweis „Wird aktualisiert“ nimmt in Ruhe keinen Platz und keinen Zwischenraum (wie im Todo-Kopf). */
+.board__filter-actions > .refresh-hint[aria-hidden="true"] { display: none; }
+/* Breite Leiste (REQ-045 R2, M1): Felder bleiben in einer Zeile und ungekürzt; unter Platzmangel gibt die rechte Gruppe nach —
+   der Stempel bricht um (zwei Zeilen passen in 48 px), statt die Leiste auf zwei Zeilen zu zwingen. */
+@media (min-width: 1121px) {
+  .board__filter-fields { flex: 0 0 auto; flex-wrap: nowrap; }
 }
 .board--single { grid-auto-columns: min(100%, 42rem); }
 
