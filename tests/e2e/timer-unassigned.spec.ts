@@ -402,3 +402,94 @@ for (const size of [
     });
   });
 }
+
+/**
+ * REQ-043 (Nacharbeit R2, B3) — der Stopp eines Timers ohne Aufgabe fragt zuerst `GET /timer`. Zwei Randfälle:
+ * der Dienst antwortet mit einem Fehler, und ein zweiter Stopp kommt, während die Abfrage noch läuft.
+ * `armed` begrenzt die Eingriffe auf den Klick, damit die übrigen Abfragen der Oberfläche (Takt, Aktualisierung) unberührt bleiben.
+ */
+async function waitForServiceSecond(): Promise<void> {
+  await expect
+    .poll(async () => {
+      const running = await loadRunningTimer();
+      return running === null ? 0 : Date.now() - Date.parse(running.entry.startedAt);
+    })
+    .toBeGreaterThanOrEqual(1100);
+}
+
+test('REQ-043 B3: the service fails on GET /timer — error toast, no silent stop, the timer keeps running', async ({ page }) => {
+  await withPromptSetting(page, true, async () => {
+    await gotoTime(page);
+    await startWithoutTodo(page);
+    await waitForServiceSecond();
+
+    let armed = false;
+    let failedLookups = 0;
+    const stops: string[] = [];
+    await page.route('**/api/v1/timer', async (route) => {
+      if (armed && route.request().method() === 'GET') {
+        failedLookups += 1;
+        await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal_error', message: 'E2E: Dienst fehlgeschlagen' } }) });
+        return;
+      }
+      await route.fallback();
+    });
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/timer/stop')) stops.push(request.url());
+    });
+
+    armed = true;
+    await page.locator('.app__header-timer').getByRole('button', { name: 'Timer stoppen' }).click();
+    await expect(page.locator('.toast').filter({ hasText: 'Der Timer ließ sich nicht stoppen' })).toBeVisible();
+    armed = false;
+
+    expect(failedLookups).toBe(1);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(stops).toHaveLength(0);
+    // Still running — for the service and in the bar, and the next click works again.
+    expect(await loadRunningTimer()).not.toBeNull();
+    await expect(page.locator('.app__header-timer').getByRole('button', { name: 'Timer stoppen' })).toBeEnabled();
+    await page.locator('.app__header-timer').getByRole('button', { name: 'Timer stoppen' }).click();
+    await expect(page.getByRole('dialog').getByRole('heading', { name: 'Zeit zuordnen' })).toBeVisible();
+  });
+});
+
+test('REQ-043 B3: a second stop while GET /timer is still running opens exactly one dialog and asks once', async ({ page }) => {
+  await withPromptSetting(page, true, async () => {
+    await gotoTime(page);
+    await startWithoutTodo(page);
+    await waitForServiceSecond();
+
+    let armed = false;
+    // The page polls `GET /timer` on its own as well (refresh after the click); a second *stop lookup* would come in the same
+    // instant as the first, so count the requests that start within 250 ms of the first one.
+    const lookupTimes: number[] = [];
+    const stops: string[] = [];
+    await page.route('**/api/v1/timer', async (route) => {
+      if (armed && route.request().method() === 'GET') {
+        lookupTimes.push(Date.now());
+        await new Promise((resolve) => setTimeout(resolve, 800)); // the lookup is still running when the second click comes
+      }
+      await route.fallback();
+    });
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/timer/stop')) stops.push(request.url());
+    });
+
+    armed = true;
+    // Two clicks in the same task: nothing was drawn in between, so only a guard that is set at once can hold the second back.
+    await page.locator('.app__header-timer').getByRole('button', { name: 'Timer stoppen' }).evaluate((button) => {
+      (button as HTMLButtonElement).click();
+      (button as HTMLButtonElement).click();
+    });
+    await expect(page.getByRole('dialog').getByRole('heading', { name: 'Zeit zuordnen' })).toBeVisible();
+    armed = false;
+
+    expect(lookupTimes.length).toBeGreaterThanOrEqual(1);
+    expect(lookupTimes.filter((time) => time - (lookupTimes[0] ?? 0) < 250)).toHaveLength(1);
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await expect(page.getByRole('dialog').getByRole('textbox', { name: /Leistung/ })).toHaveCount(1);
+    expect(stops).toHaveLength(0);
+    expect(await loadRunningTimer()).not.toBeNull();
+  });
+});
