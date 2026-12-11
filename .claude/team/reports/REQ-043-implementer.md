@@ -2,22 +2,19 @@
 
 req_id REQ-043, req_hash 3efef83a989fb08b · Branch feat/db-encryption · Basis 18b3164 · kein Push.
 
-## Ursache (L6) — umgeschrieben in Nacharbeit R2
+## Ursache (L6) — angepasst an REQ-044 L6 (Nacharbeit R3)
 
-**Es gibt keine belegte Ursache für das, was der Nutzer sah.** Der Nutzer sagt, er habe nach „ein paar Sekunden“ gestoppt
-und kein Leistungsfeld bemerkt. Belegt sind drei Befunde auf 18b3164; welcher davon (oder ob ein vierter) der Nutzerbefund ist, ist offen.
+**Die endgültige Ursache des Nutzerbefunds ist ohne das Nutzersystem nicht belegbar; sie bleibt UNVERIFIED. Bestätigung durch den Nutzertest unter Windows (Installer neu bauen).** Belegt ist, was in der Sandbox fehlerhaft war, und für jeden belegbaren Kandidaten gibt es einen Test, der den Fehlerfall abdeckt und auf 18b3164 rot, danach grün ist (bzw. – wo nie rot – so ausgewiesen).
 
-| | Kandidat | Stand | Beleg |
+| | Kandidat | Stand | Ausschluss-Test (Fehlerfall abgedeckt) |
 |---|---|---|---|
-| (a) | Stopp unter ≈2 s: `requestStop` las die **Anzeige** (`elapsedRef`, zählt ab dem Moment, in dem das Fenster den Start erfuhr), der Dienst zählt ab dem auf die Sekunde gekürzten Beginn → Stopp ohne Dialog, Zeit stumm unter „Nicht zugeordnet“ | auf 18b3164 **reproduziert**, als Erklärung des Nutzerbefunds **nicht tragfähig** („ein paar Sekunden“ liegt außerhalb des Fensters) | Debug-Lauf R1: 0,86 s nach Start → Anzeige 0, Dienst `elapsedSeconds:1`, kein Dialog; Rot-Lauf `/tmp/req043-red2.log` |
-| (b) | Feld vorhanden, aber abweichend/unauffällig: 18b3164 zeigt ab ≥ 2 s „Leistung (optional)“, 2 Zeilen, kein Hinweis, anderer Platzhalter | auf 18b3164 **gemessen**; dass der Nutzer es deshalb nicht als Leistungsabfrage erkannte: **UNVERIFIED** | Messung R2 (unten), `/tmp/req043-r2-fold-base.log`; L2-Abweichungen aus dem Quelltextvergleich |
-| (c) | Feld außerhalb des sichtbaren Dialogbereichs (unter der Falz) | bei ≥ 960×640 auf 18b3164 **widerlegt**; bei Fensterhöhe ≤ 480 CSS-px liegt es unter der Falz (18b3164 und HEAD gleich); ob das Fenster des Nutzers so klein war (z. B. Windows-Skalierung 125–150 %): **UNVERIFIED** | Messung R2 (unten) |
-| (d) | Unterschied zwischen installiertem Tauri-/WebView-Fenster und Browser-E2E; Nutzereinstellung | **UNVERIFIED**, nicht prüfbar in dieser Umgebung | — |
+| (a) | **Stopp < 2 s**: `requestStop` las die Anzeige (`elapsedRef`), der Dienst zählt ab dem auf die Sekunde gekürzten Beginn → Stopp ohne Dialog, Zeit stumm unter „Nicht zugeordnet“ | auf 18b3164 **reproduziert**; „ein paar Sekunden“ liegt außerhalb des Fensters → als Nutzerursache nicht tragfähig, aber behoben | E2E `timer-unassigned.spec.ts` REQ-043 L1/L2, L3 (2×), L4: Hilfsfunktion `stopUnassignedTimer` stoppt schon bei 1,1 s **Dienstzeit**; **rot auf 18b3164** (`--repeat-each=3`: 16 failed / 2 passed, `/tmp/req043-red2.log`), grün auf HEAD 5× (18 passed je Lauf). Unit `stopPlan.test.ts` + `startUnassignedStop.test.ts` (Entscheidung nach Dienstsekunden) |
+| (b) | **Abweichende Feldgestalt**: 18b3164 zeigt „Leistung (optional)“, 2 Zeilen, kein Hinweis, anderen Platzhalter | auf 18b3164 **gemessen**; ob der Nutzer es deshalb nicht als Leistungsabfrage erkannte: UNVERIFIED | E2E REQ-043 L1/L2: Name exakt „Wird exportiert: Leistung“, `rows=3`, Platzhalter „Was wurde geleistet?“, Hinweis, ein Feld, nach „Aufteilen“ zwei; Unit `stopPlan.test.ts` „AN: genau ein Leistungsfeld in der Gestalt des normalen Stoppdialogs“ (rot gegen alten `AssignTimeDialog.tsx`) |
+| (c) | **„Später zuweisen“-Verlust**: Eingabe ging verloren (`assignOpen.note`, das Original, wurde durchgereicht) | auf 18b3164 **reproduziert** (Eingabe „“ statt Text); passt nur zu „Feld da, Text weg“, nicht zu „kein Feld“ | E2E REQ-043 L3 „Später zuweisen“ (Buchung/`listUnassignedTime` trägt die Eingabe, Dialog füllt sie wieder vor) — rot auf 18b3164, grün auf HEAD; Unit `noteKeptForLater` |
+| (d) | **Feld außerhalb des sichtbaren Bereichs** (unter der Falz) | auf 18b3164/2e1f144 bei ≥ 960×640 und bei vier der fünf REQ-044-Größen **widerlegt** (Feld sichtbar, aber unterhalb von Moduswahl und „Neue Aufgabe“); bei **1024×500** lag das Feld auf 2e1f144 **unter der Falz** (Feld 392–477, sichtbar bis 439) → mögliche Mitursache bei kleinen Fenstern, für den Nutzer **UNVERIFIED** | E2E `timer-unassigned-fold.spec.ts`: REQ-043 (1280×820, 960×640) und **REQ-044 L7 (fünf Größen, Tabelle unten)**, `scrollTop` 0, Bounding-Box gegen Scrollcontainer, `toBeInViewport({ratio:1})`; L7-Fälle **rot auf 2e1f144** (alle fünf: Feld nicht „direkt unter“, 1024×500 zusätzlich nicht im Bildlaufbereich), grün auf HEAD |
+| (e) | Unterschied installiertes Tauri-/WebView-Fenster ↔ Browser-E2E, Nutzereinstellung, Skalierung | **UNVERIFIED**, in dieser Umgebung nicht prüfbar | — (Nutzertest unter Windows) |
 
-Zwei weitere echte Fehler, unabhängig vom Nutzerbefund: **L3-Fehler** („Später zuweisen“ reichte `assignOpen.note`, das Original, nicht die Eingabe durch; E2E rot) und der Testhelfer
-`getSettings` (`tests/e2e/support/api.ts`, las `promptOnTimerStop` auf oberster Ebene statt unter `settings` → immer `undefined`; behoben 0383992, nicht Ursache).
-
-Die Korrekturen beseitigen (a) und (b) und halten (c) bei ≥ 960×640 ein; ob damit der Nutzerbefund behoben ist, kann nur der Nutzer bestätigen (Installer neu bauen und ausprobieren).
+Zwei weitere echte Fehler, unabhängig vom Nutzerbefund: der **L3-Fehler** aus (c) und der Testhelfer `getSettings` (`tests/e2e/support/api.ts`, las `promptOnTimerStop` auf oberster Ebene statt unter `settings` → immer `undefined`; behoben 0383992, nicht Ursache).
 
 ## Korrektur
 
@@ -159,3 +156,51 @@ Rückweg: `git revert d6c6817 08dab91 4032bd5 6588762` (einzeln revertierbar; nu
 - Der Nutzerbefund ist weiter **nicht auf eine Ursache zurückgeführt** (Kandidaten oben); Bestätigung nur durch erneuten Versuch im Installer.
 - Höhe ≤ 480 CSS-px: Feld unter der Falz (18b3164 wie HEAD), nicht verändert — Entscheidung beim Coordinator.
 - Verhalten im installierten Tauri-Fenster nicht geprüft (nur Browser-E2E).
+
+---
+
+# Nacharbeit R3 / REQ-044 (D-019, 3/3) — nur L7
+
+req_id REQ-044, req_hash 231bf74eb352c25c (ersetzt REQ-043 3efef83a989fb08b). Vorgänger 2e1f144. Kleine Commits linear, Baum sauber, kein Push, verbotene Dateien nicht berührt.
+
+## Änderung
+
+- `apps/web/src/features/timer/AssignTimeDialog.tsx`: Im Stopp-Modus mit Einstellung AN **ohne Aufteilen** steht das Leistungsfeld (samt Hinweis „Die Leistung darf leer bleiben“) **direkt unter der Aufgabenauswahl**, noch vor „Neue Aufgabe“ (Schnellanlage). `TargetField` nimmt dafür `children` entgegen und setzt sie hinter Auswahl/Fehlerzeile. Im Aufteilen-Modus bleibt es wie zuvor: je Teil ein Feld (nach Dauer/„Rest übernehmen“), Hinweis einmal darunter. Modus „Liste zuweisen“ (Eintrag) unverändert. Gestalt unverändert (Beschriftung „Leistung“, 3 Zeilen, Platzhalter, Hinweis). Die Tab-Reihenfolge folgt der Dokumentreihenfolge: Aufgabenauswahl → Leistung → „Neue Aufgabe“.
+- Test: `tests/e2e/timer-unassigned-fold.spec.ts` + fünf Fälle `REQ-044 L7` (1920×990, 1536×790, 1280×660, 1280×630, 1024×500): Stopp nach 2,5 s Dienstzeit; `scrollTop` 0, Feld vollständig im sichtbaren Rechteck des Bildlaufbereichs (Bounding-Box), `toBeInViewport({ratio:1})`, **kein Bedienelement** zwischen Aufgabenauswahl und Feld (Dokument-/Tab-Reihenfolge, Auswahlpfeil ausgenommen), Feld unterhalb der Unterkante der Auswahl.
+
+## Messtabelle (Feld top–bottom in CSS-px; „sichtbar“ = Rechteck des Bildlaufbereichs; Aufgabenauswahl-Unterkante in Klammern)
+
+| Fenster (innen) | 2e1f144 (vorher) | neuer HEAD |
+|---|---|---|
+| 1920×990 | Feld 543–629 in 171–835 → im Bereich; „direkt unter“ **nein** (Auswahl 420, dazwischen „Neue Aufgabe“) | Feld 504–590 in 177–829 → **sichtbar**, scrollTop 0 (Auswahl 425, nichts dazwischen) |
+| 1536×790 | 443–529 in 71–735 → im Bereich; „direkt unter“ **nein** (Auswahl 320) | 401–487 in 71–728 → **sichtbar** (Auswahl 321) |
+| 1280×660 | 390–477 in 84–597 → im Bereich; „direkt unter“ **nein** (Auswahl 266) | 345–431 in 84–597 → **sichtbar** (Auswahl 266) |
+| 1280×630 | 393–478 in 89–568 → im Bereich; „direkt unter“ **nein** (Auswahl 269) | 348–434 in 89–568 → **sichtbar** (Auswahl 269) |
+| 1024×500 | 392–477 in 88–439 → **unter der Falz** (Feld ragt 38 px über den Bildlaufbereich); „direkt unter“ **nein** (Auswahl 268) | 347–433 in 88–439 → **sichtbar**, 6 px Reserve (Auswahl 268) |
+
+Vorher: `/tmp/req044-before.log` (alle fünf L7-Fälle **rot**, 5 failed; Quelltext `AssignTimeDialog.tsx` per `git stash` auf 2e1f144, Tests final). Nachher: `/tmp/req044-fold-1..5.log`. Die Auswahlkante der „vorher“-Läufe aus dem zweiten Durchlauf (der erste Durchlauf nahm das Beschriftungsfeld der Moduswahl als „Aufgabenauswahl“ und wurde verworfen).
+Ehrlich: Bei 1024×500 beträgt die Reserve nur 6 px; bei Höhen darunter (z. B. 1280×720 mit 150 % Skalierung, ≈ 853×400 CSS-px) ist das Feld per Scrollen erreichbar (REQ-044 L7 verlangt dort nur das).
+
+## Prüfungen (Exit-Codes)
+
+- `timer-unassigned-fold.spec.ts` 5× `--retries=0` (je Lauf alle 10 Fälle) → **EXIT=0 ×5, je 10 passed**.
+- `timer-unassigned.spec.ts` 5× `--retries=0` → **EXIT=0 ×5, je 18 passed**.
+- `viewport-fit.spec.ts` 5× `--retries=0` → **EXIT=0 ×5, je 13 passed**.
+- `pnpm check > /tmp/req044-check.log 2>&1` → **EXIT=101**: alles bis `test:coverage` grün (Vitest 175 Dateien / 2643 Tests, 1 Datei übersprungen; Schwellen erfüllt, typecheck inkl. typecheck:e2e), `test:rust` mit den **2 bekannten** NSS/certutil-Tests (`native_linux_flow_installs_only_after_confirmation_and_verifies_tls`, `partial_store_failure_is_reported_and_successful_stores_survive`; 104 passed, 2 failed). Weil die `&&`-Kette dort endet, einzeln:
+- `pnpm run build` → **EXIT=0**; `pnpm run audit` → **EXIT=0** („No known vulnerabilities found“).
+
+## Commits R3 (2e1f144..HEAD)
+
+| Hash | Inhalt |
+|---|---|
+| c7b3d3e | fix(web): Leistungsfeld im Stopp-Modus direkt unter der Aufgabenauswahl (REQ-044 L7) |
+| bc55ebc | test(e2e): Leistungsfeld unter der Aufgabenauswahl, fünf Fenstergrößen (REQ-044 L7) |
+| (dieser Bericht) | docs(report): REQ-043/044 Nacharbeit R3 |
+
+Rückweg: `git revert <Bericht> bc55ebc c7b3d3e` (einzeln revertierbar; nur Quelltext/Test/Doku, keine Daten- oder Konfigurationsänderung).
+
+## Offen / UNVERIFIED
+
+- Ursache des Nutzerbefunds weiter UNVERIFIED (Kandidaten (a)–(e) oben); Bestätigung durch den Nutzertest unter Windows.
+- Verhalten im installierten Tauri-Fenster nicht geprüft (nur Browser-E2E gegen Dev-Server).
+- Handbuch (7c471f5) beschreibt die Lage des Felds nicht ausdrücklich; nicht angefasst (kein Scope).
