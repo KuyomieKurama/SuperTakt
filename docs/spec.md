@@ -119,6 +119,12 @@ werden lückenlos aufeinanderfolgende eigene Buchungen. Der Dienst prüft und sc
 Zuweisung als Ganzes oder gar nicht. Nicht zugeordnete Zeit wird nicht exportiert und
 blockiert den Export der übrigen Buchungen nicht; die Oberfläche weist auf sie hin.
 
+**Nachtrag — A-6.11 (2026-12-11, REQ-042).** Ohne laufenden Timer trägt die Timer-Leiste
+oben rechts genau einen Knopf, „Timer starten“. Er startet sofort einen Timer ohne Todo
+(A-6.10); zugeordnet wird während des Laufs oder beim Stoppen. Die Knöpfe „Zeit erfassen“
+und „Timer ohne Aufgabe“ entfallen dort; die Zeiterfassung bleibt über die Navigation
+erreichbar, der Start auf einem Todo bleibt unverändert.
+
 ---
 
 ## 7. Notizen
