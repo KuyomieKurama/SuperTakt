@@ -329,7 +329,8 @@ test('REQ-043 L1/L2: setting ON, stopping a timer without a todo shows one Leist
     await expect(field).toHaveCount(1);
     await expect(field).toBeVisible();
     // Same shape as the normal stop dialog: label "Leistung", 3 rows, the same placeholder and hint.
-    await expect(dialog.getByText('Leistung', { exact: true })).toBeVisible();
+    // The accessible name is the one of the normal stop dialog (no "(optional)" suffix).
+    await expect(dialog.getByRole('textbox', { name: 'Wird exportiert: Leistung', exact: true })).toBeVisible();
     await expect(field).toHaveAttribute('rows', '3');
     await expect(field).toHaveAttribute('placeholder', 'Was wurde geleistet?');
     await expect(dialog.getByText(/Die Leistung darf leer bleiben/)).toBeVisible();
