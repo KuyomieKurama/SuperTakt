@@ -407,7 +407,10 @@ export async function getSettings(): Promise<{
   exportDirectory: string | null;
   activeExportTemplateId: string;
 }> {
-  return call('/settings');
+  // GET /settings answers `{ settings, exportDirectoryState, … }` (settings.ts#loadSettings); the stored values sit in `settings`.
+  // Read at the top level, `promptOnTimerStop` was always `undefined` and every "put it back" below was an empty PATCH.
+  const view = await call<{ settings: { promptOnTimerStop: boolean; exportDirectory: string | null; activeExportTemplateId: string } }>('/settings');
+  return view.settings;
 }
 
 export interface ExportTemplate {
