@@ -8,7 +8,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { createTodo, listTimeEntriesByTodo, listUnassignedTime, loadRunningTimer, stopRunningTimerIfAny } from './support/api';
+import { createTodo, getSettings, listTimeEntriesByTodo, listUnassignedTime, loadRunningTimer, setTimerPrompt, stopRunningTimerIfAny } from './support/api';
 import { gotoTime } from './support/nav';
 
 const unique = () => `${String(Date.now())}${String(Math.floor(Math.random() * 1000))}`;
@@ -278,3 +278,126 @@ test('a failed refresh keeps the loaded rows and puts the error above the table 
   await expect(page.getByText(LOAD_FAILED)).toHaveCount(0);
   await expect(page.getByText('Zeile Beta')).toBeVisible();
 });
+
+/**
+ * REQ-043 — „Leistung beim Stoppen abfragen“ gilt auch für den Timer ohne Aufgabe.
+ * Die Einstellung wird über die echte Einstellungsoberfläche gesetzt, der Timer über „Timer starten“.
+ */
+async function setPromptThroughSettings(page: Page, on: boolean): Promise<void> {
+  await page.goto('/#/einstellungen?bereich=timer');
+  const prompt = page.getByRole('checkbox', { name: 'Leistung beim Stoppen abfragen' });
+  await expect(prompt).toBeVisible();
+  if ((await prompt.isChecked()) !== on) {
+    const saved = page.waitForResponse((r) => r.url().endsWith('/settings') && r.request().method() === 'PATCH');
+    await (on ? prompt.check() : prompt.uncheck());
+    expect((await saved).ok()).toBe(true);
+  }
+  expect((await getSettings()).promptOnTimerStop).toBe(on);
+}
+
+/** Runs the case with the setting set the way the user does it, and puts the stored value back afterwards. */
+async function withPromptSetting(page: Page, on: boolean, body: () => Promise<void>): Promise<void> {
+  const original = (await getSettings()).promptOnTimerStop;
+  try {
+    await setPromptThroughSettings(page, on);
+    await body();
+  } finally {
+    await stopRunningTimerIfAny();
+    await setTimerPrompt(original);
+  }
+}
+
+async function stopUnassignedTimer(page: Page): Promise<void> {
+  await gotoTime(page);
+  await startWithoutTodo(page);
+  // Under one second nothing is booked and no dialog opens; wait on the service clock, not on a fixed pause.
+  await expect
+    .poll(async () => {
+      const running = await loadRunningTimer();
+      return running === null ? 0 : Date.now() - Date.parse(running.entry.startedAt);
+    })
+    .toBeGreaterThanOrEqual(1100);
+  await page.locator('.app__header-timer').getByRole('button', { name: 'Timer stoppen' }).click();
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Zeit zuordnen' })).toBeVisible();
+}
+
+test('REQ-043 L1/L2: setting ON, stopping a timer without a todo shows one Leistung field in the assignment dialog', async ({ page }) => {
+  await withPromptSetting(page, true, async () => {
+    await stopUnassignedTimer(page);
+    const dialog = page.getByRole('dialog');
+    const field = dialog.getByRole('textbox', { name: /Leistung/ });
+    await expect(field).toHaveCount(1);
+    await expect(field).toBeVisible();
+    // Same shape as the normal stop dialog: label "Leistung", 3 rows, the same placeholder and hint.
+    await expect(dialog.getByText('Leistung', { exact: true })).toBeVisible();
+    await expect(field).toHaveAttribute('rows', '3');
+    await expect(field).toHaveAttribute('placeholder', 'Was wurde geleistet?');
+    await expect(dialog.getByText(/Die Leistung darf leer bleiben/)).toBeVisible();
+    await expect(field).toBeInViewport();
+
+    // Splitting gives one field per part.
+    await dialog.getByRole('radio', { name: 'Aufteilen' }).click();
+    await expect(dialog.getByRole('textbox', { name: /Leistung/ })).toHaveCount(2);
+  });
+});
+
+test('REQ-043 L3: the typed Leistung is booked with the assignment', async ({ page }) => {
+  const todo = await createTodo({ title: `Ziel Leistung ${unique()}` });
+  await withPromptSetting(page, true, async () => {
+    await stopUnassignedTimer(page);
+    const dialog = page.getByRole('dialog');
+    await pickTodo(page, 0, todo.title);
+    await dialog.getByRole('textbox', { name: /Leistung/ }).fill('Angebot geschrieben');
+    await dialog.getByRole('button', { name: 'Zeit zuweisen' }).click();
+    await expect(dialog).toHaveCount(0);
+    const entries = await listTimeEntriesByTodo(todo.id);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.note).toBe('Angebot geschrieben');
+  });
+});
+
+test('REQ-043 L3: "Später zuweisen" keeps the typed Leistung, and it returns when assigning later', async ({ page }) => {
+  const note = `Später ${unique()}`;
+  const startCount = (await listUnassignedTime()).count;
+  await withPromptSetting(page, true, async () => {
+    await stopUnassignedTimer(page);
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox', { name: /Leistung/ }).fill(note);
+    await dialog.getByRole('button', { name: 'Später zuweisen' }).click();
+    await expect(dialog).toHaveCount(0);
+
+    const list = await listUnassignedTime();
+    expect(list.count).toBe(startCount + 1);
+    expect(list.entries[0]?.note).toBe(note);
+
+    await page.goto('/#/zeiterfassung?ansicht=nicht-zugeordnet');
+    await page.getByRole('button', { name: /Zeit vom .* zuweisen/ }).first().click();
+    await expect(dialog.getByRole('textbox', { name: /Leistung/ })).toHaveValue(note);
+  });
+});
+
+test('REQ-043 L4: setting OFF, the assignment dialog still opens but has no Leistung field', async ({ page }) => {
+  await withPromptSetting(page, false, async () => {
+    await stopUnassignedTimer(page);
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('button', { name: 'Zeit zuweisen' })).toBeVisible();
+    await expect(dialog.getByRole('textbox', { name: /Leistung/ })).toHaveCount(0);
+    await dialog.getByRole('radio', { name: 'Aufteilen' }).click();
+    await expect(dialog.getByRole('textbox', { name: /Leistung/ })).toHaveCount(0);
+  });
+});
+
+for (const size of [
+  { width: 1280, height: 820 },
+  { width: 960, height: 640 },
+]) {
+  test(`REQ-043 L2: the Leistung field is fully visible without scrolling at ${String(size.width)}×${String(size.height)}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await withPromptSetting(page, true, async () => {
+      await stopUnassignedTimer(page);
+      const field = page.getByRole('dialog').getByRole('textbox', { name: /Leistung/ });
+      await expect(field).toBeVisible();
+      await expect(field).toBeInViewport({ ratio: 1 });
+    });
+  });
+}
