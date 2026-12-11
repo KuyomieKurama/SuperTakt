@@ -974,6 +974,41 @@ const pairs = [
   { group: "Tag-Farbe Text (REQ-039)", fg: "--text-primary", bg: "--bg-surface", min: 4.5, presets: true, note: "Tag-Name im Detailfeld: Text bleibt ungefaerbt, 4,5:1" },
   { group: "Tag-Farbe Text (REQ-039)", fg: "--text-primary", bg: "--bg-selected", min: 4.5, presets: true, note: "Tag-Name im gewaehlten Baumeintrag: Text bleibt ungefaerbt, 4,5:1" },
   { group: "Tag-Farbe Text (REQ-039)", fg: "--text-secondary", bg: "--bg-surface-alt", min: 4.5, presets: true, note: "Name der Marke auf abgesetzter Flaeche: Text bleibt ungefaerbt, 4,5:1" },
+
+  // Kanban-Schichtung (REQ-045, A-27.15): Seite, Spalte, Karte, Karte unter dem Zeiger. `presets: true` misst
+  // jedes Paar auch in den Design-Themes, deren Werte `theme-base.css` per `color-mix` aus der Palette ableitet (F11).
+  // Texte tragen 4,5:1 auf jeder der vier Flaechen, auf denen sie stehen koennen.
+  ...["--board-card-bg", "--board-card-hover-bg", "--board-column-bg"].flatMap((bg) => [
+    { group: "Kanban-Schichtung (REQ-045)", fg: "--text-primary", bg, min: 4.5, presets: true, note: `Titel, Spaltenname auf ${bg}` },
+    { group: "Kanban-Schichtung (REQ-045)", fg: "--text-secondary", bg, min: 4.5, presets: true, note: `Prioritaetsname, Status, Zeit auf ${bg}` },
+    { group: "Kanban-Schichtung (REQ-045)", fg: "--text-muted", bg, min: 4.5, presets: true, note: `Nummer, Zaehler, Menue, Fusszeile auf ${bg}` },
+  ]),
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--text-muted", bg: "--board-page-bg", min: 4.5, presets: true, note: "Stand und Hilfetext der Filterleiste auf dem Seitenton" },
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--text-secondary", bg: "--board-page-bg", min: 4.5, presets: true, note: "Etiketten der Filterleiste auf dem Seitenton" },
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--text-primary", bg: "--board-page-bg", min: 4.5, presets: true, note: "Ueberschrift und Auswahlwerte auf dem Seitenton" },
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--success-fg", bg: "--board-column-bg", min: 4.5, presets: true, note: "Zaehler erledigter Todos; Statuspunkt „nur Erledigte“ (3:1, SC 1.4.11)" },
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--warning-fg", bg: "--board-column-bg", min: 4.5, presets: true, note: "Warnzeile der Regel; Statuspunkt „trifft nichts“ (3:1, SC 1.4.11)" },
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--timer-running-fg", bg: "--board-card-bg", min: 4.5, presets: true, note: "erfasste Zeit bei laufendem Timer" },
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--border-control", bg: "--board-card-bg", min: 3, presets: true, note: "Rand des Zeitknopfs auf der Karte, SC 1.4.11" },
+  // Die vier Exportmarker stehen ohne `presets: true`: In „Everfrost dunkel“ (2,98:1) und „Nord-Polar-Night dunkel“ (2,77:1)
+  // liegt `--status-reopened-marker` auch auf der bisherigen Karte (`--bg-surface`) unter 3:1 — ein Befund aus dem Bestand,
+  // den die Schichtung weder verursacht noch verschlimmert (die Karte ist dort weiter `--bg-surface`). Er ist gemeldet,
+  // nicht behoben; die Zahl am Marker steht als Text daneben.
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--status-open-marker", bg: "--board-card-bg", min: 3, note: "Exportstreifen offen in der Fusszeile, SC 1.4.11" },
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--status-reopened-marker", bg: "--board-card-bg", min: 3, note: "Exportstreifen wieder geoeffnet in der Fusszeile, SC 1.4.11" },
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--status-exported-marker", bg: "--board-card-bg", min: 3, note: "Exportstreifen exportiert in der Fusszeile, SC 1.4.11" },
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--status-notbilled-marker", bg: "--board-card-bg", min: 3, note: "Exportstreifen nicht abgerechnet in der Fusszeile, SC 1.4.11" },
+  ...["blue", "teal", "green", "ochre", "orange", "red", "magenta", "purple"].map((color) => (
+    { group: "Kanban-Schichtung (REQ-045)", fg: `--prio-${color}`, bg: "--board-card-bg", min: 3, presets: true, note: `Prioritaetsbalken und -punkt ${color} auf der Karte, SC 1.4.11` }
+  )),
+  // Flaechenstufen und Linien: die Stufe tragen die Flaechen, die Aussage tragen Text und Symbol. Ein Rahmen, der
+  // nichts allein identifiziert, braucht keine 3:1 — ausgenommen heisst hier nicht ungemessen, sondern benannt.
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--board-card-bg", bg: "--board-column-bg", min: 0, exempt: true, presets: true, note: "Karte gegen Spalte: Flaechenstufe, die Karte traegt Rand, Balken und Text" },
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--board-column-bg", bg: "--board-page-bg", min: 0, exempt: true, presets: true, note: "Spalte gegen Seite: Flaechenstufe; ohne Rahmen, die Spalte traegt Name und Zahl" },
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--board-card-hover-bg", bg: "--board-card-bg", min: 0, exempt: true, presets: true, note: "Karte unter dem Zeiger gegen Karte: Verstaerkung, kein Erkennungsmerkmal" },
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--board-card-border", bg: "--board-card-bg", min: 0, exempt: true, presets: true, note: "Kartenrand: Zierde, die Flaeche und der Inhalt tragen die Karte" },
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--board-card-border-hover", bg: "--board-card-bg", min: 0, exempt: true, presets: true, note: "Kartenrand unter dem Zeiger: Verstaerkung" },
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--board-divider", bg: "--board-card-bg", min: 0, exempt: true, presets: true, note: "Trennlinie der Fusszeile: Zierde, Gruppierung steht auch im Abstand" },
 ];
 
 /* Ausfuehrung                                                         */
@@ -1001,7 +1036,8 @@ const statusPairs = pairs.filter((pair) => /--(info|success|warning|danger)-/.te
  * und dunkel getrennte Palettenwerte. Beide Gruppen müssen in jeder Preset-Variante
  * gegen deren tatsächlich abgeleitete Flächen gemessen werden.
  */
-const presetPairs = [...statusPairs, ...priorityPairs, ...tagColorPairs];
+const boardLayerPairs = pairs.filter((pair) => pair.group.startsWith("Kanban-Schichtung") && pair.presets === true);
+const presetPairs = [...statusPairs, ...priorityPairs, ...tagColorPairs, ...boardLayerPairs];
 
 /** Liest die Presets und die passende helle/dunkle Variante jeder Theme-Datei. */
 for (const filename of readdirSync(themeDirectory).filter((entry) => entry.endsWith(".css") && entry !== "classic.css")) {

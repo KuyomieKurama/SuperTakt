@@ -64,6 +64,15 @@
   --timer-idle-fg: var(--text-muted);
   --timer-idle-bg: var(--bg-subtle);
   --timer-idle-border: var(--border-default);
+  /* Kanban-Schichtung (REQ-045), aus der Palette abgeleitet: die Karte liegt auf --bg-surface, die Spalte
+     zwischen Seite und Karte, der Zeiger hebt auf --bg-hover. Keine Theme-Datei nennt diese Werte. */
+  --board-page-bg: var(--bg-canvas);
+  --board-column-bg: color-mix(in srgb, var(--bg-canvas) 50%, var(--bg-surface));
+  --board-card-bg: var(--bg-surface);
+  --board-card-hover-bg: var(--bg-hover);
+  --board-card-border: color-mix(in srgb, var(--text-primary) 8%, var(--board-card-bg));
+  --board-card-border-hover: color-mix(in srgb, var(--text-primary) 16%, var(--board-card-bg));
+  --board-divider: var(--board-card-border);
 }
 
 :root[data-design-theme]:not([data-design-theme="classic"]):not([data-design-theme="clear"])[data-theme="dark"] {

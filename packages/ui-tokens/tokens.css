@@ -133,6 +133,24 @@
   --prio-bar-inset-block: var(--space-3);
   --prio-bar-radius: var(--radius-pill);
   --board-card-padding-inline-start: var(--space-4);
+  /* Kanban-Schichtung (REQ-045): Seite, Spalte, Karte, Karte unter dem Zeiger.
+     Hell sind es nur Verweise auf bestehende Token — der Hellmodus bleibt pixelgleich.
+     Die Dunkelwerte stehen in beiden Dunkelbloecken weiter unten; Palette-Themes leiten
+     sie in `theme-base.css` ab. */
+  --board-page-bg: var(--bg-canvas);
+  --board-column-bg: var(--bg-subtle);
+  --board-card-bg: var(--bg-surface);
+  --board-card-hover-bg: var(--bg-surface-alt);
+  --board-card-border: var(--border-subtle);
+  --board-card-border-hover: var(--border-default);
+  --board-divider: var(--border-subtle);
+  /* Masse des Boards (REQ-045): Spalte 300 bis 340 px, 16 px Abstand, Karte 10 px Radius. */
+  --board-column-width: clamp(18.75rem, 24vw, 21.25rem);
+  --board-column-gap: var(--space-4);
+  --board-card-radius: 0.625rem;
+  --board-card-gap: 0.625rem;
+  --board-card-stack-gap: 6px;
+  --board-control-size: 1.5rem;
   --drop-band-min-height: 2rem;
   --color-tile-min-width: 5rem;
   --color-swatch-size: 1.75rem;
@@ -390,6 +408,7 @@
   --row-padding-x: var(--space-2);
   --card-padding-y: var(--space-1);
   --board-card-padding-y: var(--space-2);
+  --board-card-gap: var(--space-2);
   --list-row-padding-y: var(--space-1);
   --list-row-gap: var(--space-1);
   --dashboard-pick-row-min-height: var(--row-height);
@@ -413,6 +432,13 @@
     --bg-hover: #1f2a3e;
     --bg-active: #27344a;
     --bg-selected: #16294a;
+    --board-page-bg: #090b11;
+    --board-column-bg: #11151e;
+    --board-card-bg: #1a202b;
+    --board-card-hover-bg: #252d3b;
+    --board-card-border: color-mix(in srgb, var(--text-primary) 8%, var(--board-card-bg));
+    --board-card-border-hover: color-mix(in srgb, var(--text-primary) 16%, var(--board-card-bg));
+    --board-divider: var(--board-card-border);
     --bg-scrim: rgba(3, 6, 12, 0.68);
     --bg-disabled: #1a2334;
 
@@ -525,6 +551,13 @@
   --bg-hover: #1f2a3e;
   --bg-active: #27344a;
   --bg-selected: #16294a;
+  --board-page-bg: #090b11;
+  --board-column-bg: #11151e;
+  --board-card-bg: #1a202b;
+  --board-card-hover-bg: #252d3b;
+  --board-card-border: color-mix(in srgb, var(--text-primary) 8%, var(--board-card-bg));
+  --board-card-border-hover: color-mix(in srgb, var(--text-primary) 16%, var(--board-card-bg));
+  --board-divider: var(--board-card-border);
   --bg-scrim: rgba(3, 6, 12, 0.68);
   --bg-disabled: #1a2334;
 
@@ -628,6 +661,13 @@
     --border-default: var(--border-strong);
     --text-muted: var(--text-secondary);
     --focus-ring-width: 3px;
+  }
+  /* Die Dunkelbloecke setzen die Kartenraender selbst und stehen mit gleicher Spezifitaet davor; diese
+     Regel steht nach ihnen und hebt Rahmen und Trennlinie im Kontrastmodus an (REQ-045). */
+  :root:not([data-theme="light"]) {
+    --board-card-border: var(--border-default);
+    --board-divider: var(--border-default);
+    --board-card-border-hover: var(--border-strong);
   }
 }
 
