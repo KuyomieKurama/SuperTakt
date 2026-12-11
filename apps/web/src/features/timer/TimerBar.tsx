@@ -2,7 +2,7 @@ import { Icon } from "../../shared/ui/Icon";
 import { Button } from "../../shared/ui/Primitives";
 import { TimerDisplay } from "./Timer";
 import { formatStopwatch, formatTime } from "../../lib/format";
-import { href, navigate } from "../../app/router";
+import { href } from "../../app/router";
 import { useTimer } from "./TimerContext";
 import { Foreign } from "../../shared/ui/Foreign";
 import { timerTexts } from "./texts";
@@ -39,24 +39,17 @@ export function TimerBar() {
           <Icon name="clock" size={16} />
         </span>
         <span className="timerbar__idle-text">{text.noTimerRunning}</span>
-        <Button
-          size="sm"
-          variant="ghost"
-          iconStart="play"
-          onClick={() => navigate("time")}
-        >
-          {text.recordTime}
-        </Button>
+        {/* A-6.11 (REQ-042): der einzige Knopf im Ruhezustand. Er startet sofort einen Timer ohne
+            Aufgabe; zugeordnet wird während des Laufs oder beim Stoppen (A-6.10). Der zugängliche Name
+            ist der sichtbare Text „Timer starten“; während des Starts zeigt der Knopf den Ladezustand. */}
         <Button
           size="sm"
           variant="ghost"
           iconStart="play"
           loading={timer.starting}
-          disabled={timer.starting}
-          aria-label={assignTexts().startWithoutTodoLabel}
           onClick={timer.startWithoutTodo}
         >
-          {timer.starting ? assignTexts().starting : assignTexts().startWithoutTodo}
+          {timer.starting ? assignTexts().starting : text.startTimer}
         </Button>
       </div>
     );

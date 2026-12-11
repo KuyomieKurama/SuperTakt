@@ -3,8 +3,6 @@ import { pickTexts } from "../../lib/language";
 /** UI texts of time without a todo (A-6.10, A-28.2). `en` has the shape of `de`. */
 const de = {
   // Timer bar
-  startWithoutTodo: "Timer ohne Aufgabe",
-  startWithoutTodoLabel: "Timer ohne Aufgabe starten",
   starting: "Timer wird gestartet …",
   withoutTodo: "Ohne Aufgabe",
   assignTodo: "Aufgabe zuweisen",
@@ -99,8 +97,6 @@ const de = {
 };
 
 const en: typeof de = {
-  startWithoutTodo: "Timer without todo",
-  startWithoutTodoLabel: "Start timer without todo",
   starting: "Starting timer …",
   withoutTodo: "Without todo",
   assignTodo: "Assign todo",

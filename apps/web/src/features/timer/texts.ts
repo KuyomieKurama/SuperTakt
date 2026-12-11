@@ -62,7 +62,6 @@ const de = {
   // TimerBar and Timer
   timerLoading: "Timer wird geladen …",
   noTimerRunning: "Kein Timer läuft.",
-  recordTime: "Zeit erfassen",
   since: (time: string) => `seit ${time} Uhr`,
   timerRunsOn: "Timer läuft auf: ",
   stopTimer: "Timer stoppen",
@@ -229,7 +228,6 @@ const en: typeof de = {
   openThatDay: (open: string, quarters: string) => `${open} are open on this todo for this day — that yields ${quarters} at export.`,
   timerLoading: "Loading timer …",
   noTimerRunning: "No timer running.",
-  recordTime: "Record time",
   since: (time: string) => `since ${time}`,
   timerRunsOn: "Timer running on: ",
   stopTimer: "Stop timer",
