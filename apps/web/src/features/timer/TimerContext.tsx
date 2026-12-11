@@ -26,6 +26,7 @@ import type { AssignmentPart, AssignmentTarget } from "./api";
 import { getTodo } from "../todos/api";
 import { FormDialog, TextField } from "../../shared/ui/FormDialog";
 import { NoteField } from "../../shared/ui/NoteField";
+import { planUnassignedStop } from "./stopPlan";
 import {
   calendarDayOf,
   formatDateTime,
@@ -428,33 +429,51 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
   const requestStop = useCallback(() => {
     const current = runningRef.current;
     if (current === null || directStopPending.current || busy || stopOpen || conflict !== null) return;
-    const askEnd = exceedsBookingLimit(elapsedRef.current);
     if (current.entry.todoId === null) {
-      // A-6.10, Z3: no todo to look at. Over 24 hours the end question comes first, so the time lands under "Nicht zugeordnet".
-      const seconds = elapsedRef.current;
-      if (askEnd || seconds < 1) {
-        if (askEnd) openStopDialog(current, true, false);
-        else {
-          directStopPending.current = true;
-          setBusy(true);
-          void performStop(current.entry.note)
-            .catch((cause: unknown) => toasts.failure(timerTexts().stopFailed, errorMessage(cause), isServiceError(cause)))
-            .finally(() => {
-              directStopPending.current = false;
-              setBusy(false);
+      /*
+        A-6.10, Z3 / REQ-043: Ein Timer ohne Aufgabe fragt den **Dienst**, wie lange er läuft — nicht die Anzeige.
+        Die Anzeige zählt ab dem Augenblick, in dem das Fenster den Start erfuhr; der Dienst zählt ab dem auf die
+        Sekunde gekürzten Beginn und bucht auch so. Wer beim Klick die Anzeige las, sah „unter einer Sekunde“, wo
+        der Dienst schon eine Sekunde hatte — und stoppte ohne Dialog, also ohne Leistungsfeld (REQ-043, Bericht „Ursache“).
+      */
+      setBusy(true);
+      void getRunningTimer()
+        .then((view) => {
+          setBusy(false);
+          if (view === null || view.entry.todoId !== null) {
+            refresh();
+            return;
+          }
+          const seconds = view.elapsedSeconds;
+          const plan = planUnassignedStop({ elapsedSeconds: seconds, exceedsBookingLimit: exceedsBookingLimit(seconds), promptOnTimerStop });
+          if (plan.kind === "end-question") {
+            openStopDialog(current, true, false);
+          } else if (plan.kind === "direct") {
+            directStopPending.current = true;
+            setBusy(true);
+            void performStop(current.entry.note)
+              .catch((cause: unknown) => toasts.failure(timerTexts().stopFailed, errorMessage(cause), isServiceError(cause)))
+              .finally(() => {
+                directStopPending.current = false;
+                setBusy(false);
+              });
+          } else {
+            setAssignOpen({
+              mode: "stop",
+              seconds,
+              endedAt: secondsAfter(view.entry.startedAt, seconds),
+              note: view.entry.note,
+              askForNote: plan.askForNote,
             });
-        }
-        return;
-      }
-      setAssignOpen({
-        mode: "stop",
-        seconds,
-        endedAt: secondsAfter(current.entry.startedAt, seconds),
-        note: current.entry.note,
-        askForNote: promptOnTimerStop,
-      });
+          }
+        })
+        .catch((cause: unknown) => {
+          setBusy(false);
+          toasts.failure(timerTexts().stopFailed, errorMessage(cause), isServiceError(cause));
+        });
       return;
     }
+    const askEnd = exceedsBookingLimit(elapsedRef.current);
     setBusy(true);
     void getTodo(current.entry.todoId)
       .then(({ todo }) => {
@@ -909,7 +928,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
         {...(assignOpen?.mode === "stop" ? { note: assignOpen.note } : {})}
         askForNote={assignOpen?.mode === "stop" && assignOpen.askForNote}
         onSubmit={(parts) => (assignOpen?.mode === "stop" ? submitStopAssignment(parts, assignOpen.endedAt) : submitRunningAssignment(parts))}
-        {...(assignOpen?.mode === "stop" ? { onLater: () => stopForLater(assignOpen.endedAt, assignOpen.note) } : {})}
+        {...(assignOpen?.mode === "stop" ? { onLater: (note: ForeignText) => stopForLater(assignOpen.endedAt, note) } : {})}
         onCancel={() => setAssignOpen(null)}
         onAlreadyAssigned={() => setAssignOpen(null)}
       />
