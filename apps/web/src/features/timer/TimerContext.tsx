@@ -26,7 +26,7 @@ import type { AssignmentPart, AssignmentTarget } from "./api";
 import { getTodo } from "../todos/api";
 import { FormDialog, TextField } from "../../shared/ui/FormDialog";
 import { NoteField } from "../../shared/ui/NoteField";
-import { planUnassignedStop } from "./stopPlan";
+import { startUnassignedStop } from "./stopPlan";
 import {
   calendarDayOf,
   formatDateTime,
@@ -428,7 +428,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
 
   const requestStop = useCallback(() => {
     const current = runningRef.current;
-    if (current === null || directStopPending.current || busy || stopOpen || conflict !== null) return;
+    if (current === null || directStopPending.current || busy || stopOpen || assignOpen !== null || conflict !== null) return;
     if (current.entry.todoId === null) {
       /*
         A-6.10, Z3 / REQ-043: Ein Timer ohne Aufgabe fragt den **Dienst**, wie lange er läuft — nicht die Anzeige.
@@ -436,41 +436,25 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
         Sekunde gekürzten Beginn und bucht auch so. Wer beim Klick die Anzeige las, sah „unter einer Sekunde“, wo
         der Dienst schon eine Sekunde hatte — und stoppte ohne Dialog, also ohne Leistungsfeld (REQ-043, Bericht „Ursache“).
       */
-      setBusy(true);
-      void getRunningTimer()
-        .then((view) => {
-          setBusy(false);
-          if (view === null || view.entry.todoId !== null) {
-            refresh();
-            return;
-          }
-          const seconds = view.elapsedSeconds;
-          const plan = planUnassignedStop({ elapsedSeconds: seconds, exceedsBookingLimit: exceedsBookingLimit(seconds), promptOnTimerStop });
-          if (plan.kind === "end-question") {
-            openStopDialog(current, true, false);
-          } else if (plan.kind === "direct") {
-            directStopPending.current = true;
-            setBusy(true);
-            void performStop(current.entry.note)
-              .catch((cause: unknown) => toasts.failure(timerTexts().stopFailed, errorMessage(cause), isServiceError(cause)))
-              .finally(() => {
-                directStopPending.current = false;
-                setBusy(false);
-              });
-          } else {
-            setAssignOpen({
-              mode: "stop",
-              seconds,
-              endedAt: secondsAfter(view.entry.startedAt, seconds),
-              note: view.entry.note,
-              askForNote: plan.askForNote,
-            });
-          }
-        })
-        .catch((cause: unknown) => {
-          setBusy(false);
-          toasts.failure(timerTexts().stopFailed, errorMessage(cause), isServiceError(cause));
-        });
+      void startUnassignedStop({
+        pending: directStopPending,
+        lookup: getRunningTimer,
+        promptOnTimerStop,
+        exceedsBookingLimit,
+        setBusy,
+        stopDirectly: () => performStop(current.entry.note),
+        openEndQuestion: () => openStopDialog(current, true, false),
+        openAssign: (view, askForNote) =>
+          setAssignOpen({
+            mode: "stop",
+            seconds: view.elapsedSeconds,
+            endedAt: secondsAfter(view.entry.startedAt, view.elapsedSeconds),
+            note: view.entry.note,
+            askForNote,
+          }),
+        refresh,
+        fail: (cause) => toasts.failure(timerTexts().stopFailed, errorMessage(cause), isServiceError(cause)),
+      });
       return;
     }
     const askEnd = exceedsBookingLimit(elapsedRef.current);
@@ -502,7 +486,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
         setBusy(false);
         toasts.failure(timerTexts().stopFailed, errorMessage(cause), isServiceError(cause));
       });
-  }, [busy, conflict, openStopDialog, performStop, promptOnTimerStop, refresh, stopOpen, toasts]);
+  }, [assignOpen, busy, conflict, openStopDialog, performStop, promptOnTimerStop, refresh, stopOpen, toasts]);
 
   const confirmStop = useCallback(() => {
     const current = runningRef.current;
