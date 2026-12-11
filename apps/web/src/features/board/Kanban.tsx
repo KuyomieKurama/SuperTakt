@@ -48,6 +48,24 @@ import { Foreign } from "../../shared/ui/Foreign";
  * Vorgeschichte: `docs/decisions/board.md`.
  */
 
+/**
+ * Zeigt die Karte ihren Status? (REQ-045, F1)
+ *
+ * Nein nur dann, wenn die Spalte nach **genau einem** Status filtert **und** ihr Name dem
+ * Statusnamen der Karte entspricht (getrimmt, ohne Groß-/Kleinschreibung): Dann sagt die
+ * Spaltenzugehörigkeit dasselbe. In jedem anderen Fall — kein Statusfilter, mehrere Status,
+ * abweichender Name — bleibt der Status als Chip in der Metazeile erkennbar. Eine reine
+ * Anzeigefunktion: Sie liest nur Werte, die `BoardColumn` ohnehin hat.
+ */
+export function cardShowsStatus(
+  columnStatusCount: number,
+  columnName: string,
+  statusName: string,
+): boolean {
+  if (columnStatusCount !== 1) return true;
+  return columnName.trim().toLowerCase() !== statusName.trim().toLowerCase();
+}
+
 export interface KanbanTagRef {
   readonly label: ForeignText;
   readonly path?: readonly ForeignText[];
@@ -148,6 +166,12 @@ export interface KanbanCardProps {
    * Augenblick, und es läuft ein Zeitgeber statt einem je Spalte.
    */
   readonly today: CalendarDay;
+  /**
+   * Der Status steht als Chip in der Metazeile (REQ-045, F1). Vorgabe `true`: Wer nichts sagt,
+   * bekommt die Karte wie bisher mit Status. `BoardColumn` schaltet ihn nur ab, wenn die
+   * Spalte ihn schon nennt (`cardShowsStatus`).
+   */
+  readonly showStatus?: boolean;
   /** Die Karte lässt sich ziehen (es gibt mindestens eine andere Spalte mit Ablage-Aktion). */
   readonly draggable?: boolean;
   readonly dragging?: boolean;
@@ -166,6 +190,7 @@ export function KanbanCard({
   onHighlight,
   highlighted = false,
   today,
+  showStatus = true,
   draggable = false,
   dragging = false,
   onDragStart,
@@ -177,7 +202,10 @@ export function KanbanCard({
   const cardFlagState = doneFlagState(card.done, card.reactivated === true);
   const others = card.appearance?.otherColumns ?? [];
   const hasExportSummary = Object.values(card.exportSummary).some((count) => count > 0);
-  const showFoot = card.noEvidence !== true && (hasExportSummary || (card.trackedSeconds ?? 0) > 0);
+  /* Export-Streifen und Zeit entfallen bei `noEvidence` wie bisher; die Fußzeile selbst steht
+     immer da, weil der Start-/Stopp-Knopf immer da ist (REQ-045). */
+  const showExport = card.noEvidence !== true && hasExportSummary;
+  const showTracked = card.noEvidence !== true && (card.trackedSeconds ?? 0) > 0;
 
   return (
     <article
@@ -213,18 +241,35 @@ export function KanbanCard({
         : {})}
     >
       <div className="kcard__main">
-        <h4 className="kcard__title">
-          <button type="button" className="kcard__open" onClick={onOpen}>
-            <Foreign value={card.title} />
-          </button>
-        </h4>
-
-        <div className="kcard__tags">
+        {/* Kopfzeile: Nummer links, Menü rechts. Sie steht auch ohne Nummer da, damit der Titel auf
+            allen Karten gleich hoch beginnt und das Menü immer an derselben Stelle sitzt (REQ-045, F7). */}
+        <div className="kcard__head">
           {card.callNumber !== null ? (
             <span className="kcard__call mono">
               <Foreign value={card.callNumber} />
             </span>
           ) : null}
+          <Menu
+            trigger={<Icon name="more-horizontal" size={16} />}
+            triggerLabel={text.cardActions(foreignText(card.title))}
+            triggerClassName="kcard__menu"
+            align="end"
+            entries={entries}
+          />
+        </div>
+
+        <h4 className="kcard__title">
+          <button
+            type="button"
+            className="kcard__open"
+            title={foreignText(card.title)}
+            onClick={onOpen}
+          >
+            <Foreign value={card.title} />
+          </button>
+        </h4>
+
+        <div className="kcard__tags">
           {cardFlagState === "open" ? (
             <span className="visually-hidden">{labels().doneFlag[cardFlagState]}</span>
           ) : (
@@ -233,20 +278,27 @@ export function KanbanCard({
               {labels().doneFlag[cardFlagState]}
             </span>
           )}
-          {/*
-            Die dritte Marke, und sie ist die einzige, die **fehlen** darf: Ein
-            Todo ohne Frist hat keinen dieser Zustände (A-19.5). Damit trägt die
-            Mehrzahl der Karten weiterhin zwei Marken und nicht drei — die
-            Auflage, unter der T-144 die dritte Sorte überhaupt für tragbar
-            hält.
-          */}
-          <DeadlineFlag dueDate={card.dueDate} today={today} className="kcard__deadline" />
-          {/* Der Name steht bei **jeder** Priorität an der Karte: Der Streifen links ist Zierde,
-              Farbe nie das einzige Merkmal (REQ-038 P3, SC 1.4.1). Der Pfeil bleibt bei Gewicht > 0. */}
+          {/* Der Name steht bei **jeder** Priorität an der Karte: Der Balken links ist Zierde,
+              Farbe nie das einzige Merkmal (REQ-038 P3, SC 1.4.1). Der Punkt trägt die Farbe, der
+              Pfeil bleibt bei Gewicht > 0. */}
           {card.priority !== undefined ? (
             <span className={cx("kcard__priority", card.priority.weight <= 0 && "kcard__priority--plain")}>
+              <span className="kcard__prio-dot" aria-hidden />
               {card.priority.weight > 0 ? <Icon name="arrow-up" size={12} /> : null}
               <Foreign value={card.priority.name} />
+            </span>
+          ) : null}
+          {/*
+            Die Frist darf fehlen: Ein Todo ohne Frist hat keinen dieser Zustände (A-19.5).
+          */}
+          <DeadlineFlag dueDate={card.dueDate} today={today} className="kcard__deadline" />
+          {/* Der Status, sichtbar und nicht anklickbar: geändert wird er in S-02 und S-03. Er steht nur
+              dort, wo die Spalte ihn nicht schon nennt (REQ-045, F1). */}
+          {showStatus ? (
+            <span className="kcard__status">
+              <span className="visually-hidden">{text.status}: </span>
+              <Icon name="square" size={10} />
+              <Foreign className="kcard__status-value" value={card.statusName} />
             </span>
           ) : null}
           <TodoTagsCell count={card.tagCount ?? card.tags.length} tags={card.tags.map(tag => ({ name: tag.label, path: tag.path ?? [], color: tag.color ?? null }))} open={tagsOpen} onOpenChange={setTagsOpen} />
@@ -266,49 +318,32 @@ export function KanbanCard({
           </button>
         ) : null}
 
-        {showFoot ? (
-          <div className="kcard__foot">
-            {hasExportSummary ? <ExportSummaryStrip summary={card.exportSummary} /> : null}
-            {(card.trackedSeconds ?? 0) > 0 ? (
+        <div className="kcard__foot">
+          {showExport ? <ExportSummaryStrip summary={card.exportSummary} hints /> : null}
+          <div className="kcard__actions">
+            {showTracked ? (
               <span className="kcard__tracked tabular">
                 <Icon name="clock" size={13} />
                 {card.trackedDisplay}
               </span>
             ) : null}
+            <IconButton
+              /* A-5.6 bleibt: Der Timer laesst sich weiterhin von der Karte aus
+                 starten. E-030, Befund C-17: Der Timer wird gestartet, nicht der
+                 Bereich. */
+              className="kcard__timer"
+              label={
+                card.timerRunning
+                  ? text.stopTimer(quotedName(card.title))
+                  : text.startTimer(quotedName(card.title))
+              }
+              icon={card.timerRunning ? "square" : "play"}
+              size="sm"
+              variant={card.timerRunning ? "danger" : "secondary"}
+              onClick={onToggleTimer}
+            />
           </div>
-        ) : null}
-
-        {/* Der Status, sichtbar und nicht anklickbar: Auf dem Board gibt es
-            ihn zu sehen, geaendert wird er in S-02 und S-03. Das Kartenmenue
-            fuehrt dorthin. */}
-        <p className="kcard__status">
-          <span className="kcard__status-label">{text.status}</span>
-          <Foreign className="kcard__status-value" value={card.statusName} />
-        </p>
-      </div>
-
-      <div className="kcard__actions">
-        <IconButton
-          /* A-5.6 bleibt: Der Timer laesst sich weiterhin von der Karte aus
-             starten. E-030, Befund C-17: Der Timer wird gestartet, nicht der
-             Bereich. */
-          label={
-            card.timerRunning
-              ? text.stopTimer(quotedName(card.title))
-              : text.startTimer(quotedName(card.title))
-          }
-          icon={card.timerRunning ? "square" : "play"}
-          size="sm"
-          variant={card.timerRunning ? "danger" : "secondary"}
-          onClick={onToggleTimer}
-        />
-        <Menu
-          trigger={<Icon name="more-horizontal" size={16} />}
-          triggerLabel={text.cardActions(foreignText(card.title))}
-          triggerClassName="kcard__menu"
-          align="end"
-          entries={entries}
-        />
+        </div>
       </div>
     </article>
   );
@@ -343,6 +378,12 @@ export interface KanbanColumnProps {
   readonly drop?: ColumnDropState;
   /** Kennung der Spalte, für den Fokus nach dem Verschieben. */
   readonly columnId?: string;
+  /**
+   * Farbe des Statuspunkts im Kopf (REQ-045, F2): neutral, „nur Erledigte“ (`done`) oder
+   * „die Regel trifft nichts“ (`warning`). Der Punkt ist Zierde (`aria-hidden`); die Aussage steht
+   * als Text im Zähler, in der Warnzeile und auf den Karten.
+   */
+  readonly tone?: "neutral" | "done" | "warning";
 }
 
 /**
@@ -371,6 +412,7 @@ export function KanbanColumn({
   dropSummary,
   drop,
   columnId,
+  tone = "neutral",
 }: KanbanColumnProps) {
   const text = boardTexts();
   const full = total ?? count;
@@ -416,6 +458,7 @@ export function KanbanColumn({
     >
       <header className="kcolumn__head">
         <div className="kcolumn__heading">
+          <span className={cx("kcolumn__dot", tone !== "neutral" && `kcolumn__dot--${tone}`)} aria-hidden />
           <h3 className="kcolumn__title">
             <Foreign value={title} />
           </h3>
@@ -460,19 +503,15 @@ export function KanbanColumn({
                 ? text.dropNone
                 : text.dropOrigin}
           </span>
+          {/* Was beim Ablegen geschieht, steht nur während des Ziehens da (REQ-045) — dauerhaft
+              steht es im Regelformular und im Dialog „Verschieben nach …“. */}
+          {drop.kind === "target" && dropSummary !== undefined ? (
+            <span className="kcolumn__drop-what">{dropSummary}</span>
+          ) : null}
         </div>
       )}
-      {rule === undefined && dropSummary === undefined ? null : (
-        <div className="kcolumn__rule">
-          {rule}
-          {dropSummary === undefined ? null : (
-            <p className="kcolumn__drop-summary">
-              <Icon name="drag" size={12} />
-              <span>{dropSummary}</span>
-            </p>
-          )}
-        </div>
-      )}
+      {/* Die Regel steht nur im Fehlerfall da (REQ-045, F3): ohne Bedingung, leerer Ordner. */}
+      {rule === undefined ? null : <div className="kcolumn__rule">{rule}</div>}
       <div className="kcolumn__body">{children}</div>
     </section>
   );

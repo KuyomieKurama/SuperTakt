@@ -510,10 +510,12 @@ export function BoardSection() {
 
         <SubHeading>Was auf einer Karte steht</SubHeading>
         <p className="section__lead">
-          Call-Nummer, Erledigt-Kennzeichen, Titel, das Etikett für Mehrfachvorkommen, Tags mit
-          Ordnerpfad, die Zusammenfassung der Exportstände, die erfasste Zeit — und der{" "}
-          <strong>Status</strong>. Der steht dort, weil er sonst auf dem Board nirgends mehr
-          vorkäme: Er ist seit E-054 keine Spalte mehr, aber er ist nicht abgeschafft.
+          Call-Nummer und Menü in der Kopfzeile, darunter der Titel, dann die Metazeile mit
+          Erledigt-Kennzeichen, Priorität, Frist, <strong>Status</strong> und Tags, das Etikett
+          für Mehrfachvorkommen und die Fußzeile mit den Exportständen, der erfassten Zeit und dem
+          Timer. Der Status steht dort, wo die Spalte ihn nicht schon nennt: Er ist seit E-054
+          keine Spalte mehr, aber er ist nicht abgeschafft. Nur wenn eine Spalte genau einen Status
+          filtert und genauso heißt, entfällt er (REQ-045).
         </p>
       </Card>
 

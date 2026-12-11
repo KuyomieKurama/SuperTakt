@@ -467,7 +467,7 @@ export function BoardScreen() {
   const text = boardTexts();
 
   return (
-    <section className="screen">
+    <section className="screen screen--board">
       {/*
         Nur noch das **Verhalten** (T-181, ST-05). Die Definition steht im
         Einrichtungsdialog, dort, wo eine Spalte entsteht; hier steht die
@@ -477,11 +477,10 @@ export function BoardScreen() {
         eine Spalte eine Regel ist und Ziehen nur dort wirkt, wo der Benutzer
         eine Ablage-Aktion eingestellt hat (A-5.2 wieder, REQ-038; E-054 bleibt).
 
-        Was die haeufigere Frage beantwortet — „warum steht **diese** Karte
-        **hier**" —, ist die `RuleSummary` unter jedem Spaltenkopf. Sie ist
-        seit T-181 als Definition der Spalte gezeichnet und nicht mehr als
-        Fussnote: `.kcolumn__head` ohne Trennlinie, `.rule-summary` in
-        `--text-secondary` (`components.css`).
+        Warum **diese** Karte **hier** steht, sagt die Regel der Spalte. Seit
+        REQ-045 steht sie nicht mehr dauerhaft unter dem Kopf, sondern im
+        Regelformular (Spaltenmenue); unter dem Kopf bleibt nur die Warnzeile
+        einer Regel, die nichts trifft (`.kcolumn__rule`).
       */}
       <ScreenHeader
         title={text.screenTitle}

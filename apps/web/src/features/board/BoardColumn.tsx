@@ -8,7 +8,7 @@ import { describeDropAction, hasDropAction } from "../../lib/dropAction";
 import type { MenuEntry } from "../../shared/ui/Menu";
 import { Button, EmptyState } from "../../shared/ui/Primitives";
 import { RuleSummary } from "../structure/RuleSummary";
-import { quotedName } from "../../lib/foreign";
+import { foreignText, quotedName } from "../../lib/foreign";
 import { formatDuration } from "../../lib/format";
 import {
   axesOf,
@@ -19,7 +19,13 @@ import {
   type RuleReach,
 } from "../../lib/poolRule";
 import type { BoardColumnView } from "./api";
-import { KanbanCard, KanbanColumn, type ColumnDropState, type KanbanCardData } from "./Kanban";
+import {
+  cardShowsStatus,
+  KanbanCard,
+  KanbanColumn,
+  type ColumnDropState,
+  type KanbanCardData,
+} from "./Kanban";
 import { boardTexts } from "./texts";
 
 /**
@@ -161,12 +167,19 @@ export function BoardColumn({
       count={view.todos.length}
       total={view.total}
       doneCount={doneCount}
-      rule={
-        <RuleSummary
-          description={description}
-          reach={reach}
-          emptyText={boardTexts().ruleEmpty}
-        />
+      {...(reach.kind === "reachable"
+        ? {}
+        : {
+            rule: (
+              <RuleSummary
+                description={description}
+                reach={reach}
+                emptyText={boardTexts().ruleEmpty}
+              />
+            ),
+          })}
+      tone={
+        column.completion === "done" ? "done" : reach.kind !== "reachable" ? "warning" : "neutral"
       }
       entries={entries}
       {...(isTarget ? { dropSummary: boardTexts().dropSummary(describeDropAction(column.dropAction, dropNames)) } : {})}
@@ -215,6 +228,11 @@ export function BoardColumn({
               })}
               highlighted={highlighted === todo.id}
               today={today}
+              showStatus={cardShowsStatus(
+                column.statusIds.length,
+                foreignText(column.name),
+                foreignText(statusName(todo)),
+              )}
               draggable={canMove}
               dragging={drag?.todoId === todo.id && drag.fromColumnId === column.id}
               onDragStart={() => onDragStart(todo, column.id)}

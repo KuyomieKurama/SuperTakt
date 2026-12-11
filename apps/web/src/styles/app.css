@@ -4348,9 +4348,9 @@ body:has(.scrim) .toast {
 .board {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: clamp(21rem, 28vw, 28rem);
+  grid-auto-columns: var(--board-column-width);
   justify-content: start;
-  gap: var(--space-3);
+  gap: var(--board-column-gap);
   align-items: start;
   overflow-x: auto;
   padding-bottom: var(--space-3);
@@ -5204,10 +5204,7 @@ body:has(.scrim) .toast {
 :root[data-design-theme="clear"] .nav__badge { border-radius: var(--radius-sm); }
 :root[data-design-theme="clear"] .stat { min-width: 0; }
 :root[data-design-theme="clear"] .stat__label { font-size: var(--text-base); font-weight: var(--weight-medium); letter-spacing: normal; text-transform: none; }
-:root[data-design-theme="clear"] .card,
-:root[data-design-theme="clear"] .kcard:where(:not(.kcard--running, .kcard--linked, .kcard--reactivated)) { border-color: var(--border-subtle); box-shadow: var(--shadow-none); }
-:root[data-design-theme="clear"] .kcard:hover { border-color: var(--border-strong); }
-:root[data-design-theme="clear"] .kcard:focus-within { border-color: var(--border-accent); }
+:root[data-design-theme="clear"] .card { border-color: var(--border-subtle); box-shadow: var(--shadow-none); }
 /* SuperTakt — Arbeitslisten und Kennzahlen mit unterschiedlichem Gewicht (A-21.2). */
 :root[data-design-theme="clear"] .nav__section-start {
   margin-block-start: var(--space-5);
@@ -5542,31 +5539,48 @@ body:has(.scrim) .toast {
 .priority-settings { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
 .priority-settings li { display: flex; align-items: center; gap: var(--space-3); padding-block: var(--space-2); border-bottom: 1px solid var(--border-subtle); flex-wrap: wrap; }
 
-.kcard__priority { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--accent-text); font-size: var(--text-xs); }
 
-
-/* A-27.9: gemeinsame Werkzeugleiste und lesbare Kanban-Spalten. */
+/* A-27.9: gemeinsame Werkzeugleiste und lesbare Kanban-Spalten.
+   REQ-045: Die Leiste ist eine Zeile ohne eigenen Kasten — links die Auswahl mit dem Etikett neben
+   dem Feld, rechts der Zustand. Beide Gruppen sind gleich hoch und mittig (`kanban-layout.spec`). */
 .board__filters {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--bg-surface);
-  margin-block-end: var(--space-3);
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
 }
-.board__filter-fields { display: flex; flex: 1 1 0; align-items: end; gap: var(--space-3); min-inline-size: 0; }
-.board__filter-fields > .field { flex: 0 1 10rem; min-inline-size: 10rem; }
-.board__stamp { flex: 0 1 auto; margin: 0; color: var(--text-muted); font-size: var(--text-sm); line-height: var(--leading-normal); }
-.board__filter-actions { display: flex; flex: 0 1 auto; align-self: end; align-items: center; gap: var(--space-3); margin-block-end: 0.25rem; margin-inline-start: auto; }
+.board__filter-fields {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-inline-size: 0;
+  min-block-size: var(--control-height-md);
+}
+.board__filter-fields > .field {
+  flex: 0 1 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+}
+.board__filter-fields > .field .field__label { white-space: nowrap; }
+/* Die Breite gehoert dem Feld, nicht dem Etikett: bei 13 rem verlore „Prioritaet: wichtigste zuerst“ sein Ende. */
+.board__filter-fields > .field:nth-of-type(1) .select { inline-size: 13rem; }
+.board__filter-fields > .field:nth-of-type(2) .select { inline-size: 16rem; }
+.board__stamp { flex: 0 1 auto; margin: 0; color: var(--text-muted); font-size: var(--text-xs); line-height: var(--leading-normal); }
+.board__filter-actions {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: var(--control-height-md);
+  margin-inline-start: auto;
+}
 .board--single { grid-auto-columns: min(100%, 42rem); }
-.board .kcolumn__head { padding: var(--space-3); }
-.board .kcolumn__title { font-size: var(--text-base); text-transform: none; letter-spacing: normal; }
-.board .kcolumn__body { padding: var(--space-3); gap: var(--space-3); }
-.board .kcard { padding: var(--board-card-padding-y) var(--space-3); }
-.board .kcard__title { font-size: var(--text-base); line-height: 1.5; }
+
+/* Kanban-Seite (REQ-045, F10): Der dunklere Seitenton gilt nur auf diesem Bildschirm. */
+.screen--board { background-color: var(--board-page-bg); }
 
 /* ==================================================================== */
 /* REQ-038: Prioritaetsfarbe (P3) und Ziehen mit Ablage-Aktion (D2)     */
@@ -5592,24 +5606,9 @@ body:has(.scrim) .toast {
 [data-tag-color="magenta"] { --tag-current: var(--prio-magenta); }
 [data-tag-color="purple"] { --tag-current: var(--prio-purple); }
 
-/* Inhalt aller Boardkarten beginnt ab 16px, auch ohne Balken: Karten mit und ohne
-   Prioritaet sitzen so auf derselben Linie. */
-.board .kcard { padding-inline-start: var(--board-card-padding-inline-start); }
-.board .kcard--running { padding-inline-start: calc(var(--board-card-padding-inline-start) - 2px); }
-
-/* Der Balken ist Zierde: Der Name der Prioritaet steht immer an der Karte
-   (`.kcard__priority`), Farbe ist nie das einzige Merkmal (SC 1.4.1). */
-.kcard[data-priority-color]::before {
-  content: "";
-  position: absolute;
-  inset-block: var(--prio-bar-inset-block);
-  inset-inline-start: var(--prio-bar-inset-inline);
-  inline-size: var(--prio-bar-width);
-  border-radius: var(--prio-bar-radius);
-  background-color: var(--prio-current);
-  pointer-events: none;
-}
-.kcard__priority--plain { color: var(--text-secondary); }
+/* Der Inhalt aller Boardkarten beginnt bei 16px (`--board-card-padding-inline-start`), auch ohne
+   Balken: Karten mit und ohne Prioritaet sitzen so auf derselben Linie. Der Balken selbst ist der
+   Kartenhintergrund (`components.css`, `.kcard[data-priority-color]`). */
 
 /* Farbfeld in der Prioritaetenliste (aria-hidden; der Farbname steht als Text daneben). */
 .priority-swatch {
@@ -5688,12 +5687,15 @@ body:has(.scrim) .toast {
   justify-content: center;
   gap: var(--space-2);
   min-block-size: var(--drop-band-min-height);
+  flex-wrap: wrap;
   padding: var(--space-1) var(--space-3);
-  background-color: var(--bg-subtle);
+  background-color: var(--board-column-bg);
   color: var(--text-muted);
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
 }
+/* Was beim Ablegen geschieht — nur waehrend des Ziehens, in einer eigenen Zeile des Bands. */
+.kcolumn__drop-what { flex: 1 1 100%; min-inline-size: 0; text-align: center; font-weight: var(--weight-normal); overflow-wrap: anywhere; }
 .kcolumn--drop-ok { outline: 2px dashed var(--border-accent); outline-offset: -2px; }
 .kcolumn--drop-ok .kcolumn__drop { background-color: var(--accent-bg-subtle); color: var(--accent-text); }
 .kcolumn--drop-over { outline-style: solid; }
@@ -5710,10 +5712,12 @@ body:has(.scrim) .toast {
 .kcolumn__drop-summary > span { min-inline-size: 0; overflow-wrap: anywhere; }
 .detail__deadline-time { margin-block-start: var(--space-2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 @media (max-width: 1120px) {
-  .board { grid-auto-columns: min(85vw, 24rem); }
+  .board { grid-auto-columns: min(85vw, 21.25rem); }
   .board--single { grid-auto-columns: 100%; }
-  .board__filter-fields > .field { flex: 1 1 10rem; min-inline-size: 0; }
-  .board__filter-actions { flex: 1 1 100%; margin-block-end: 0; margin-inline-start: 0; }
+  .board__filter-fields > .field:nth-of-type(n) { flex: 1 1 15rem; min-inline-size: 0; }
+  .board__filter-fields > .field:nth-of-type(2) { flex-basis: 19rem; }
+  .board__filter-fields > .field:nth-of-type(n) .select { inline-size: 100%; }
+  .board__filter-actions { flex: 1 1 100%; margin-inline-start: 0; }
 }
 
 /* Groups of the global search by kind of hit (C-22, T-393 K-9/K-10). */
@@ -5737,7 +5741,12 @@ body:has(.scrim) .toast {
   .chip__dot,
   .todo-tags__dot,
   .combobox__option-dot,
-  .tag-swatch {
+  .tag-swatch,
+  .kcard__prio-dot,
+  .kcolumn__dot {
     background-color: CanvasText;
   }
+  /* Ohne Spaltenrahmen und mit Hintergrundbalken traegt hier die Kontur die Grenze. */
+  .kcolumn { border: 1px solid CanvasText; }
+  .kcard[data-priority-color] { border-inline-start-width: var(--prio-bar-width); border-inline-start-color: CanvasText; }
 }
