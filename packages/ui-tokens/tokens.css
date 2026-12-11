@@ -134,9 +134,12 @@
   --prio-bar-radius: var(--radius-pill);
   --board-card-padding-inline-start: var(--space-4);
   /* Kanban-Schichtung (REQ-045, REQ-046): Hell verweist pixelgleich auf die vorhandenen semantischen
-     Theme-Token. Die beiden Dunkelbloecke weiter unten ersetzen ausschliesslich die drei Flaechenstufen durch
-     Mischungen aus den aktiven Theme-Token; damit bleiben alle Dunkelpaletten inklusive Cybr entkoppelt, ohne
-     feste Board-Farbwerte und ohne Anpassung einer Theme-Datei. */
+     Theme-Token (REQ-047, unveraendert). Die beiden Dunkelbloecke weiter unten ersetzen Flaechen, Rand und Trennlinie
+     durch Mischungen aus den aktiven Theme-Token (REQ-046 R3): Die Stufen kommen zuerst aus `--bg-surface` und
+     `--bg-canvas` und behalten so den Farbton der Palette (Cybr tiefblau, Dracula/Rainbow violett, Nord eisblau);
+     `--text-primary` und `--border-accent` heben nur so weit an, wie die Mindeststufen (kanban-theme.spec) und die
+     4,5:1 der gedaempften Schrift (`pnpm contrast`, Catppuccin Frappe) verlangen. Der Rand ist ein duenner Akzentrand
+     (18 %), unter dem Zeiger staerker (34 %). Keine festen Board-Farbwerte, keine Theme-Datei. */
   --board-page-bg: var(--bg-canvas);
   --board-column-bg: var(--bg-subtle);
   --board-card-bg: var(--bg-surface);
@@ -432,9 +435,12 @@
     --bg-hover: #1f2a3e;
     --bg-active: #27344a;
     --bg-selected: #16294a;
-    --board-column-bg: color-mix(in srgb, var(--text-primary) 4%, var(--bg-canvas));
-    --board-card-bg: color-mix(in srgb, var(--text-primary) 8%, var(--bg-canvas));
-    --board-card-hover-bg: color-mix(in srgb, var(--text-primary) 9.5%, var(--bg-canvas));
+    --board-column-bg: color-mix(in srgb, var(--text-primary) 3%, color-mix(in srgb, var(--border-accent) 3%, color-mix(in srgb, var(--bg-surface) 50%, var(--bg-canvas))));
+    --board-card-bg: color-mix(in srgb, var(--text-primary) 7%, color-mix(in srgb, var(--border-accent) 3%, color-mix(in srgb, var(--bg-surface) 70%, var(--bg-canvas))));
+    --board-card-hover-bg: color-mix(in srgb, var(--text-primary) 3%, var(--board-card-bg));
+    --board-card-border: color-mix(in srgb, var(--border-accent) 18%, color-mix(in srgb, var(--text-primary) 8%, var(--board-card-bg)));
+    --board-card-border-hover: color-mix(in srgb, var(--border-accent) 34%, color-mix(in srgb, var(--text-primary) 8%, var(--board-card-bg)));
+    --board-divider: var(--board-card-border);
     --bg-scrim: rgba(3, 6, 12, 0.68);
     --bg-disabled: #1a2334;
 
@@ -547,9 +553,12 @@
   --bg-hover: #1f2a3e;
   --bg-active: #27344a;
   --bg-selected: #16294a;
-  --board-column-bg: color-mix(in srgb, var(--text-primary) 4%, var(--bg-canvas));
-  --board-card-bg: color-mix(in srgb, var(--text-primary) 8%, var(--bg-canvas));
-  --board-card-hover-bg: color-mix(in srgb, var(--text-primary) 9.5%, var(--bg-canvas));
+  --board-column-bg: color-mix(in srgb, var(--text-primary) 3%, color-mix(in srgb, var(--border-accent) 3%, color-mix(in srgb, var(--bg-surface) 50%, var(--bg-canvas))));
+  --board-card-bg: color-mix(in srgb, var(--text-primary) 7%, color-mix(in srgb, var(--border-accent) 3%, color-mix(in srgb, var(--bg-surface) 70%, var(--bg-canvas))));
+  --board-card-hover-bg: color-mix(in srgb, var(--text-primary) 3%, var(--board-card-bg));
+  --board-card-border: color-mix(in srgb, var(--border-accent) 18%, color-mix(in srgb, var(--text-primary) 8%, var(--board-card-bg)));
+  --board-card-border-hover: color-mix(in srgb, var(--border-accent) 34%, color-mix(in srgb, var(--text-primary) 8%, var(--board-card-bg)));
+  --board-divider: var(--board-card-border);
   --bg-scrim: rgba(3, 6, 12, 0.68);
   --bg-disabled: #1a2334;
 
@@ -654,9 +663,12 @@
     --text-muted: var(--text-secondary);
     --focus-ring-width: 3px;
   }
-  /* Rand und Trennlinie stehen einmal in `:root` (Mischung aus Textfarbe und Karte); diese Regel steht danach und hebt
-     sie im Kontrastmodus an, in jedem Theme und Modus (REQ-045, REQ-046). */
-  :root {
+  /* Rand und Trennlinie: Hell stehen sie in `:root` (Verweis auf die Theme-Rahmen), Dunkel in den beiden Dunkelbloecken
+     (Mischung aus Akzent, Text und Karte). Diese Regel steht danach und hebt sie im Kontrastmodus an; die Selektorliste
+     entspricht den Dunkelbloecken, damit deren Spezifitaet sie nicht uebersteuert (REQ-045, REQ-046 R3). */
+  :root,
+  :root:not([data-theme="light"]),
+  :root[data-theme="dark"] {
     --board-card-border: var(--border-default);
     --board-divider: var(--border-default);
     --board-card-border-hover: var(--border-strong);
