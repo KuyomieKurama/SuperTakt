@@ -23,7 +23,7 @@ function overlapArea(a: Box, b: Box): number {
 }
 
 test.describe('TP-KANBAN-07 — Kartenmetadaten unter dem Titel in schmaler Spalte', () => {
-  test('Call und Frist stehen unter dem Titel, bleiben in der Karte und eine Karte ohne Call beginnt gleich hoch', async ({ page }) => {
+  test('Call steht über dem Titel, die Frist darunter; beide bleiben in der Karte und eine Karte ohne Call beginnt gleich hoch', async ({ page }) => {
     const run = Date.now();
     const columnName = `E2E-Metazeile-${run}`;
     const tag = await createTag(`E2E-Metazeile-${run}`);
@@ -63,16 +63,18 @@ test.describe('TP-KANBAN-07 — Kartenmetadaten unter dem Titel in schmaler Spal
       expect(columnBox!.width).toBeLessThanOrEqual(273.5);
 
       const main = cardWithCall.locator('.kcard__main');
-      const actions = cardWithCall.locator('.kcard__actions');
+      const menu = cardWithCall.locator('.kcard__menu');
+      const foot = cardWithCall.locator('.kcard__foot');
       const title = cardWithCall.locator('.kcard__title');
       const call = cardWithCall.locator('.kcard__call');
       const deadline = cardWithCall.locator('.kcard__deadline');
       const metadata = cardWithCall.locator('.kcard__title + .kcard__tags');
       await expect(metadata).toBeVisible();
 
-      const [mainBox, actionsBox, titleBox, callBox, deadlineBox, withoutCallCardBox, withoutCallTitleBox] = await Promise.all([
+      const [mainBox, menuBox, footBox, titleBox, callBox, deadlineBox, withoutCallCardBox, withoutCallTitleBox] = await Promise.all([
         main.boundingBox(),
-        actions.boundingBox(),
+        menu.boundingBox(),
+        foot.boundingBox(),
         title.boundingBox(),
         call.boundingBox(),
         deadline.boundingBox(),
@@ -80,7 +82,8 @@ test.describe('TP-KANBAN-07 — Kartenmetadaten unter dem Titel in schmaler Spal
         cardWithoutCall.locator('.kcard__title').boundingBox(),
       ]);
       expect(mainBox).not.toBeNull();
-      expect(actionsBox).not.toBeNull();
+      expect(menuBox).not.toBeNull();
+      expect(footBox).not.toBeNull();
       expect(titleBox).not.toBeNull();
       expect(callBox).not.toBeNull();
       expect(deadlineBox).not.toBeNull();
@@ -89,9 +92,12 @@ test.describe('TP-KANBAN-07 — Kartenmetadaten unter dem Titel in schmaler Spal
 
       for (const mark of [callBox, deadlineBox] as Box[]) {
         expect(mark.x + mark.width).toBeLessThanOrEqual(mainBox!.x + mainBox!.width + 1);
-        expect(overlapArea(mark, actionsBox as Box)).toBeLessThanOrEqual(1);
+        expect(overlapArea(mark, menuBox as Box)).toBeLessThanOrEqual(1);
+        expect(overlapArea(mark, footBox as Box)).toBeLessThanOrEqual(1);
       }
-      expect(callBox!.y).toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height - 1);
+      // REQ-045: Die Nummer steht in der Kopfzeile über dem Titel, auf einer Höhe mit dem Menü.
+      expect(callBox!.y + callBox!.height).toBeLessThanOrEqual(titleBox!.y + 1);
+      expect(Math.abs(callBox!.y + callBox!.height / 2 - (menuBox!.y + menuBox!.height / 2))).toBeLessThanOrEqual(2);
       expect(deadlineBox!.y).toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height - 1);
 
       const withCallTop = titleBox!.y - (await cardWithCall.boundingBox())!.y;

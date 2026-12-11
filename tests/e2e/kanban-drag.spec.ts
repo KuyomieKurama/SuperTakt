@@ -84,14 +84,18 @@ test.describe('D2/D5 — mit der Maus auf eine Spalte mit Ablage-Aktion ziehen',
 
       await gotoBoard(page);
       await expect(boardColumn(page, source).locator('.kcard', { hasText: todo.title })).toBeVisible();
-      // Die Spalte nennt ihre Ablage-Aktion; die ohne Aktion nennt nichts.
-      await expect(boardColumn(page, target)).toContainText('Beim Hineinziehen');
+      // REQ-045: In Ruhe steht keine Ablage-Beschreibung mehr an der Spalte — sie erscheint erst im
+      // Ablageband beim Ziehen (unten) und bleibt im Regelformular.
+      await expect(boardColumn(page, target)).not.toContainText('Beim Hineinziehen');
       await expect(boardColumn(page, noTarget)).not.toContainText('Beim Hineinziehen');
 
       await dragCard(page, todo.title, source, target, async () => {
         // Während des Ziehens: Ziel, Nicht-Ziel und Ausgangsspalte unterscheiden sich im Text (SC 1.4.1).
         await expect(page.locator('.board')).toHaveClass(/board--dragging/);
         await expect(boardColumn(page, target)).toContainText(/Loslassen zum Ablegen|Hier ablegen/);
+        // Die Ziel-Spalte nennt im Band, was beim Ablegen geschieht; die ohne Aktion nennt nichts.
+        await expect(boardColumn(page, target).locator('.kcolumn__drop')).toContainText('Beim Hineinziehen');
+        await expect(boardColumn(page, noTarget).locator('.kcolumn__drop')).not.toContainText('Beim Hineinziehen');
         await expect(boardColumn(page, noTarget)).toContainText('Kein Ablageziel');
         await expect(boardColumn(page, source)).toContainText('Ausgangsspalte');
       });
@@ -275,7 +279,8 @@ test.describe('D1/D8 — Ablage-Aktion im Regelformular', () => {
       await deletePoolByName(column);
       await createPool({ name: column, placement: 'board', requiredTagIds: [tag.id], dropAction: { addTagIds: [tag.id] } });
       await gotoBoard(page);
-      await expect(boardColumn(page, column)).toContainText('Beim Hineinziehen');
+      // REQ-045: Die Beschreibung steht nicht mehr dauerhaft an der Spalte, sondern im Formular.
+      await expect(boardColumn(page, column)).not.toContainText('Beim Hineinziehen');
 
       // Die Aktion über die Oberfläche auf „Erledigt setzen“ ändern: Die Regel verlangt das Tag, das
       // die Aktion nicht mehr setzt — der Dienst meldet es, gespeichert ist trotzdem.
@@ -283,6 +288,7 @@ test.describe('D1/D8 — Ablage-Aktion im Regelformular', () => {
       await page.getByRole('menu').getByRole('menuitem', { name: 'Ablage-Aktion einstellen' }).click();
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
+      await expect(dialog).toContainText('Beim Hineinziehen');
       // Das Tag aus „Tags hinzufügen“ nehmen (nur im Abschnitt „Beim Hineinziehen“, nicht in der Regel).
       await dialog.locator('[data-drop-section] .taginput__chips button').first().click();
       await dialog.getByRole('radio', { name: 'Erledigt setzen' }).check();
@@ -330,8 +336,15 @@ test.describe('P1–P3 — Prioritätsfarbe', () => {
       await expect(colored).toHaveAttribute('data-priority-color', auto.color);
       // Der Name steht an der Karte — Farbe ist nie das einzige Merkmal.
       await expect(colored.locator('.kcard__priority')).toContainText(nameA);
-      const barColor = await colored.evaluate((element) => getComputedStyle(element, '::before').backgroundColor);
-      expect(barColor).not.toBe('rgba(0, 0, 0, 0)');
+      // REQ-045: Der Balken ist der linke Streifen des Kartenhintergrunds über die ganze Höhe, 4 px breit,
+      // in `--prio-current` (kein Pseudoelement mehr).
+      const bar = await colored.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return { image: style.backgroundImage, size: style.backgroundSize, color: style.getPropertyValue('--prio-current') };
+      });
+      expect(bar.image).toContain('linear-gradient');
+      expect(bar.size).toMatch(/^4px 100%$/);
+      expect(bar.color.trim()).not.toBe('');
 
       const zero = boardColumn(page, column).locator('.kcard', { hasText: withZero.title });
       await expect(zero).toHaveAttribute('data-priority-color', 'purple');
@@ -340,7 +353,7 @@ test.describe('P1–P3 — Prioritätsfarbe', () => {
       // Eine Karte ohne Priorität hat keinen Streifen.
       const none = boardColumn(page, column).locator('.kcard', { hasText: plain.title });
       await expect(none).not.toHaveAttribute('data-priority-color', /.+/);
-      expect(await none.evaluate((element) => getComputedStyle(element, '::before').content)).not.toBe('""');
+      expect(await none.evaluate((element) => getComputedStyle(element).backgroundImage)).toBe('none');
 
       // Neu laden: dieselbe Farbe (stabil über Neustarts der Oberfläche).
       await page.reload();
