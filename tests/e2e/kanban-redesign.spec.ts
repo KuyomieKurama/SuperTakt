@@ -113,7 +113,7 @@ test.describe('REQ-045 — Kanban-Redesign', () => {
     }
   });
 
-  test('K8 Hell: die Schichtung folgt den Board-Token, die Karte ist heller als die Spalte', async ({ page }) => {
+  test('K8 Hell: classic behaelt die REQ-045-Referenzwerte aus semantischen Theme-Token', async ({ page }) => {
     const fx = await setup();
     try {
       await page.emulateMedia({ colorScheme: 'light' });
@@ -123,17 +123,27 @@ test.describe('REQ-045 — Kanban-Redesign', () => {
       const card = await cardOf(page, fx.withCall);
       const bg = (selector: string) =>
         page.locator(selector).first().evaluate((el) => getComputedStyle(el).backgroundColor);
-      const want = await resolveColors(page, {
+      const expected = {
+        page: 'rgb(246, 248, 250)',
+        column: 'rgb(239, 242, 246)',
+        card: 'rgb(255, 255, 255)',
+        hover: 'rgb(251, 252, 253)',
+      };
+      const tokens = await resolveColors(page, {
         page: 'var(--board-page-bg)',
         column: 'var(--board-column-bg)',
         card: 'var(--board-card-bg)',
+        hover: 'var(--board-card-hover-bg)',
       });
+      expect(tokens).toEqual(expected);
       const painted = {
         page: await bg('.screen--board'),
         column: await bg('.kcolumn'),
         card: await card.evaluate((el) => getComputedStyle(el).backgroundColor),
       };
-      expect(painted).toEqual({ page: want['page'], column: want['column'], card: want['card'] });
+      expect(painted).toEqual({ page: expected.page, column: expected.column, card: expected.card });
+      await card.hover();
+      await expect.poll(() => card.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(expected.hover);
       expect(luminance(painted.card)).toBeGreaterThan(luminance(painted.column));
     } finally {
       await fx.cleanup();

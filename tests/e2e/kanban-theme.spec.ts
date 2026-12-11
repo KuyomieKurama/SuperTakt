@@ -18,8 +18,10 @@ import {
 /**
  * REQ-046 (T1–T4, T7): Das Board folgt dem gewaehlten Design-Theme.
  *
- *  - Jede Board-Flaeche ist ein Mischung aus den Farb-Token des Themes (`--bg-canvas` und `--text-primary`),
- *    gemessen an der gemalten Oberflaeche (`getComputedStyle`) — keine Hexliste, keine Annahme ueber Prozentwerte.
+ *  - Im Hellmodus bleiben die bestehenden semantischen Theme-Token pixelgleich: Canvas, Subtle, Surface und
+ *    Surface-Alt. Im Dunkelmodus ist jede Board-Flaeche eine Mischung aus den Farb-Token des Themes
+ *    (`--bg-canvas` und `--text-primary`), gemessen an der gemalten Oberflaeche (`getComputedStyle`) — keine
+ *    Hexliste, keine Annahme ueber Prozentwerte.
  *  - Die Schichtung gilt in jedem Theme in jedem seiner Modi, auch bei sehr nahen Flaechenfarben (Cybr).
  *  - Der Wechsel zur Laufzeit (`data-design-theme`, `data-theme`) faerbt das Board sofort um, ohne Neuladen.
  */
@@ -75,11 +77,24 @@ test('T1/T3: in jedem Theme und Modus stammen die Board-Flaechen aus den Theme-T
       const hoverNow = await hoverState(page);
       const hover = hoverNow.card;
       const where = `${theme.id}/${scheme}`;
-      for (const [name, color] of Object.entries({ Seite: layers.page, Spalte: layers.column, Karte: layers.card, Zeiger: hover })) {
-        const m = mixOf(color, canvas, surface, text);
-        if (m.error > MAX_ERROR) problems.push(`${where}: ${name} ${color} ist keine Mischung aus --bg-canvas ${canvas}, --bg-surface ${surface} und --text-primary ${text} (Abstand ${m.error.toFixed(1)})`);
-        if (m.text < -0.01 || m.text > MAX_TEXT_SHARE) problems.push(`${where}: ${name} traegt ${(m.text * 100).toFixed(1)} % Textfarbe`);
-        if (m.surface < -0.01 || m.surface + m.text > 1.01) problems.push(`${where}: ${name} traegt ${(m.surface * 100).toFixed(1)} % Flaeche, ${(m.text * 100).toFixed(1)} % Text`);
+      const expectedLight = await resolveColors(page, {
+        page: 'var(--bg-canvas)',
+        column: 'var(--bg-subtle)',
+        card: 'var(--bg-surface)',
+        hover: 'var(--bg-surface-alt)',
+      });
+      if (scheme === 'light') {
+        const actualLight = { page: layers.page, column: layers.column, card: layers.card, hover };
+        if (JSON.stringify(actualLight) !== JSON.stringify(expectedLight)) {
+          problems.push(`${where}: Hellmodus weicht von Canvas/Subtle/Surface/Surface-Alt ab: ${JSON.stringify(actualLight)} != ${JSON.stringify(expectedLight)}`);
+        }
+      } else {
+        for (const [name, color] of Object.entries({ Seite: layers.page, Spalte: layers.column, Karte: layers.card, Zeiger: hover })) {
+          const m = mixOf(color, canvas, surface, text);
+          if (m.error > MAX_ERROR) problems.push(`${where}: ${name} ${color} ist keine Mischung aus --bg-canvas ${canvas}, --bg-surface ${surface} und --text-primary ${text} (Abstand ${m.error.toFixed(1)})`);
+          if (m.text < -0.01 || m.text > MAX_TEXT_SHARE) problems.push(`${where}: ${name} traegt ${(m.text * 100).toFixed(1)} % Textfarbe`);
+          if (m.surface < -0.01 || m.surface + m.text > 1.01) problems.push(`${where}: ${name} traegt ${(m.surface * 100).toFixed(1)} % Flaeche, ${(m.text * 100).toFixed(1)} % Text`);
+        }
       }
       const r = {
         columnToPage: ratio(layers.column, layers.page),
@@ -87,22 +102,20 @@ test('T1/T3: in jedem Theme und Modus stammen die Board-Flaechen aus den Theme-T
         hoverToCard: ratio(hover, layers.card),
         hoverBorder: ratio(hoverNow.border, layers.cardBorder),
       };
-      table.push(`${where.padEnd(28)} ${r.columnToPage.toFixed(3)} ${r.cardToColumn.toFixed(3)} ${r.hoverToCard.toFixed(3)} ${r.hoverBorder.toFixed(3)}`);
-      if (r.columnToPage < MIN_PAGE_TO_COLUMN) problems.push(`${where}: Spalte/Seite ${r.columnToPage.toFixed(3)} < ${MIN_PAGE_TO_COLUMN}`);
-      if (r.cardToColumn < MIN_COLUMN_TO_CARD) problems.push(`${where}: Karte/Spalte ${r.cardToColumn.toFixed(3)} < ${MIN_COLUMN_TO_CARD}`);
-      if (r.hoverToCard < MIN_HOVER_TO_CARD) problems.push(`${where}: Zeiger/Karte ${r.hoverToCard.toFixed(3)} < ${MIN_HOVER_TO_CARD}`);
-      if (r.hoverBorder < MIN_HOVER_BORDER_STEP) problems.push(`${where}: Rand unter dem Zeiger/Rand ${r.hoverBorder.toFixed(3)} < ${MIN_HOVER_BORDER_STEP}`);
+      table.push(`${where.padEnd(28)} ${r.columnToPage.toFixed(3)} ${r.cardToColumn.toFixed(3)} ${r.hoverToCard.toFixed(3)} ${r.hoverBorder.toFixed(3)} | ${layers.page} | ${layers.column} | ${layers.card} | ${hover}`);
       if (scheme === 'dark') {
+        if (r.columnToPage < MIN_PAGE_TO_COLUMN) problems.push(`${where}: Spalte/Seite ${r.columnToPage.toFixed(3)} < ${MIN_PAGE_TO_COLUMN}`);
+        if (r.cardToColumn < MIN_COLUMN_TO_CARD) problems.push(`${where}: Karte/Spalte ${r.cardToColumn.toFixed(3)} < ${MIN_COLUMN_TO_CARD}`);
+        if (r.hoverToCard < MIN_HOVER_TO_CARD) problems.push(`${where}: Zeiger/Karte ${r.hoverToCard.toFixed(3)} < ${MIN_HOVER_TO_CARD}`);
+        if (r.hoverBorder < MIN_HOVER_BORDER_STEP) problems.push(`${where}: Rand unter dem Zeiger/Rand ${r.hoverBorder.toFixed(3)} < ${MIN_HOVER_BORDER_STEP}`);
         const lum = (c: string) => ratio(c, 'rgb(0,0,0)');
         if (!(lum(layers.page) < lum(layers.column) && lum(layers.column) < lum(layers.card) && lum(layers.card) < lum(hover))) {
           problems.push(`${where}: dunkel verlangt Seite < Spalte < Karte < Zeiger`);
         }
-      } else if (!(ratio(layers.card, 'rgb(0,0,0)') > ratio(layers.column, 'rgb(0,0,0)'))) {
-        problems.push(`${where}: hell verlangt Karte heller als Spalte`);
       }
       // Rand und Trennlinie sind ebenfalls Mischungen aus Theme-Token.
       for (const [name, color] of Object.entries({ Kartenrand: layers.cardBorder, Trennlinie: layers.divider })) {
-        if (mixOf(color, canvas, surface, text).error > MAX_ERROR) problems.push(`${where}: ${name} ${color} stammt nicht aus den Theme-Token`);
+        if (scheme === 'dark' && mixOf(color, canvas, surface, text).error > MAX_ERROR) problems.push(`${where}: ${name} ${color} stammt nicht aus den Theme-Token`);
       }
     }
   }
