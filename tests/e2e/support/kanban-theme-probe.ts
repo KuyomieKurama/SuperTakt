@@ -184,3 +184,66 @@ export function mixOf(
   for (let i = 0; i < 3; i += 1) error = Math.max(error, Math.abs(dc[i]! - (ws * ds[i]! + wt * dx[i]!)));
   return { surface: ws, text: wt, error };
 }
+
+/**
+ * Wie `mixOf`, mit der Akzentfarbe des Themes als vierter Quelle (REQ-046 R3): Ist `color` eine Mischung aus
+ * `canvas`, `surface`, `text` und `accent`? Geliefert werden die Anteile (Ursprung ist `canvas`) und der groesste
+ * Abstand zur Mischung in Farbstufen. Fallen Quellen zusammen (Theme „Lines“: Surface = Canvas), bleibt ihr Anteil
+ * durch die leichte Regularisierung bei 0.
+ */
+export function mixOfAccent(
+  color: string,
+  canvas: string,
+  surface: string,
+  text: string,
+  accent: string,
+): { readonly surface: number; readonly text: number; readonly accent: number; readonly error: number } {
+  const k = parseColor(canvas);
+  const sub = (u: readonly number[]) => [u[0]! - k[0]!, u[1]! - k[1]!, u[2]! - k[2]!];
+  const cols = [sub(parseColor(surface)), sub(parseColor(text)), sub(parseColor(accent))];
+  const dc = sub(parseColor(color));
+  const dot = (u: readonly number[], v: readonly number[]) => u[0]! * v[0]! + u[1]! * v[1]! + u[2]! * v[2]!;
+  const m = cols.map((a, i) => cols.map((b, j) => dot(a, b) + (i === j ? 1 : 0)));
+  const rhs = cols.map((a) => dot(a, dc));
+  // 3x3 Gauss mit Spaltenpivot
+  for (let i = 0; i < 3; i += 1) {
+    let p = i;
+    for (let r = i + 1; r < 3; r += 1) if (Math.abs(m[r]![i]!) > Math.abs(m[p]![i]!)) p = r;
+    [m[i], m[p]] = [m[p]!, m[i]!];
+    [rhs[i], rhs[p]] = [rhs[p]!, rhs[i]!];
+    for (let r = i + 1; r < 3; r += 1) {
+      const f = m[r]![i]! / m[i]![i]!;
+      for (let c = i; c < 3; c += 1) m[r]![c] = m[r]![c]! - f * m[i]![c]!;
+      rhs[r] = rhs[r]! - f * rhs[i]!;
+    }
+  }
+  const w = [0, 0, 0];
+  for (let i = 2; i >= 0; i -= 1) {
+    let s = rhs[i]!;
+    for (let c = i + 1; c < 3; c += 1) s -= m[i]![c]! * w[c]!;
+    w[i] = s / m[i]![i]!;
+  }
+  let error = 0;
+  for (let i = 0; i < 3; i += 1) error = Math.max(error, Math.abs(dc[i]! - (w[0]! * cols[0]![i]! + w[1]! * cols[1]![i]! + w[2]! * cols[2]![i]!)));
+  return { surface: w[0]!, text: w[1]!, accent: w[2]!, error };
+}
+
+/** Farbton (0..360, HSL) einer Farbe; `spread` ist der Abstand zwischen groesstem und kleinstem Kanal (0..255). */
+export function hueOf(color: string): number {
+  const [r, g, b] = parseColor(color).map((v) => v / 255) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  if (d === 0) return 0;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
+export function spreadOf(color: string): number {
+  const [r, g, b] = parseColor(color);
+  return Math.max(r, g, b) - Math.min(r, g, b);
+}
+
+export function hueDistance(a: string, b: string): number {
+  const d = Math.abs(hueOf(a) - hueOf(b)) % 360;
+  return Math.min(d, 360 - d);
+}
