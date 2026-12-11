@@ -91,3 +91,78 @@ Eine Ableitung fuer alle Themes und Modi, nur in `packages/ui-tokens/tokens.css`
 ## 8. Rueckweg
 
 `git revert a4221ba 03c084c` (stellt die Hexwerte, `theme-base.css`, K8/K10 wieder her); alles zurueck mit `git reset --hard ba9d875`. Keine Daten, keine Migration, keine Konfiguration betroffen.
+
+
+## R3 — Cybr-Charakter (Yui-Auflagen A1–A3, letzte Runde D-019)
+
+req_id REQ-046 (R3), req_hash 59ae20525a4f0022 · REQ-047 6d57f9dab8ae2034 bleibt eingehalten · Branch feat/db-encryption · Basis 40ff96c · Commits 5b08ac6 (Test, rot), 9ff04cc (Korrektur), 893cbf6 (Test Kontrastmodus) · kein Push · Baum sauber.
+
+### R3.1 Was geändert wurde
+
+Nur der **Dunkelblock** der Board-Ableitung in `packages/ui-tokens/tokens.css` (beide Dunkelblöcke: Medienblock und `[data-theme="dark"]`), nur Token, keine festen Werte, keine Theme-Datei, Hellblock unverändert (A2).
+
+| Token (dunkel) | vorher (40ff96c) | jetzt |
+|---|---|---|
+| Seite | `--bg-canvas` | `--bg-canvas` (unverändert) |
+| Spalte | 4 % Text in Canvas | 3 % Text in 3 % `--border-accent` in (50 % `--bg-surface` in `--bg-canvas`) |
+| Karte | 8 % Text in Canvas | 7 % Text in 3 % `--border-accent` in (70 % `--bg-surface` in `--bg-canvas`) |
+| Zeiger | 9,5 % Text in Canvas | 3 % Text in Karte |
+| Rand | `--border-subtle` | 18 % `--border-accent` in (8 % Text in Karte) |
+| Rand unter dem Zeiger (A3) | `--border-default` | 34 % `--border-accent` in (8 % Text in Karte) |
+| Trennlinie | `--border-subtle` | = Rand |
+
+Die Stufen kommen jetzt zuerst aus Surface/Canvas (Palettenfarbigkeit bleibt), Text und Akzent heben nur so weit an, wie die Mindeststufen und die 4,5:1 der gedämpften Schrift verlangen. Die Zahlen sind per Simulation über alle 17 Dunkelpaletten gesucht (Mindeststufen mit Luft 1,06/1,07/1,03, `--text-muted`/`-secondary`/`-primary` ≥ 4,5 auf Spalte, Karte, Zeiger) und danach im Browser gemessen. Schärfste Stelle bleibt Catppuccin Frappé (`--text-muted` auf Zeiger 4,61:1).
+
+Zusätzlich (Fund beim Prüfen, kein Scope-Wachstum): Weil die Dunkelblöcke jetzt Rand-Token setzen und `:root[data-theme="dark"]` eine höhere Spezifität hat als das bisherige `:root` im `@media (prefers-contrast: more)`-Block, wäre der Kontrastmodus für Rand und Trennlinie im Dunkelmodus still verloren gegangen. Die Regel nutzt jetzt die Selektorliste `:root, :root:not([data-theme="light"]), :root[data-theme="dark"]` und ist per Test abgesichert (rot, wenn man die Liste zurücknimmt — geprüft).
+
+### R3.2 Tests (kanban-theme.spec.ts, nichts abgesenkt)
+
+* Schwellen unverändert: Spalte/Seite ≥ 1,05, Karte/Spalte ≥ 1,06, Zeiger/Karte ≥ 1,02, Rand-Zeiger/Rand ≥ 1,15, Reihenfolge Seite < Spalte < Karte < Zeiger.
+* Neu (dunkel, alle Themes): jede Fläche ist Mischung aus Canvas, Surface, Text **und `--border-accent`** (Abstand ≤ 2 Stufen), Text ≤ 20 %, Akzent ≤ 12 % je Fläche; Karte behält die Farbigkeit der Palettenfläche (Kanalabstand ≥ 55 %, Cybr ≥ 90 %) und den Farbton (≤ 25°); Rand trägt ≥ 10 % Akzent, Rand unter dem Zeiger ≥ 8 Prozentpunkte mehr.
+* Neu: Quelltext-Test — kein Hex-/rgb-/Namenswert in einer `--board-*`-Farbdeklaration (14 Deklarationen gefunden).
+* Neu: Kontrastmodus-Test (siehe oben).
+* Hell-Zweig unverändert exakt (REQ-047): Seite/Spalte/Karte/Zeiger = `--bg-canvas`/`--bg-subtle`/`--bg-surface`/`--bg-surface-alt`, string-gleich. Die elf hellen Kombinationen sind computed **identisch** zu 40ff96c (Seite, Spalte, Karte, Zeiger, Rand, Zeigerrand, Trennlinie; `before-measure.json` gegen `after-measure.json`).
+* Rot vor der Korrektur: auf 40ff96c-Tokens `EXIT=1` (z. B. „cybr/dark: Karte … ist blasser als --bg-surface (Kanalabstand 5.6 < 14.4)“, „Kartenrand trägt nur 0.1 % Akzent“).
+
+### R3.3 Messtabelle (Hexwerte aus `getComputedStyle`, Verhältnisse nach WCAG-Formel)
+
+| Theme | Stand | Seite | Spalte | Karte | Zeiger | Rand | Rand-Zeiger | Sp/Seite | Karte/Sp | Zeiger/Karte | Rand-Zeiger/Rand | Rand-Zeiger/Karte | Hue Karte (HSL°) | Sat Karte |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| cybr | vorher 40ff96c | #030408 | #0b0c11 | #141519 | #17181d | #282c38 | #3d404c | 1.052 | 1.068 | 1.030 | 1.351 | 1.778 | 228 | 0.12 |
+| cybr | nachher | #030408 | #0e141d | #171e28 | #1d242e | #274752 | #275e6a | 1.112 | 1.103 | 1.068 | 1.376 | 2.316 | 215 | 0.27 |
+| classic | vorher 40ff96c | #0b1220 | #141b29 | #1d2431 | #202734 | #212c40 | #2f3d55 | 1.084 | 1.104 | 1.042 | 1.281 | 1.430 | 220 | 0.26 |
+| classic | nachher | #0b1220 | #182032 | #222b3c | #283041 | #3a4a6a | #415886 | 1.156 | 1.135 | 1.084 | 1.252 | 2.008 | 220 | 0.28 |
+| dracula | vorher 40ff96c | #282a36 | #30323e | #393a45 | #3c3e48 | #4b4c56 | #5f6068 | 1.123 | 1.131 | 1.048 | 1.367 | 1.804 | 231 | 0.10 |
+| dracula | nachher | #282a36 | #353543 | #3d3e4b | #434450 | #625b75 | #75688f | 1.185 | 1.142 | 1.090 | 1.259 | 2.073 | 237 | 0.10 |
+| nord-polar-night | vorher 40ff96c | #2e3440 | #363b47 | #3d434e | #404651 | #565c6a | #676d7a | 1.119 | 1.123 | 1.045 | 1.298 | 1.922 | 220 | 0.12 |
+| nord-polar-night | nachher | #2e3440 | #3d4552 | #474e5c | #4c5361 | #63707d | #70828f | 1.289 | 1.162 | 1.079 | 1.280 | 2.100 | 219 | 0.13 |
+| catppuccin-mocha | vorher 40ff96c | #1e1e2e | #252536 | #2c2d3e | #2f2f41 | #333444 | #454759 | 1.094 | 1.105 | 1.040 | 1.340 | 1.494 | 238 | 0.17 |
+| catppuccin-mocha | nachher | #1e1e2e | #252536 | #2b2b3c | #303041 | #534c6a | #6a5e85 | 1.088 | 1.086 | 1.075 | 1.358 | 2.345 | 241 | 0.16 |
+
+Lesart: Cybr Fläche vorher Sättigung 0,12 (graphitnah), jetzt 0,27 und Kartenfarbton 215° (Palettenfläche `#0a0e1a`: 225°; Cyan des Akzents zieht minimal ins Türkis); Rand `#274752`, unter dem Zeiger `#275e6a` (dünner Cyan-Rand). Dracula/Rainbow violett, Nord eisblau (Karte 219°), Mocha mauve-blau. Zeiger (A3): Flächenstufe Zeiger/Karte in Cybr 1,030 → 1,068, Classic dunkel 1,042 → 1,084; Zeigerrand/Karte Cybr 1,78 → 2,32, Classic 1,43 → 2,01. Der Luminanz-Abstand Zeigerrand/Rand bleibt ähnlich (1,25–1,38), weil der Zeigerrand zusätzlich im Farbton zum Akzent wechselt (Luminanz-Verhältnis zeigt das nur teilweise).
+
+Ehrlich: Mocha hat Spalte/Seite 1,094 → 1,088 und Karte/Spalte 1,105 → 1,086 (leicht flacher als vorher, weiterhin über 1,05/1,06); Dracula, Classic, Nord und Cybr werden deutlicher.
+
+### R3.4 Nachweis-Bilder
+
+`/work/shots-req046-r3/`: `after-<theme>-<modus>.png` für alle 20 Themes (29 Kombinationen: dunkel/hell wo vorgesehen, classic/clear/auto hell und dunkel; Hellbilder neu auf diesem Stand aufgenommen, A2), `before-…` (40ff96c, dieselben 29), `before-cybr-dark-hover-highlight.png`/`after-cybr-dark-hover-highlight.png` (Hover auf „Einfache Karte“, hervorgehobene Karte mit Cyan-Rand, laufende Karte violett), `before-measure.json`/`after-measure.json`, `messtabelle.md`, Aufnahme-Spec als `zz-shots046r3.spec.ts.txt` (nicht im Repo).
+
+### R3.5 Prüfungen (Exit-Codes wörtlich, ohne Pipe)
+
+* `kanban-theme.spec.ts` 3× `--retries=0` (6 Tests je Lauf): `THEME_FINAL_RUN1 EXIT=0`, `THEME_FINAL_RUN2 EXIT=0`, `THEME_FINAL_RUN3 EXIT=0` (6 passed je Lauf; davor 3× mit 5 Tests ebenfalls `EXIT=0`).
+* `kanban-redesign.spec.ts` (19 Tests) 6× `--retries=0`: `REDESIGN_RUN1 EXIT=1`, `RUN2 EXIT=0`, `RUN3 EXIT=0`, `RUN4 EXIT=1`, `RUN5 EXIT=0`, `RUN6 EXIT=0`. Beide Fehler sind derselbe Test, **K27, Zeile 608** (`expect(dot).toBe(text)` unter `emulateMedia({ forcedColors: 'active' })`: Punkt weiß, Text schwarz — Lesen vor der Neuberechnung). **Vorbestehend, nicht von R3:** auf 40ff96c-Tokens (`git checkout 40ff96c -- packages/ui-tokens/tokens.css`, danach zurück) `BASE_REDESIGN_RUN1..6 = 0,0,0,0,0,1` (K27, identische Meldung); K27 allein 100× : neu 3 Fehler, alt 2 Fehler. K8 hell und dunkel in jedem Lauf grün. Ich habe K27 nicht angefasst (Scope); Vorschlag: eigene Karte, `expect.poll` statt Sofortlesen.
+* je 1×: `kanban` EXIT=0 (5 passed), `kanban-drag` EXIT=0 (8), `kanban-layout` EXIT=0 (1), `kanban-screenshot` EXIT=0 (1), `density-visible` EXIT=0 (1), `viewport-fit` EXIT=0 (13), `priorities` EXIT=0 (1).
+* `THEMES_EXIT=0` (themes:check), `CONTRAST_EXIT=0` („0 von 2641 Paaren durchgefallen“, 18/18 Gegenproben; Paarzahl unverändert zu R1), `TYPECHECK_E2E_EXIT=0`.
+* `pnpm check > /tmp/req046r3-check.log 2>&1; echo EXIT=$?` → **`EXIT=101`**. Grün bis einschließlich test:coverage (175 Dateien / 2646 Tests passed), Abbruch bei `test:rust`: dieselben zwei bekannten NSS/certutil-Tests wie auf der Basis (`native_linux_flow_installs_only_after_confirmation_and_verifies_tls`, `partial_store_failure_is_reported_and_successful_stores_survive`; 104 passed, 2 failed). Nicht von R3 berührt. Daher einzeln: `BUILD_EXIT=0`, `AUDIT_EXIT=0` („No known vulnerabilities found“).
+
+### R3.6 Vorbehalte
+
+1. Cybr bleibt eine sehr dunkle Palette: Karte `#171e28` ist bläulicher als vorher, aber nicht `#0a0e1a` selbst — die Mindeststufen verlangen mehr Helligkeit als die Palettenfläche hat. Der Akzentanteil (3 %) verschiebt den Farbton von 225° auf 215°.
+2. Everfrost dunkel (warme Schrift auf kühler Fläche) behält von sich aus nur ~62 % des Kanalabstands der Palettenfläche (vorher 60 %); die Spec-Grenze für alle Themes ist deshalb 55 %, nur für Cybr 90 %.
+3. Die Anteils-Obergrenzen im Test (Text 20 %, Akzent 12 %) sind weit, weil bei fast grauen Paletten (Dark-base, Glass, Velvet) Canvas/Surface/Text auf einer Linie liegen und die Aufteilung unscharf ist; die gemessene Ableitung liegt bei 3–10 % Text.
+4. Windows/WebView2 ungeprüft; Messung nur in Chromium.
+5. Hell: keine Änderung; K8 hell exakt, Hellbilder neu.
+
+### R3.7 Rückweg
+
+`git revert 893cbf6 9ff04cc 5b08ac6` (stellt Dunkelableitung aus 40ff96c und die R2-Tests wieder her); alles zurück: `git reset --hard 40ff96c`. Keine Daten, keine Migration, keine Konfiguration betroffen.
