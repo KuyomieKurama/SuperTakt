@@ -208,6 +208,25 @@ test('T2: Systemmodus — das System entscheidet hell/dunkel, das Board geht mit
   expect(ratio(dark, 'rgb(0,0,0)')).toBeLessThan(ratio(light, 'rgb(0,0,0)'));
 });
 
+test('Kontrastmodus: Rand und Trennlinie des Boards folgen den kraeftigeren Theme-Rahmen, auch in den Dunkelbloecken', async ({ page }) => {
+  await openBoard(page);
+  await page.emulateMedia({ contrast: 'more' });
+  const problems: string[] = [];
+  for (const [theme, scheme] of [['cybr', 'dark'], ['classic', 'dark'], ['classic', 'light'], ['zen', 'system-dark'], ['nord-snow-storm', 'light']] as const) {
+    await setTheme(page, theme, scheme);
+    await page.mouse.move(2, 2);
+    // Unter `prefers-contrast: more` gilt `--border-subtle` = `--border-default` des Themes; der Rand des Boards steht dort ebenfalls.
+    const want = await resolveColors(page, { border: 'var(--border-default)', divider: 'var(--border-default)', hover: 'var(--border-strong)' });
+    const layers = await readLayers(page, fx.plain);
+    const hover = await hoverState(page);
+    const same = (a: string, b: string) => parseColor(a).slice(0, 3).every((v, i) => Math.abs(v - parseColor(b)[i]!) <= 1.5);
+    if (!same(layers.cardBorder, want['border']!)) problems.push(`${theme}/${scheme}: Rand ${layers.cardBorder} != --border-default ${want['border']}`);
+    if (!same(layers.divider, want['divider']!)) problems.push(`${theme}/${scheme}: Trennlinie ${layers.divider} != --border-default ${want['divider']}`);
+    if (!same(hover.border, want['hover']!)) problems.push(`${theme}/${scheme}: Rand unter dem Zeiger ${hover.border} != --border-strong ${want['hover']}`);
+  }
+  expect(problems).toEqual([]);
+});
+
 test('T4: Akzente des Boards (hervorgehobene Karte, Fokus, Ablageband) folgen der Akzentfarbe des Themes', async ({ page }) => {
   test.setTimeout(120_000);
   await openBoard(page);
