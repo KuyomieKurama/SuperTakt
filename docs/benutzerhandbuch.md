@@ -373,6 +373,14 @@ Timer ein bestehendes oder neues Todo fest, und der Timer läuft ohne Unterbrech
 Stoppen fragt Takt nach dem Ziel; „Später zuweisen“ legt die Zeit unter „Nicht zugeordnet“ in der
 Zeiterfassung ab. Nicht zugeordnete Zeit wird nicht exportiert, bis sie einem Todo zugewiesen ist.
 
+Ist unter „Einstellungen“ → „Timer“ **Leistung beim Stoppen abfragen** eingeschaltet, zeigt der
+Dialog „Zeit zuordnen“ beim Stoppen ein Feld **Leistung** — dasselbe wie beim Stoppen eines Timers
+mit Aufgabe, vorbelegt mit bereits erfasstem Text. Beim Aufteilen gibt es je Teil ein Feld. Das Feld
+darf leer bleiben. Was dort steht, wird mit der Zuweisung gespeichert; bei „Später zuweisen“ bleibt
+es an der nicht zugeordneten Zeit und steht beim späteren Zuweisen wieder da (mehrere Teiltexte
+stehen dann untereinander). Ist die Einstellung ausgeschaltet, erscheint der Dialog ohne dieses
+Feld. Ein Timer, der noch keine volle Sekunde läuft, wird ohne Dialog gestoppt und nichts gebucht.
+
 Die Zeiterfassung selbst erreicht man über „Zeiterfassung“ in der Navigation; manuelle Buchungen
 funktionieren unverändert. Der Start auf einem Todo (Detailansicht, Todo-Liste, Kanban-Karte)
 bleibt, wie er war, und die Leiste zeigt dann das Todo statt „Ohne Aufgabe“.
