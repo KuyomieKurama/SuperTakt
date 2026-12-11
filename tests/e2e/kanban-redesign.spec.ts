@@ -16,6 +16,7 @@ import {
   stopRunningTimerIfAny,
 } from './support/api';
 import { gotoBoard } from './support/nav';
+import { decodePng } from './support/png-pixels';
 
 /**
  * REQ-045 / A-27.15 — optisches Redesign des Kanban-Boards (K5–K8, K11, K15, K16, K20-Anschluss).
@@ -309,7 +310,9 @@ test.describe('REQ-045 — Kanban-Redesign', () => {
       await card.locator('.kcard__also').click();
       await expect(card).toHaveClass(/kcard--linked/);
       const linked = await border(card);
-      expect(linked.shadow).not.toBe('none');
+      // Der Ring ist ein Umriss außerhalb des Randes; ein Innenschatten würde den Prioritätsbalken überdecken (R2, S2).
+      expect(linked.outline).toBe('solid');
+      expect(linked.shadow).toBe('none');
       // Beide Vorkommen derselben Karte (eine je Spalte) sind hervorgehoben.
       await expect(page.locator('.kcard--linked')).toHaveCount(2);
       expect(linked.start).not.toBe('3px');
@@ -359,6 +362,168 @@ test.describe('REQ-045 — Kanban-Redesign', () => {
         }
       } finally {
         await fx.cleanup();
+      }
+    });
+  }
+
+  for (const scheme of ['light', 'dark'] as const) test(`S1/S2/S3 ${scheme}: Zustandsrand, Prioritätsbalken und Fußzeilen-Trennlinie bleiben auch unter dem Zeiger`, async ({ page }) => {
+    const fx = await setup();
+    try {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await gotoBoard(page);
+      const card = await cardOf(page, fx.withCall);
+      const idle = await cardOf(page, fx.withoutCall);
+      const settle = () => page.waitForTimeout(450); // länger als der Übergang (--motion-fast), sonst misst man den Anfang
+      const rgbOf = (value: string): [number, number, number] => {
+        const parts = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(value);
+        if (parts === null) throw new Error(`keine Farbe: ${value}`);
+        return [Number(parts[1]), Number(parts[2]), Number(parts[3])];
+      };
+      const borderColor = (c: typeof card) => c.evaluate((el) => getComputedStyle(el).borderTopColor);
+      const away = async () => { await page.mouse.move(2, 2); await settle(); };
+
+      // S3: auf der Hover-Fläche bleibt die Trennlinie der Fußzeile sichtbar (Farbe des Hover-Randes, ≠ Hover-Fläche).
+      await away();
+      await idle.hover();
+      await settle();
+      const foot = await idle.evaluate((el) => {
+        const line = getComputedStyle(el.querySelector('.kcard__foot')!).borderTopColor;
+        const s = getComputedStyle(el);
+        return { line, hoverBackground: s.backgroundColor, hoverBorder: s.borderTopColor };
+      });
+      expect(foot.line, 'Trennlinie = Hover-Rand').toBe(foot.hoverBorder);
+      expect(foot.line, 'Trennlinie hebt sich von der Hover-Fläche ab').not.toBe(foot.hoverBackground);
+
+      // S1 (aufgehoben, synthetisch — der Zustand kommt aus dem Dienst): der gestrichelte Rand behält seine Farbe unter dem Zeiger.
+      await idle.evaluate((el) => el.classList.add('kcard--reactivated'));
+      await away();
+      const reactivatedAway = await borderColor(idle);
+      expect(reactivatedAway).not.toBe(foot.hoverBorder);
+      await idle.hover();
+      await settle();
+      expect(await borderColor(idle), 'aufgehoben + Zeiger').toBe(reactivatedAway);
+      await idle.evaluate((el) => el.classList.remove('kcard--reactivated'));
+
+      // Pixelprobe: Balken 4 px in der Prioritätsfarbe, davor (außen) der Ring, dahinter die Kartenfläche.
+      const probe = async (label: string) => {
+        const info = await card.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const s = getComputedStyle(el);
+          return { x: box.x, y: box.y, height: box.height, bar: s.backgroundImage, ring: s.outlineColor, ringStyle: s.outlineStyle, ringWidth: s.outlineWidth };
+        });
+        const bar = rgbOf(info.bar);
+        const ring = rgbOf(info.ring);
+        const left = Math.floor(info.x);
+        const mid = Math.round(info.y + info.height / 2);
+        const rows: readonly number[] = [mid, mid - 12, mid + 12];
+        const y0 = mid - 13;
+        const image = decodePng(await page.screenshot({ clip: { x: left - 4, y: y0, width: 14, height: mid + 12 - y0 + 2 } }));
+        const at = (dx: number, y: number) => image.pixel(dx + 4, y - y0);
+        for (const y of rows) {
+          for (const dx of [1, 2, 3]) expect(at(dx, y), `${label}: Balken x+${String(dx)}, y ${String(y)}`).toEqual(bar);
+          expect(at(6, y), `${label}: hinter dem Balken die Kartenfläche`).not.toEqual(bar);
+        }
+        return { ring, at: (dx: number) => at(dx, mid), info };
+      };
+
+      // S1/S2 (hervorgehoben): Ring außerhalb, Balken unverletzt, Rand bleibt unter dem Zeiger.
+      await away();
+      await card.locator('.kcard__also').click();
+      await expect(card).toHaveClass(/kcard--linked/);
+      await away();
+      const linkedAway = await borderColor(card);
+      const ringed = await probe('hervorgehoben');
+      expect(ringed.info.ringStyle).toBe('solid');
+      expect(ringed.info.ringWidth).toBe('2px');
+      expect(ringed.at(-1), 'Ring liegt außerhalb des Randes').toEqual(ringed.ring);
+      await card.hover();
+      await settle();
+      expect(await borderColor(card), 'hervorgehoben + Zeiger').toBe(linkedAway);
+      await probe('hervorgehoben + Zeiger');
+      await away();
+
+      // S1 (laufend): echter Timer.
+      await startTimer(fx.withCallId, true);
+      await page.reload();
+      const running = await cardOf(page, fx.withCall);
+      await expect(running).toHaveClass(/kcard--running/);
+      await away();
+      const runningAway = await borderColor(running);
+      await running.hover();
+      await settle();
+      expect(await borderColor(running), 'laufend + Zeiger').toBe(runningAway);
+      await probe('laufend + Zeiger');
+    } finally {
+      await fx.cleanup();
+    }
+  });
+
+  for (const [width, height] of [[1280, 660], [1366, 768]] as const) {
+    test(`M1/S4 ${width}×${height}: mit „n Karten mehrfach“ bleibt die Filterleiste ≤ 48 px hoch, Felder und Texte ungekürzt`, async ({ page }) => {
+      const fx = await setup();
+      // S4: ein Name, der länger ist als die Mindestbreite des Feldes (9,5 rem) trägt, ohne die Leiste zu verlängern;
+      // bei 1366 px zusätzlich ein Name über der Höchstbreite (15 rem), der erst dort gekürzt wird.
+      const shortName = `E2E-P-${String(fx.run).slice(-6)}`;
+      const longName = `E2E-Priorität-mit-einem-sehr-langen-Namen-${String(fx.run).slice(-6)}`;
+      await createPriority(shortName, 40, 'blue');
+      if (width >= 1366) await createPriority(longName, 41, 'teal');
+      try {
+        await page.setViewportSize({ width, height });
+        await gotoBoard(page);
+        await cardOf(page, fx.withCall);
+        const filters = page.locator('.board__filters');
+        const stamp = filters.locator('.board__stamp');
+        // Der Fall setzt voraus, dass der Stempel das Mehrfachvorkommen nennt (zwei Spalten mit derselben Regel).
+        await expect(stamp).toContainText('Karten mehrfach');
+
+        const measure = async () => filters.evaluate((bar) => {
+          const rect = (el: Element) => el.getBoundingClientRect();
+          const fields = Array.from(bar.querySelectorAll('.board__filter-fields > .field'));
+          const stampEl = bar.querySelector('.board__stamp');
+          const trigger = bar.querySelector('.board__filter-fields > .field .select__trigger');
+          const value = bar.querySelector('.board__filter-fields > .field .select__value');
+          return {
+            barHeight: rect(bar).height,
+            fieldHeights: fields.map((field) => rect(field).height),
+            stampClipped: stampEl === null ? false : stampEl.scrollWidth > stampEl.clientWidth + 1,
+            triggerWidth: trigger === null ? 0 : rect(trigger).width,
+            valueClipped: value === null ? false : value.scrollWidth > value.clientWidth + 1,
+            rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+          };
+        });
+        const choose = async (name: string) => {
+          await filters.getByRole('combobox', { name: 'Priorität', exact: true }).click();
+          await page.getByRole('option', { name: new RegExp(`^${name}`) }).click();
+          await expect(filters.locator('.board__filter-fields > .field .select__value').first()).toContainText(name);
+        };
+
+        let m = await measure();
+        expect(m.barHeight, 'Leistenhöhe mit Mehrfachkarten').toBeLessThanOrEqual(48);
+        for (const h of m.fieldHeights) expect(h, 'Feld nicht umgebrochen').toBeLessThanOrEqual(40);
+        expect(m.stampClipped, 'Stempeltext gekürzt').toBe(false);
+        expect(m.valueClipped, 'Prioritätswert gekürzt').toBe(false);
+        expect(m.triggerWidth).toBeGreaterThanOrEqual(9.5 * m.rem - 1);
+
+        const emptyWidth = m.triggerWidth;
+        await choose(shortName);
+        m = await measure();
+        expect(m.valueClipped, 'Prioritätsname gekürzt').toBe(false);
+        expect(m.triggerWidth, 'Feld wächst mit dem Namen').toBeGreaterThan(emptyWidth);
+        expect(m.barHeight, 'Leistenhöhe nach Prioritätswahl').toBeLessThanOrEqual(48);
+        expect(m.stampClipped).toBe(false);
+
+        if (width >= 1366) {
+          await choose(longName);
+          m = await measure();
+          expect(m.triggerWidth, 'Höchstbreite 15 rem').toBeLessThanOrEqual(15 * m.rem + 1);
+          expect(m.triggerWidth, 'Höchstbreite wird ausgenutzt').toBeGreaterThanOrEqual(15 * m.rem - 1);
+          expect(m.barHeight, 'Leistenhöhe mit Höchstbreite').toBeLessThanOrEqual(48);
+        }
+      } finally {
+        await fx.cleanup();
+        await deletePriorityByName(shortName).catch(() => undefined);
+        await deletePriorityByName(longName).catch(() => undefined);
       }
     });
   }
