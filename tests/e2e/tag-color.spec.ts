@@ -100,9 +100,7 @@ test.describe('TAGCOLOR — Tags tragen eine Palettenfarbe', () => {
     const title = `E2E-TAGCOLOR-${run}`;
     const tagName = `E2E-Schnell-${run}`;
     await gotoTodos(page);
-    // Bei leerer Liste gibt es zwei Knöpfe „Neues Todo“: den in der Kopfzeile und den im Leerzustand (strict mode schlug dann fehl —
-    // auch auf der Basis d5b67fc, also nicht vom Kanban-Redesign). Der erste ist der der Kopfzeile.
-    await page.getByRole('button', { name: 'Neues Todo', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Neues Todo', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Neues Todo' });
     await dialog.getByLabel('Titel').fill(title);
     const tagsBox = dialog.getByRole('combobox', { name: 'Tags' });
