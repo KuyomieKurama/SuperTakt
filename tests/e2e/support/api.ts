@@ -753,7 +753,7 @@ export async function stopRunningTimerIfAny(): Promise<void> {
 /** A-6.10: closed time without a todo. */
 export async function listUnassignedTime(): Promise<{
   readonly count: number;
-  readonly entries: readonly { readonly id: string; readonly durationSeconds: number }[];
+  readonly entries: readonly { readonly id: string; readonly durationSeconds: number; readonly note: string }[];
 }> {
   return call('/time-entries/unassigned');
 }
