@@ -8,11 +8,14 @@ import { Icon } from "../../shared/ui/Icon";
 import { NoteField } from "../../shared/ui/NoteField";
 import { Button, IconButton, InlineMessage } from "../../shared/ui/Primitives";
 import { RadioRow } from "../../shared/ui/RadioRow";
+import { labels } from "../../lib/labels";
 import { todoTexts } from "../todos/texts";
 import type { AssignmentPart } from "./api";
 import { assignTexts } from "./assignTexts";
 import { parseIdleDuration } from "./IdleRecovery";
 import { IdleTaskSelect } from "./IdleTaskSelect";
+import { noteKeptForLater } from "./stopPlan";
+import { timerTexts } from "./texts";
 
 /**
  * Takt — der Zuweisungsdialog (A-6.10, Z2, Z3, Z5, Z6).
@@ -35,8 +38,11 @@ export interface AssignDialogProps {
   /** The Leistung fields appear while stopping only when A-22 asks for them; elsewhere they are optional extras. */
   readonly askForNote: boolean;
   readonly onSubmit: (parts: readonly AssignmentPart[]) => Promise<void>;
-  /** "Später zuweisen" — only offered while stopping. */
-  readonly onLater?: () => Promise<void>;
+  /**
+   * "Später zuweisen" — only offered while stopping. Gets the Leistung that stays with the unassigned time:
+   * what was typed when the field was shown, otherwise the text the time already had (REQ-043 L3).
+   */
+  readonly onLater?: (note: ForeignText) => Promise<void>;
   readonly onCancel: () => void;
   /** The service says the time was assigned already: close and refresh. */
   readonly onAlreadyAssigned: () => void;
@@ -94,6 +100,7 @@ function AssignDialogBody({
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   const showNote = source.mode === "entry" || source.mode === "running" ? source.mode === "entry" : askForNote;
+  const stopping = source.mode === "stop";
   const split = mode === "split";
   const total = source.seconds;
   const seconds = (part: Part): number | null => (split ? parseIdleDuration(part.duration) : total);
@@ -179,7 +186,7 @@ function AssignDialogBody({
       title={title}
       description={description}
       submitLabel={source.mode === "running" ? text.assignAndContinue : text.assign}
-      {...(onLater === undefined || source.mode !== "stop" ? {} : { secondarySubmitLabel: text.later, onSecondarySubmit: () => void run(onLater), secondaryIgnoresValidity: true })}
+      {...(onLater === undefined || source.mode !== "stop" ? {} : { secondarySubmitLabel: text.later, onSecondarySubmit: () => void run(() => onLater(noteKeptForLater({ asked: showNote, original: foreignToString(initialNote), partNotes: parts.map((part) => part.note) }) as ForeignText)), secondaryIgnoresValidity: true })}
       cancelLabel={text.cancel}
       busy={busy}
       submitDisabled={!valid}
@@ -261,13 +268,15 @@ function AssignDialogBody({
               scope="billing"
               value={part.note}
               onChange={(note) => change(part.key, { note })}
-              label={text.work}
-              rows={2}
+              // REQ-043 L2: while stopping, the field is the one of the normal stop dialog (default label, three rows, same placeholder).
+              {...(stopping ? { placeholder: timerTexts().notePlaceholder, rows: 3 } : { label: text.work, rows: 2 })}
               maxLength={8192}
             />
           ) : null}
         </fieldset>
       ))}
+
+      {showNote && stopping ? <p className="dialog__hint">{labels().billingNoteMayBeEmpty}</p> : null}
 
       {split ? (
         <>
