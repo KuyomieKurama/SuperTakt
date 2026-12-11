@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { CALL_NUMBER_MAX_LENGTH, CALL_NUMBER_MIN_LENGTH, checkCallNumber, type CallNumberRejection } from "@takt/domain";
 import { errorCode, errorMessage, isServiceError } from "../../api/client";
 import type { ForeignText, Id } from "../../api/types";
@@ -102,6 +102,8 @@ function AssignDialogBody({
   const showNote = source.mode === "entry" || source.mode === "running" ? source.mode === "entry" : askForNote;
   const stopping = source.mode === "stop";
   const split = mode === "split";
+  // REQ-044 L7: while stopping without splitting, the Leistung field sits directly under the task select — above the quick-create and split controls.
+  const noteUnderTarget = showNote && stopping && !split;
   const total = source.seconds;
   const seconds = (part: Part): number | null => (split ? parseIdleDuration(part.duration) : total);
   const assigned = parts.reduce((sum, part) => sum + (seconds(part) ?? 0), 0);
@@ -169,6 +171,17 @@ function AssignDialogBody({
     if (!valid) return;
     void run(() => onSubmit(partsToSend()));
   };
+
+  const noteField = (part: Part) => (
+    <NoteField
+      scope="billing"
+      value={part.note}
+      onChange={(next) => change(part.key, { note: next })}
+      // REQ-043 L2: while stopping, the field is the one of the normal stop dialog (default label, three rows, same placeholder).
+      {...(stopping ? { placeholder: timerTexts().notePlaceholder, rows: 3 } : { label: text.work, rows: 2 })}
+      maxLength={8192}
+    />
+  );
 
   const title = source.mode === "stop" ? text.stopTitle : source.mode === "entry" ? text.listTitle : text.runningTitle;
   const description =
@@ -242,7 +255,14 @@ function AssignDialogBody({
             part={part}
             attempted={attempted}
             onChange={(patch) => change(part.key, patch)}
-          />
+          >
+            {noteUnderTarget ? (
+              <>
+                {noteField(part)}
+                <p className="dialog__hint">{labels().billingNoteMayBeEmpty}</p>
+              </>
+            ) : null}
+          </TargetField>
           {split ? (
             <>
               <TextField
@@ -263,20 +283,11 @@ function AssignDialogBody({
               ) : null}
             </>
           ) : null}
-          {showNote ? (
-            <NoteField
-              scope="billing"
-              value={part.note}
-              onChange={(note) => change(part.key, { note })}
-              // REQ-043 L2: while stopping, the field is the one of the normal stop dialog (default label, three rows, same placeholder).
-              {...(stopping ? { placeholder: timerTexts().notePlaceholder, rows: 3 } : { label: text.work, rows: 2 })}
-              maxLength={8192}
-            />
-          ) : null}
+          {showNote && !noteUnderTarget ? noteField(part) : null}
         </fieldset>
       ))}
 
-      {showNote && stopping ? <p className="dialog__hint">{labels().billingNoteMayBeEmpty}</p> : null}
+      {showNote && stopping && split ? <p className="dialog__hint">{labels().billingNoteMayBeEmpty}</p> : null}
 
       {split ? (
         <>
@@ -300,10 +311,13 @@ function TargetField({
   part,
   attempted,
   onChange,
+  children,
 }: {
   readonly part: Part;
   readonly attempted: boolean;
   readonly onChange: (patch: Partial<Part>) => void;
+  /** Shown directly under the task select, before the quick-create controls. */
+  readonly children?: ReactNode;
 }) {
   const text = assignTexts();
   const target = part.target;
@@ -334,6 +348,7 @@ function TargetField({
       />
       {target?.kind === "new" ? <p className="dialog__hint">{text.newTodoSelected(target.title)}</p> : null}
       <p className="field__error" role="alert">{attempted && target === null && !part.quickOpen ? text.pickTodo : null}</p>
+      {children}
       {part.quickOpen ? (
         <div className="assign-quick">
           <TextField
