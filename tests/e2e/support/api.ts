@@ -179,10 +179,18 @@ export async function deleteTimeEntry(id: string): Promise<void> {
   await call<void>(`/time-entries/${id}`, { method: 'DELETE' });
 }
 
-export async function listTimeEntriesByTodo(todoId: string): Promise<readonly TimeEntry[]> {
-  const result = await call<{ items: readonly TimeEntry[] }>(
-    `/time-entries?${new URLSearchParams({ todoId }).toString()}`,
-  );
+/**
+ * `GET /time-entries` leaves out the entries of a todo flagged "ohne Abrechnung" (noExport) unless asked
+ * (`routes.ts`, `excludeNoExport: !readFlag(query['includeNoExport'])`). Cleanup that must see every entry of the
+ * todo it is about to delete passes `includeNoExport: true`.
+ */
+export async function listTimeEntriesByTodo(
+  todoId: string,
+  options: { readonly includeNoExport?: boolean } = {},
+): Promise<readonly TimeEntry[]> {
+  const query = new URLSearchParams({ todoId });
+  if (options.includeNoExport === true) query.set('includeNoExport', 'true');
+  const result = await call<{ items: readonly TimeEntry[] }>(`/time-entries?${query.toString()}`);
   return result.items;
 }
 

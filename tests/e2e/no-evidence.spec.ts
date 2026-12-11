@@ -61,7 +61,9 @@ test('REQ-011: ohne Nachweis stoppt ohne Leistungsdialog und ohne Abrechnung ble
     await cleanupAnyTimer();
     await setTimerPrompt(originalPrompt);
     for (const todo of [noEvidenceTodo, noExportTodo]) {
-      for (const entry of await listTimeEntriesByTodo(todo.id)) await deleteTimeEntry(entry.id);
+      // The no-export todo's entry is invisible to the default list; once the service counts one second at the
+      // cleanup stop above, it exists and blocks `deleteTodo` (409 time_entry_locked). Ask for it explicitly.
+      for (const entry of await listTimeEntriesByTodo(todo.id, { includeNoExport: true })) await deleteTimeEntry(entry.id);
       await deleteTodo(todo.id);
     }
   }
