@@ -1,7 +1,7 @@
 # REQ-050 — Vormerkliste (Implementer, Runde 1)
 
 req_id REQ-050 · req_hash 89e32ae3597049ef · Branch `feat/db-encryption` · Basis 4c12886 · kein Push
-Commits (linear): 3ce5366 (V1), 8f705cc (V2), 180d8ac (V3), 40ec07e (V4), e11d44c (V5), dazu dieser Bericht.
+Commits (linear): 3ce5366 (V1), 8f705cc (V2), 180d8ac (V3), 40ec07e (V4), e11d44c (V5), ee1bc2d (V5 H4 Feinschliff 0,5 %), dazu dieser Bericht.
 Screenshots und Aufnahmeskripte: `/work/shots-req050/` (Skripte als `zz-*.spec.ts.txt`, nicht im Repo).
 
 ## V1 — doppelter Knopf „Neues Todo“ (flaky TAGCOLOR-05)
@@ -33,7 +33,7 @@ Neue Prüfung `tests/e2e/kanban-req050.spec.ts` (6 Fälle). Rot vorher belegt: S
 - **H1 Fokus/Zustandsrand:** Ursache `.kcard:focus-within` (0,2,0) setzte `border-color: --border-accent` und überstimmte `.kcard--running/--reactivated` (0,1,0). Jetzt: `outline: 2px solid --border-accent` außen (wie `.kcard--linked`), Rand bleibt Zustandsrand; `:not(.kcard--dragging)`, damit der gestrichelte Ziehumriss gilt. Vorher: `outline-style none`, Rand `rgb(96,145,248)` = Akzent (Zustandsfarbe `rgb(171,152,248)` überdeckt). Nachher prüft der Test: Rand = `--timer-running-pulse`, Ring 2 px solid = `--border-accent`, beide verschieden (dunkel und hell grün). Bilder `v5-h1-laufend-fokus-{dark,light}-{vorher,nachher}.png`.
 - **H2 Stempel:** Markup: zwei `<span class="board__stamp-part">` (nowrap) um „Stand hh:mm ·“ und „n Karten mehrfach“; Text unverändert (`textContent` identisch). Zeilen vorher: 1280 `["Stand 00:25 · 1","Karten mehrfach"]`, 1366 `["Stand 00:25 · 1 Karten","mehrfach"]`. Nachher prüft der Test, dass „n Karten mehrfach“ auf einer Zeile steht und keine Zeile auf „· n“ endet (beide Breiten grün).
 - **H3 Tag-Pille:** Token `--board-tag-pill-border-hover` (hell `--border-subtle`, wie bisher; dunkel `--board-card-border-hover`), Regel `.kcard:hover .kcard__tags .todo-tags__trigger:not(:hover, [data-state="open"])`. Rand gegen Hover-Fläche der Karte in allen 18 dunklen Themes: vorher 1,05–1,18:1 (`/tmp/req050-v5-red.log`), nachher 1,76–2,36:1 (Test verlangt ≥ 1,3). Neues Paar in `contrast-check.mjs` als `exempt` (Zierde).
-- **H4 Cybr-Farbton:** Ursache: der Cyan-Akzent (185°) wird mit 3 % in Spalte und Karte gemischt und zieht die sehr dunklen Flächen von 225° auf 213°/215° (HSL). Neues Token `--board-accent-tint` (Vorgabe 3 %, `tokens.css`), in `styles/themes/cybr.css` auf 1 % gesetzt. Gemessen (HSL-Farbton, Test): Spalte 212,9° → 220,4°, Karte 214,6° → 221,1° (Palette `--bg-surface`: 225°, Seite 228°). **Ziel 225° nicht ganz erreicht:** Bei 0 % lag der Farbton bei 225,7°/225,4° (gemessen); dort schlug `kanban-theme` T1/T3 fehl (Cybr-Kartenspreizung, `MIN_CARD_SPREAD_KEPT_CYBR` 0,9; ich habe die Fehlermeldung nicht festgehalten, die Zahl ist nicht belegt). Ein globaler Wert von 2 % brach `kanban-theme` T1/T3 bei catppuccin-frappe (Spalte/Seite 1,050 < 1,05, gemessen); 1 % global ist nicht gemessen. `contrast-check.mjs`: Anteil darf ein `var(--…)` auf ein Prozent-Token sein (Parser).
+- **H4 Cybr-Farbton:** Ursache: der Cyan-Akzent (185°) wird mit 3 % in Spalte und Karte gemischt und zieht die sehr dunklen Flächen von 225° auf 213°/215° (HSL). Neues Token `--board-accent-tint` (Vorgabe 3 %, `tokens.css`), in `styles/themes/cybr.css` auf 0,5 % gesetzt. Gemessen (HSL-Farbton, Test): Spalte 212,9° → 222,9°, Karte 214,6° → 223,1° (Palette `--bg-surface`: 225°, Seite 228°); der Test verlangt höchstens 6° Abstand. Ziel ≈225° damit erreicht (Zwischenstand 1 %: 220,4°/221,1°). Warum nicht 0 %: Bei 0 % lag der Farbton bei 225,7°/225,4°, aber `kanban-theme` T1/T3 schlug fehl: „cybr/dark: Karte … ist blasser als --bg-surface rgb(10, 14, 26) (Kanalabstand 12.7 < 14.4)“. Ein globaler Wert von 2 % brach `kanban-theme` T1/T3 bei catppuccin-frappe (Spalte/Seite 1,050 < 1,05, gemessen); 1 % global ist nicht gemessen. `contrast-check.mjs`: Anteil darf ein `var(--…)` auf ein Prozent-Token sein (Parser).
 - **Verbotenes berührt:** `apps/web/src/styles/themes/cybr.css` (eine Zeile, begründet oben: H4 verlangt ein Cybr-Token, die README erlaubt Token-Überschreibungen in der eigenen Theme-Datei, ein globaler Wert bricht andere Themes). Rückweg: Zeile entfernen → Vorgabe 3 %.
 
 ## V6 — keine weiteren Verhaltensänderungen
@@ -41,7 +41,7 @@ Logik, Daten, APIs unverändert. Geändert: Tests (V1, V2), Tokens/CSS (V3, V5),
 
 ## Läufe (Exit-Codes wörtlich)
 - `pnpm run themes:check` EXIT=0 · `pnpm run typecheck` EXIT=0 · `pnpm run contrast` EXIT=0 (0 von 2643 Paaren durchgefallen, 409 Paare, 18 von 18 Gegenproben) · `pnpm run proof:all` EXIT=0
-- Playwright: `kanban*` alle 47 passed EXIT=0 (inkl. kanban-theme, kanban-redesign, kanban-req050); `kanban-theme`+`kanban-redesign`+`kanban-req050` 3× je 31 passed EXIT=0; `density-visible`, `viewport-fit`, `timer-prompt-off`, `kanban.spec`, `kanban-drag`, `tag-color`, `deadline-lifecycle` zusammen 60 passed EXIT=0; `tag-color --repeat-each=10 --retries=0` 50 passed EXIT=0; `deadline-lifecycle` 3× EXIT=0.
+- Playwright: `kanban*` alle 47 passed EXIT=0 (inkl. kanban-theme, kanban-redesign, kanban-req050); `kanban-theme`+`kanban-redesign`+`kanban-req050` 3× je 31 passed EXIT=0 (nach dem H4-Feinschliff erneut gelaufen, ebenso `contrast` EXIT=0, `themes:check` 0, `typecheck` 0); `density-visible`, `viewport-fit`, `timer-prompt-off`, `kanban.spec`, `kanban-drag`, `tag-color`, `deadline-lifecycle` zusammen 60 passed EXIT=0; `tag-color --repeat-each=10 --retries=0` 50 passed EXIT=0; `deadline-lifecycle` 3× EXIT=0.
 - `pnpm check > /tmp/req050-check.log 2>&1; echo EXIT=$?` → **EXIT=101**. Vitest 177 Dateien passed (1 skipped), 2665 Tests passed (2 skipped); Abbruch bei `test:rust` an denselben zwei Bestandsfehlern wie in REQ-045/049 (`outlook_certificate::unix::tests::native_linux_flow_installs_only_after_confirmation_and_verifies_tls`, `…partial_store_failure_is_reported_and_successful_stores_survive`; 104 passed, 2 failed). Danach laufen `build`/`audit` im Gate nicht mehr.
 - `pnpm run build` EXIT=0.
 - `pnpm run audit` **EXIT=1**: `EAI_AGAIN` beim Abruf `registry.npmjs.org/-/npm/v1/security/advisories/bulk` (kein Netz in der Umgebung); keine Aussage zu Schwachstellen möglich.
@@ -49,9 +49,9 @@ Logik, Daten, APIs unverändert. Geändert: Tests (V1, V2), Tokens/CSS (V3, V5),
 ## Ungeprüft / Annahmen
 - Windows/WebView2 ungeprüft (nur Chromium unter Linux). Kontrastmodus (forced-colors) für H1/H3 nicht aufgenommen; der Fokusring ist ein Umriss und bleibt dort stehen (Annahme, nicht gemessen).
 - H1: Ist der Fokus auf einer hervorgehobenen Karte (`--linked`), deckt sich Fokusring und Hervorhebungsring (gleiche Farbe, gleiche Breite) — beide sind dann nicht trennbar. Eingefügt, nicht gelöst.
-- H4: Klassische Dunkel-Werte bleiben unverändert (3 % Vorgabe), nur Cybr ändert sich. Der Farbton ist HSL-gemessen, nicht wahrnehmungsgleich.
-- Rust-Fehler nicht an der Basis nachgemessen.
+- H4: Alle anderen Themes bleiben bei 3 % (Vorgabe), nur Cybr ändert sich. Der Farbton ist HSL-gemessen, nicht wahrnehmungsgleich.
+- Rust-Fehler an der Basis nachgemessen: `cargo test --lib outlook_certificate` auf 4c12886 (eigener Worktree unter /work, danach entfernt) → dieselben zwei Tests FAILED, „5 passed; 2 failed“, EXIT=101 (`/work/shots-req050/rust-base.log`). Mein Diff berührt `apps/desktop` nicht. Das Gate `pnpm check` bleibt auf dieser Maschine unabhängig von REQ-050 rot.
 - V4: Kommentare mit Ersatzschreibung (z. B. `ConfirmDialog.tsx:65`) bleiben, weil nicht sichtbar.
 
 ## Rückweg
-`git revert e11d44c 40ec07e 180d8ac 8f705cc 3ce5366` (je Punkt einzeln möglich); H4 allein: Zeile `--board-accent-tint: 1%;` in `cybr.css` entfernen.
+`git revert ee1bc2d e11d44c 40ec07e 180d8ac 8f705cc 3ce5366` (je Punkt einzeln möglich); H4 allein: Zeile `--board-accent-tint` in `cybr.css` entfernen.
