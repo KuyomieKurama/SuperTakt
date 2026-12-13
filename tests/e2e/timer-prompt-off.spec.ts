@@ -446,3 +446,49 @@ test('Z5 aus: Einstellungen noch nicht geladen → Wechsel von einem Timer ohne 
     await f.dispose();
   }
 });
+
+/* Z5 (R2) — Wert der Einstellung unbekannt: nicht geladen UND Abruf gescheitert → nicht raten                */
+
+test('Z5 R2: Einstellung unbekannt (GET /settings scheitert) → Stopp ohne Aufgabe: kein Dialog, Fehlertoast, Timer läuft weiter', async ({ page }) => {
+  const f = await fixture();
+  try {
+    await setPromptThroughSettings(page, false);
+    await recordDialogs(page);
+    await runUnassigned(page);
+    await page.route(/\/settings$/, (route) => (route.request().method() === 'GET' ? route.abort('failed') : route.continue()));
+    await gotoTime(page);
+    await page.reload();
+    const before = await unassignedCount();
+    const startedAt = (await loadRunningTimer())?.entry.startedAt;
+    await page.locator('.app__header-timer').getByRole('button', { name: 'Timer stoppen' }).click();
+    await expect(page.getByText('Der Timer ließ sich nicht stoppen').first()).toBeVisible();
+    expect((await loadRunningTimer())?.entry.startedAt).toBe(startedAt);
+    expect(await unassignedCount()).toBe(before);
+    expect(await dialogsSeen(page)).toEqual([]);
+  } finally {
+    await page.unroute(/\/settings$/).catch(() => undefined);
+    await f.dispose();
+  }
+});
+
+test('Z5 R2: Einstellung unbekannt (GET /settings scheitert) → Wechsel von einem Timer ohne Aufgabe: kein Dialog, nichts gewechselt', async ({ page }) => {
+  const f = await fixture();
+  try {
+    await setPromptThroughSettings(page, false);
+    await recordDialogs(page);
+    await runUnassigned(page);
+    await page.route(/\/settings$/, (route) => (route.request().method() === 'GET' ? route.abort('failed') : route.continue()));
+    await gotoTodos(page, { q: f.stamp });
+    await page.reload();
+    const before = await unassignedCount();
+    await clickStartB(page, 'list', f);
+    await expect(page.getByText('Der Timer ließ sich nicht stoppen').first()).toBeVisible();
+    expect(await runningTodoId()).toBeNull();
+    expect((await getRunningTimer()) !== null).toBe(true);
+    expect(await unassignedCount()).toBe(before);
+    expect(await dialogsSeen(page)).toEqual([]);
+  } finally {
+    await page.unroute(/\/settings$/).catch(() => undefined);
+    await f.dispose();
+  }
+});
