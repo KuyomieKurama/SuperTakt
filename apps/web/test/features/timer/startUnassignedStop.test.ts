@@ -171,3 +171,51 @@ describe("startUnassignedStop — zweiter Stopp während der laufenden Abfrage",
     expect(calls.lookup).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("startUnassignedStop — Einstellung „Leistung beim Stoppen abfragen“ (REQ-049)", () => {
+  it("AUS, 90 Sekunden: kein Dialog, genau ein Stopp über den Dienstweg, die Sperre fällt danach", async () => {
+    const { deps, calls } = harness(() => Promise.resolve(view(90)), { promptOnTimerStop: false });
+    await startUnassignedStop(deps);
+    expect(calls.openAssign).not.toHaveBeenCalled();
+    expect(calls.openEndQuestion).not.toHaveBeenCalled();
+    expect(calls.stopDirectly).toHaveBeenCalledTimes(1);
+    expect(calls.fail).not.toHaveBeenCalled();
+    expect(deps.pending.current).toBe(false);
+  });
+
+  it("AUS, Doppelklick: genau eine Abfrage, genau ein Stopp", async () => {
+    const answer = deferred<RunningTimerView | null>();
+    const { deps, calls } = harness(() => answer.promise, { promptOnTimerStop: false });
+    const first = startUnassignedStop(deps);
+    expect(await startUnassignedStop(deps)).toBe(false);
+    answer.resolve(view(5));
+    await first;
+    expect(calls.lookup).toHaveBeenCalledTimes(1);
+    expect(calls.stopDirectly).toHaveBeenCalledTimes(1);
+    expect(calls.openAssign).not.toHaveBeenCalled();
+  });
+
+  it("AUS, Stopp scheitert: Fehlertoast, kein Dialog, Sperre frei", async () => {
+    const { deps, calls } = harness(() => Promise.resolve(view(5)), { promptOnTimerStop: false });
+    calls.stopDirectly.mockRejectedValueOnce(new Error("nope"));
+    await startUnassignedStop(deps);
+    expect(calls.fail).toHaveBeenCalledTimes(1);
+    expect(calls.openAssign).not.toHaveBeenCalled();
+    expect(deps.pending.current).toBe(false);
+  });
+
+  it("AUS, über 24 Stunden: Frage nach dem Ende statt Stopp (A-28.6)", async () => {
+    const { deps, calls } = harness(() => Promise.resolve(view(90_000)), { promptOnTimerStop: false });
+    await startUnassignedStop(deps);
+    expect(calls.openEndQuestion).toHaveBeenCalledTimes(1);
+    expect(calls.stopDirectly).not.toHaveBeenCalled();
+    expect(calls.openAssign).not.toHaveBeenCalled();
+  });
+
+  it("AN, 90 Sekunden: Zuweisungsdialog mit Leistungsfeld wie bisher, kein Stopp", async () => {
+    const { deps, calls } = harness(() => Promise.resolve(view(90)), { promptOnTimerStop: true });
+    await startUnassignedStop(deps);
+    expect(calls.openAssign).toHaveBeenCalledWith(expect.objectContaining({ elapsedSeconds: 90 }), true);
+    expect(calls.stopDirectly).not.toHaveBeenCalled();
+  });
+});

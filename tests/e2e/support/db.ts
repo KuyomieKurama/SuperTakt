@@ -156,3 +156,40 @@ export function overwriteAttachmentTargetDirectly(attachmentId: string, target: 
     db.close();
   }
 }
+
+/**
+ * REQ-049 — lässt den laufenden Timer **vor** `hoursAgo` Stunden begonnen haben (A-28.6: über 24 Stunden fragt jeder
+ * Stopp nach dem Ende). Nur die Spalte `started_at` des einen offenen Eintrags, an der Tür vorbei: Die Tür startet
+ * immer „jetzt“, und 25 Stunden warten kann kein Test.
+ */
+export function backdateRunningTimerDirectly(hoursAgo: number): void {
+  const db = new DatabaseSync(DB_PATH, { key: DB_KEY });
+  try {
+    db.exec("PRAGMA busy_timeout = 5000;");
+    // Spaltenform `YYYY-MM-DDTHH:MM:SSZ` (CHECK-Bedingung): ohne Millisekunden.
+    const startedAt = new Date(Date.now() - hoursAgo * 3_600_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const result = db.prepare("UPDATE time_entry SET started_at = ? WHERE ended_at IS NULL").run(startedAt);
+    if (Number(result.changes) !== 1) {
+      throw new Error(`Konnte den Timerbeginn nicht verschieben: erwartet ein laufender Timer, changes=${String(result.changes)}.`);
+    }
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * REQ-049 — setzt den Text des einen offenen Eintrags (der „bestehende Text“ eines laufenden Timers ohne Aufgabe,
+ * z. B. aus der Leerlauferkennung). Die Tür kennt dafür keinen Weg: `POST /timer/start` nimmt keinen Text.
+ */
+export function setRunningTimerNoteDirectly(note: string): void {
+  const db = new DatabaseSync(DB_PATH, { key: DB_KEY });
+  try {
+    db.exec("PRAGMA busy_timeout = 5000;");
+    const result = db.prepare("UPDATE time_entry SET note = ? WHERE ended_at IS NULL").run(note);
+    if (Number(result.changes) !== 1) {
+      throw new Error(`Konnte den Text des Timers nicht setzen: erwartet ein laufender Timer, changes=${String(result.changes)}.`);
+    }
+  } finally {
+    db.close();
+  }
+}

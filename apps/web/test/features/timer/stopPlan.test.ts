@@ -18,8 +18,14 @@ describe("planUnassignedStop", () => {
     expect(planUnassignedStop({ elapsedSeconds: 1, exceedsBookingLimit: false, promptOnTimerStop: true })).toEqual({ kind: "assign", askForNote: true });
   });
 
-  it("Einstellung AUS: der Zuweisungsdialog öffnet weiter, aber ohne Leistung", () => {
-    expect(planUnassignedStop({ elapsedSeconds: 90, exceedsBookingLimit: false, promptOnTimerStop: false })).toEqual({ kind: "assign", askForNote: false });
+  it("Einstellung AUS (REQ-049 Z1): ab einer Sekunde kein Dialog — die Zeit wird direkt als nicht zugeordnet gespeichert", () => {
+    expect(planUnassignedStop({ elapsedSeconds: 1, exceedsBookingLimit: false, promptOnTimerStop: false })).toEqual({ kind: "save-unassigned" });
+    expect(planUnassignedStop({ elapsedSeconds: 90, exceedsBookingLimit: false, promptOnTimerStop: false })).toEqual({ kind: "save-unassigned" });
+  });
+
+  it("Einstellung AUS (Z4): unter einer Sekunde direkt (Dienst verwirft), über 24 Stunden die Frage nach dem Ende", () => {
+    expect(planUnassignedStop({ elapsedSeconds: 0, exceedsBookingLimit: false, promptOnTimerStop: false })).toEqual({ kind: "direct" });
+    expect(planUnassignedStop({ elapsedSeconds: 90_000, exceedsBookingLimit: true, promptOnTimerStop: false })).toEqual({ kind: "end-question" });
   });
 
   it("unter einer Sekunde wird direkt gestoppt, über 24 Stunden kommt zuerst die Frage nach dem Ende", () => {
