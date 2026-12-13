@@ -100,7 +100,9 @@ test.describe('TAGCOLOR — Tags tragen eine Palettenfarbe', () => {
     const title = `E2E-TAGCOLOR-${run}`;
     const tagName = `E2E-Schnell-${run}`;
     await gotoTodos(page);
-    await page.getByRole('button', { name: 'Neues Todo', exact: true }).click();
+    // Zwei Knöpfe „Neues Todo“ (Kopfzeile und Leerzustand, TodoListScreen.tsx): gemeint ist der der Kopfzeile
+    // (`.screen__actions`) — eindeutig über den Bereich, nicht über die Reihenfolge (REQ-050 V1, F-050-1).
+    await page.locator('.screen__actions').getByRole('button', { name: 'Neues Todo', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Neues Todo' });
     await dialog.getByLabel('Titel').fill(title);
     const tagsBox = dialog.getByRole('combobox', { name: 'Tags' });
