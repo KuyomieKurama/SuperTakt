@@ -218,4 +218,26 @@ describe("startUnassignedStop — Einstellung „Leistung beim Stoppen abfragen�
     expect(calls.openAssign).toHaveBeenCalledWith(expect.objectContaining({ elapsedSeconds: 90 }), true);
     expect(calls.stopDirectly).not.toHaveBeenCalled();
   });
+
+  it("Einstellungen noch nicht geladen (Z5): zählt der vom Dienst gelesene Wert, nicht der Ladestandard — AUS stoppt ohne Dialog", async () => {
+    const stored = deferred<boolean>();
+    const { deps, calls } = harness(() => Promise.resolve(view(90)), { promptOnTimerStop: () => stored.promise });
+    const done = startUnassignedStop(deps);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(calls.stopDirectly).not.toHaveBeenCalled();
+    expect(calls.openAssign).not.toHaveBeenCalled();
+    expect(deps.pending.current).toBe(true); // bis zur Antwort gilt die Sperre, ein zweiter Klick tut nichts
+    stored.resolve(false);
+    await done;
+    expect(calls.stopDirectly).toHaveBeenCalledTimes(1);
+    expect(calls.openAssign).not.toHaveBeenCalled();
+  });
+
+  it("Einstellungen noch nicht geladen (Z5): gespeichertes AN öffnet den Zuweisungsdialog mit Leistungsfeld", async () => {
+    const { deps, calls } = harness(() => Promise.resolve(view(90)), { promptOnTimerStop: () => Promise.resolve(true) });
+    await startUnassignedStop(deps);
+    expect(calls.openAssign).toHaveBeenCalledWith(expect.objectContaining({ elapsedSeconds: 90 }), true);
+    expect(calls.stopDirectly).not.toHaveBeenCalled();
+  });
 });

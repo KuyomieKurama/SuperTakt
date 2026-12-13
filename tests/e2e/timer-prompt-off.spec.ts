@@ -125,7 +125,10 @@ async function waitForServiceSecond(): Promise<void> {
 async function runUnassigned(page: Page, note?: string): Promise<void> {
   await gotoTime(page);
   await startWithoutTodo(page);
-  if (note !== undefined) setRunningTimerNoteDirectly(note);
+  if (note !== undefined) {
+    setRunningTimerNoteDirectly(note);
+    await page.reload(); // die Oberfläche kennt den Text erst nach dem nächsten Lesen des Dienstes
+  }
   await waitForServiceSecond();
 }
 
@@ -216,7 +219,7 @@ test('Z1 aus: die gestoppte Zeit steht unter „Nicht zugeordnet“ und lässt s
     await expect.poll(async () => (await getRunningTimer()) === null, { timeout: 15_000 }).toBe(true);
 
     await page.goto('/#/zeiterfassung?ansicht=nicht-zugeordnet');
-    await page.getByRole('button', { name: /Zeit vom .* zuweisen/ }).first().click();
+    await page.getByRole('row').filter({ hasText: note }).getByRole('button', { name: /Zeit vom .* zuweisen/ }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('button', { name: 'Zeit zuweisen' })).toBeVisible();
     await dialog.getByRole('combobox').first().fill(todo.title);
@@ -358,6 +361,7 @@ test('Z4 an: der Stopp eines Timers MIT Aufgabe fragt weiter die Leistung', asyn
 
 test('Z5: Umschalten in den Einstellungen wirkt sofort und nach dem Neuladen (gespeichertes false gilt)', async ({ page }) => {
   await setTimerPrompt(true);
+  await recordDialogs(page); // vor der ersten Navigation: der Init-Skript-Hook gilt erst für die nächste Seite
   await page.goto('/#/einstellungen?bereich=timer');
   const prompt = page.getByRole('checkbox', { name: 'Leistung beim Stoppen abfragen' });
   await expect(prompt).toBeChecked();
@@ -367,7 +371,6 @@ test('Z5: Umschalten in den Einstellungen wirkt sofort und nach dem Neuladen (ge
   expect((await getSettings()).promptOnTimerStop).toBe(false);
 
   // Sofort, ohne Neuladen.
-  await recordDialogs(page);
   await startWithoutTodo(page);
   await waitForServiceSecond();
   const first = await unassignedCount();

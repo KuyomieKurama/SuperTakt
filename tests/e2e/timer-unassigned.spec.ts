@@ -377,14 +377,17 @@ test('REQ-043 L3: "Später zuweisen" keeps the typed Leistung, and it returns wh
   });
 });
 
-test('REQ-043 L4: setting OFF, the assignment dialog still opens but has no Leistung field', async ({ page }) => {
+test('REQ-049 Z1: setting OFF, stopping a timer without a todo opens no dialog and saves the time under Nicht zugeordnet', async ({ page }) => {
+  // Replaces REQ-043 L4 (the assignment dialog without a Leistung field): with the setting off nothing is asked at all.
+  const startCount = (await listUnassignedTime()).count;
   await withPromptSetting(page, false, async () => {
-    await stopUnassignedTimer(page);
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.getByRole('button', { name: 'Zeit zuweisen' })).toBeVisible();
-    await expect(dialog.getByRole('textbox', { name: /Leistung/ })).toHaveCount(0);
-    await dialog.getByRole('radio', { name: 'Aufteilen' }).click();
-    await expect(dialog.getByRole('textbox', { name: /Leistung/ })).toHaveCount(0);
+    await gotoTime(page);
+    await startWithoutTodo(page);
+    await waitForServiceSecond();
+    await page.locator('.app__header-timer').getByRole('button', { name: 'Timer stoppen' }).click();
+    await expect.poll(async () => (await loadRunningTimer()) === null).toBe(true);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect((await listUnassignedTime()).count).toBe(startCount + 1);
   });
 });
 

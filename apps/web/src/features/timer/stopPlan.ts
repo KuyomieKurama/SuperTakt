@@ -10,10 +10,15 @@ import type { RunningTimerView } from "./api";
 export type UnassignedStopPlan =
   /** Der Dienst zählt unter einer Sekunde: Er verwirft, es gibt nichts zu fragen (A-6.2). */
   | { readonly kind: "direct" }
+  /**
+   * REQ-049: „Leistung beim Stoppen abfragen“ ist aus — kein Dialog. Der Timer stoppt sofort, die Zeit wird wie nach
+   * „Später zuweisen“ als nicht zugeordnete Zeit gespeichert (derselbe `POST /timer/stop`, der bestehende Text bleibt).
+   */
+  | { readonly kind: "save-unassigned" }
   /** Über 24 Stunden: erst die Frage nach dem Ende (A-28.6); die Zeit landet unter „Nicht zugeordnet“. */
   | { readonly kind: "end-question" }
-  /** Der Zuweisungsdialog (Stopp-Modus); `askForNote` ist die Einstellung „Leistung beim Stoppen abfragen“ (A-22). */
-  | { readonly kind: "assign"; readonly askForNote: boolean };
+  /** Der Zuweisungsdialog (Stopp-Modus) mit Leistungsfeld — nur bei eingeschalteter Einstellung „Leistung beim Stoppen abfragen“ (A-22). */
+  | { readonly kind: "assign"; readonly askForNote: true };
 
 /** `elapsedSeconds` ist die Zählung **des Dienstes** (`GET /timer`), nicht die der Anzeige — siehe `requestStop`. */
 export function planUnassignedStop(input: {
@@ -23,7 +28,9 @@ export function planUnassignedStop(input: {
 }): UnassignedStopPlan {
   if (input.exceedsBookingLimit) return { kind: "end-question" };
   if (input.elapsedSeconds < 1) return { kind: "direct" };
-  return { kind: "assign", askForNote: input.promptOnTimerStop };
+  // REQ-049: Der Zuweisungsdialog gehört zur Leistungsabfrage — ohne sie wird nicht nachgefragt.
+  if (!input.promptOnTimerStop) return { kind: "save-unassigned" };
+  return { kind: "assign", askForNote: true };
 }
 
 /**
@@ -53,10 +60,14 @@ export interface UnassignedStopDeps {
   readonly pending: { current: boolean };
   /** `GET /timer`: die Zählung des Dienstes. */
   readonly lookup: () => Promise<RunningTimerView | null>;
-  readonly promptOnTimerStop: boolean;
+  /**
+   * Die Einstellung „Leistung beim Stoppen abfragen“. Eine Funktion, wenn die Oberfläche sie noch nicht geladen
+   * hat: Dann zählt der gespeicherte Wert, nicht der Ladestandard „an“ (REQ-049 Z5).
+   */
+  readonly promptOnTimerStop: boolean | (() => Promise<boolean>);
   readonly exceedsBookingLimit: (elapsedSeconds: number) => boolean;
   readonly setBusy: (busy: boolean) => void;
-  /** Stoppt ohne Dialog (der Dienst zählt unter einer Sekunde und verwirft). */
+  /** Stoppt ohne Dialog: unter einer Sekunde verwirft der Dienst, sonst speichert er nicht zugeordnete Zeit (REQ-049). */
   readonly stopDirectly: () => Promise<unknown>;
   readonly openEndQuestion: () => void;
   readonly openAssign: (view: RunningTimerView, askForNote: boolean) => void;
@@ -81,18 +92,21 @@ export function startUnassignedStop(deps: UnassignedStopDeps): Promise<boolean> 
   return deps
     .lookup()
     .then(async (view) => {
-      deps.setBusy(false);
       if (view === null || view.entry.todoId !== null) {
+        deps.setBusy(false);
         deps.pending.current = false;
         deps.refresh();
         return true;
       }
+      const promptOnTimerStop =
+        typeof deps.promptOnTimerStop === "function" ? await deps.promptOnTimerStop() : deps.promptOnTimerStop;
+      deps.setBusy(false);
       const plan = planUnassignedStop({
         elapsedSeconds: view.elapsedSeconds,
         exceedsBookingLimit: deps.exceedsBookingLimit(view.elapsedSeconds),
-        promptOnTimerStop: deps.promptOnTimerStop,
+        promptOnTimerStop,
       });
-      if (plan.kind === "direct") {
+      if (plan.kind === "direct" || plan.kind === "save-unassigned") {
         deps.setBusy(true);
         try {
           await deps.stopDirectly();

@@ -24,6 +24,7 @@ import {
 import type { ForeignText, Id } from "../../api/types";
 import type { AssignmentPart, AssignmentTarget } from "./api";
 import { getTodo } from "../todos/api";
+import { getSettings } from "../settings/api";
 import { FormDialog, TextField } from "../../shared/ui/FormDialog";
 import { NoteField } from "../../shared/ui/NoteField";
 import { startUnassignedStop } from "./stopPlan";
@@ -235,8 +236,24 @@ interface StartConflict {
 export function TimerProvider({ children }: { readonly children: ReactNode }) {
   const toasts = useToasts();
   const { bump } = useRefresh();
-  const { promptOnTimerStop, idleDetectionEnabled, idleThresholdMinutes } = usePreferences();
+  const { promptOnTimerStop, loaded: preferencesLoaded, idleDetectionEnabled, idleThresholdMinutes } = usePreferences();
   const directStopPending = useRef(false);
+  const promptRef = useRef({ value: promptOnTimerStop, loaded: preferencesLoaded });
+  promptRef.current = { value: promptOnTimerStop, loaded: preferencesLoaded };
+  /**
+   * REQ-049 Z5 — „Leistung beim Stoppen abfragen“ zum Zeitpunkt der Entscheidung. Sind die Einstellungen schon da,
+   * gilt der Wert der Oberfläche (er folgt dem Umschalten sofort). Sonst steht dort nur der Ladestandard „an“ — ein
+   * gespeichertes „aus“ würde überstimmt und der Dialog erschiene doch. Dann fragt diese Stelle den Dienst; scheitert
+   * das, gilt der Standard wie bisher.
+   */
+  const resolvePrompt = useCallback(async (): Promise<boolean> => {
+    if (promptRef.current.loaded) return promptRef.current.value;
+    try {
+      return (await getSettings()).settings.promptOnTimerStop;
+    } catch {
+      return promptRef.current.value;
+    }
+  }, []);
 
   const [running, setRunning] = useState<RunningTimerView | null>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
@@ -439,7 +456,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
       void startUnassignedStop({
         pending: directStopPending,
         lookup: getRunningTimer,
-        promptOnTimerStop,
+        promptOnTimerStop: resolvePrompt,
         exceedsBookingLimit,
         setBusy,
         stopDirectly: () => performStop(current.entry.note),
@@ -486,7 +503,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
         setBusy(false);
         toasts.failure(timerTexts().stopFailed, errorMessage(cause), isServiceError(cause));
       });
-  }, [assignOpen, busy, conflict, openStopDialog, performStop, promptOnTimerStop, refresh, stopOpen, toasts]);
+  }, [assignOpen, busy, conflict, openStopDialog, performStop, promptOnTimerStop, refresh, resolvePrompt, stopOpen, toasts]);
 
   const confirmStop = useCallback(() => {
     const current = runningRef.current;
@@ -679,7 +696,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
             const pending = { todoId, todoTitle, runningTitle: result.runningTodoTitle };
             // The running timer is older than 24 hours: the dialog opens even with the prompt off (4.3).
             const askEnd = exceedsBookingLimit(elapsedRef.current);
-            if (promptOnTimerStop || askEnd) {
+            if (askEnd || (await resolvePrompt())) {
               setDialogError(null);
               setConflictNote(result.running.note);
               setConflictEnd(askEnd ? endQuestionFor(result.running.startedAt) : null);
@@ -705,7 +722,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
         }
       })();
     },
-    [announceStart, bump, performSwitch, promptOnTimerStop, refresh, taskbar, toasts],
+    [announceStart, bump, performSwitch, refresh, resolvePrompt, taskbar, toasts],
   );
 
   const toggle = useCallback(
