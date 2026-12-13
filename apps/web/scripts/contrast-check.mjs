@@ -990,16 +990,12 @@ const pairs = [
   { group: "Kanban-Schichtung (REQ-045)", fg: "--warning-fg", bg: "--board-column-bg", min: 4.5, presets: true, note: "Warnzeile der Regel; Statuspunkt „trifft nichts“ (3:1, SC 1.4.11)" },
   { group: "Kanban-Schichtung (REQ-045)", fg: "--timer-running-fg", bg: "--board-card-bg", min: 4.5, presets: true, note: "erfasste Zeit bei laufendem Timer" },
   { group: "Kanban-Schichtung (REQ-045)", fg: "--border-control", bg: "--board-card-bg", min: 3, presets: true, note: "Rand des Zeitknopfs auf der Karte, SC 1.4.11" },
-  // BENANNTE, BEKANNTE AUSNAHME (REQ-045 R2, F3): Die vier Exportmarker stehen ohne `presets: true`, also nur in Hell und
-  // Dunkel, nicht in den Design-Themes. Grund: `--status-reopened-marker` erreicht in „Everfrost dunkel“ (2,98:1) und
-  // „Nord-Polar-Night dunkel“ (2,77:1) die 3:1 von SC 1.4.11 nicht — gemessen auch auf der bisherigen Karte
-  // (`--bg-surface`). Das ist ein Befund aus dem Bestand, den die Schichtung weder verursacht noch verschlimmert; die Zahl
-  // am Marker steht als Text daneben. Er ist nicht behoben: Es wird bewusst kein Token geaendert (Folgeticket, vom
-  // Orchestrator vorgemerkt). Wer `presets: true` hier setzt, macht `pnpm contrast` rot — erst das Token, dann die Zeile.
-  { group: "Kanban-Schichtung (REQ-045)", fg: "--status-open-marker", bg: "--board-card-bg", min: 3, note: "Exportstreifen offen in der Fusszeile, SC 1.4.11" },
-  { group: "Kanban-Schichtung (REQ-045)", fg: "--status-reopened-marker", bg: "--board-card-bg", min: 3, note: "Exportstreifen wieder geoeffnet in der Fusszeile, SC 1.4.11" },
-  { group: "Kanban-Schichtung (REQ-045)", fg: "--status-exported-marker", bg: "--board-card-bg", min: 3, note: "Exportstreifen exportiert in der Fusszeile, SC 1.4.11" },
-  { group: "Kanban-Schichtung (REQ-045)", fg: "--status-notbilled-marker", bg: "--board-card-bg", min: 3, note: "Exportstreifen nicht abgerechnet in der Fusszeile, SC 1.4.11" },
+  // Exportmarker auf der Karte (REQ-050 V3): in allen Themes und Modi gemessen (`presets: true`), keine Ausnahme mehr.
+  // „Erneut offen“ steht auf der Karte ueber `--board-export-reopened` (Dunkel: Marker, mit `--text-primary` angehoben).
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--status-open-marker", bg: "--board-card-bg", min: 3, presets: true, note: "Exportstreifen offen in der Fusszeile, SC 1.4.11" },
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--board-export-reopened", bg: "--board-card-bg", min: 3, presets: true, note: "Exportstreifen wieder geoeffnet in der Fusszeile, SC 1.4.11" },
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--status-exported-marker", bg: "--board-card-bg", min: 3, presets: true, note: "Exportstreifen exportiert in der Fusszeile, SC 1.4.11" },
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--status-notbilled-marker", bg: "--board-card-bg", min: 3, presets: true, note: "Exportstreifen nicht abgerechnet in der Fusszeile, SC 1.4.11" },
   ...["blue", "teal", "green", "ochre", "orange", "red", "magenta", "purple"].map((color) => (
     { group: "Kanban-Schichtung (REQ-045)", fg: `--prio-${color}`, bg: "--board-card-bg", min: 3, presets: true, note: `Prioritaetsbalken und -punkt ${color} auf der Karte, SC 1.4.11` }
   )),

@@ -1383,6 +1383,12 @@
   color: var(--text-muted);
 }
 
+/* Exportmarker „Erneut offen“ auf der Karte (REQ-050 V3): `--board-export-reopened` ist hell der Marker selbst, dunkel mit
+   dem Textton des Themes angehoben, damit er in jedem Theme 3:1 gegen die Karte erreicht (SC 1.4.11). */
+.kcard__foot .status-marker--reopened {
+  background-color: var(--board-export-reopened);
+}
+
 .kcard__tracked {
   display: inline-flex;
   align-items: center;
