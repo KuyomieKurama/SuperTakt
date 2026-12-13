@@ -27,7 +27,7 @@ import { getTodo } from "../todos/api";
 import { getSettings } from "../settings/api";
 import { FormDialog, TextField } from "../../shared/ui/FormDialog";
 import { NoteField } from "../../shared/ui/NoteField";
-import { startUnassignedStop } from "./stopPlan";
+import { resolvePromptOnStop, startUnassignedStop } from "./stopPlan";
 import {
   calendarDayOf,
   formatDateTime,
@@ -247,12 +247,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
    * das, gilt der Standard wie bisher.
    */
   const resolvePrompt = useCallback(async (): Promise<boolean> => {
-    if (promptRef.current.loaded) return promptRef.current.value;
-    try {
-      return (await getSettings()).settings.promptOnTimerStop;
-    } catch {
-      return promptRef.current.value;
-    }
+    return resolvePromptOnStop(promptRef.current, async () => (await getSettings()).settings.promptOnTimerStop);
   }, []);
 
   const [running, setRunning] = useState<RunningTimerView | null>(null);

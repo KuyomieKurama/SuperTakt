@@ -130,3 +130,21 @@ export function startUnassignedStop(deps: UnassignedStopDeps): Promise<boolean> 
       return true;
     });
 }
+
+/**
+ * REQ-049 Z5 — „Leistung beim Stoppen abfragen“ zum Zeitpunkt der Entscheidung.
+ *
+ * Sind die Einstellungen der Oberfläche geladen, gilt ihr Wert (er folgt dem Umschalten sofort). Sonst steht dort nur
+ * der Ladestandard „an“ — also fragt diese Stelle den Dienst.
+ */
+export async function resolvePromptOnStop(
+  known: { readonly loaded: boolean; readonly value: boolean },
+  fetchStored: () => Promise<boolean>,
+): Promise<boolean> {
+  if (known.loaded) return known.value;
+  try {
+    return await fetchStored();
+  } catch {
+    return known.value;
+  }
+}
