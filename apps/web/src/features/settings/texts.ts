@@ -95,7 +95,7 @@ const de = {
   folderBlocksSave: "Solange dieser Ordner eingetragen ist, lässt sich nichts speichern. Wählen Sie einen anderen — die übrigen Einstellungen auf dieser Karte gehen dabei nicht verloren.",
   activeTemplate: "Aktive Exportvorlage",
   builtIn: (name: string) => `${name} (mitgeliefert)`,
-  templateFieldsHint: "Welche Felder eine Vorlage enthaelt, legen Sie im Vorlageneditor fest.",
+  templateFieldsHint: "Welche Felder eine Vorlage enthält, legen Sie im Vorlageneditor fest.",
   editTemplates: "Vorlagen bearbeiten",
   roundingBeforeExport: "Rundung vor dem Export",
   roundUp: (label: string) => `${label} — immer auf die nächste Viertelstunde`,

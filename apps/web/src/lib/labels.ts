@@ -232,21 +232,21 @@ const de = {
   exportStatus: { open: "Offen", exported: "Exportiert" },
   exportStatePrefix: "Exportstatus: ",
   exportState: {
-    open: { label: "Offen", description: "Noch nicht an das Abrechnungstool uebertragen." },
+    open: { label: "Offen", description: "Noch nicht an das Abrechnungstool übertragen." },
     exported: {
       label: "Exportiert",
       description:
-        "Bereits an das Abrechnungstool uebertragen. Gesperrt, solange der Exportstatus nicht zurueckgesetzt wird.",
+        "Bereits an das Abrechnungstool übertragen. Gesperrt, solange der Exportstatus nicht zurückgesetzt wird.",
     },
     reopened: {
       label: "Erneut offen",
       description:
-        "Der Exportstatus wurde zurueckgesetzt. Fachlich ist die Buchung offen; sie war aber schon einmal im Export und geht beim naechsten Export erneut in die Abrechnung.",
+        "Der Exportstatus wurde zurückgesetzt. Fachlich ist die Buchung offen; sie war aber schon einmal im Export und geht beim nächsten Export erneut in die Abrechnung.",
     },
     not_billed: {
       label: "Nicht abgerechnet",
       description:
-        "Von Hand ausgebucht: Diese Zeit wird nicht abgerechnet. Eine Exportdatei hat sie nie enthalten. Fachlich ist die Buchung abgeschlossen und damit gesperrt; rueckgaengig geht das ueber das Zuruecksetzen des Exportstatus.",
+        "Von Hand ausgebucht: Diese Zeit wird nicht abgerechnet. Eine Exportdatei hat sie nie enthalten. Fachlich ist die Buchung abgeschlossen und damit gesperrt; rückgängig geht das über das Zurücksetzen des Exportstatus.",
     },
   } satisfies Record<ExportDisplayStateKey, { label: string; description: string }>,
   summaryStrip: {
