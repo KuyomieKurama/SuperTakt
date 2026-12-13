@@ -244,7 +244,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
    * REQ-049 Z5 — „Leistung beim Stoppen abfragen“ zum Zeitpunkt der Entscheidung. Sind die Einstellungen schon da,
    * gilt der Wert der Oberfläche (er folgt dem Umschalten sofort). Sonst steht dort nur der Ladestandard „an“ — ein
    * gespeichertes „aus“ würde überstimmt und der Dialog erschiene doch. Dann fragt diese Stelle den Dienst; scheitert
-   * das, gilt der Standard wie bisher.
+   * das, ist der Wert unbekannt: Die Funktion wirft, der Aufrufer meldet den Fehler und stoppt nicht (kein Rückfall auf „an“).
    */
   const resolvePrompt = useCallback(async (): Promise<boolean> => {
     return resolvePromptOnStop(promptRef.current, async () => (await getSettings()).settings.promptOnTimerStop);
@@ -691,7 +691,17 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
             const pending = { todoId, todoTitle, runningTitle: result.runningTodoTitle };
             // The running timer is older than 24 hours: the dialog opens even with the prompt off (4.3).
             const askEnd = exceedsBookingLimit(elapsedRef.current);
-            if (askEnd || (await resolvePrompt())) {
+            let asksPrompt = askEnd;
+            if (!asksPrompt) {
+              try {
+                asksPrompt = await resolvePrompt();
+              } catch (cause) {
+                // Einstellung unbekannt: nichts wird gestoppt oder gewechselt, der laufende Timer bleibt, kein Dialog.
+                toasts.failure(timerTexts().stopFailed, errorMessage(cause), isServiceError(cause));
+                return;
+              }
+            }
+            if (asksPrompt) {
               setDialogError(null);
               setConflictNote(result.running.note);
               setConflictEnd(askEnd ? endQuestionFor(result.running.startedAt) : null);

@@ -136,15 +136,16 @@ export function startUnassignedStop(deps: UnassignedStopDeps): Promise<boolean> 
  *
  * Sind die Einstellungen der Oberfläche geladen, gilt ihr Wert (er folgt dem Umschalten sofort). Sonst steht dort nur
  * der Ladestandard „an“ — also fragt diese Stelle den Dienst.
+ *
+ * Ist der Wert gar nicht bekannt (nicht geladen UND Abruf gescheitert), wird nicht geraten: Der Fehler geht an den
+ * Aufrufer, der Timer läuft weiter und es gibt keinen Dialog. Auch das ist „nie im Zweifel stoppen“ (siehe
+ * {@link startUnassignedStop}); ein Rückfall auf „an“ würde bei gespeichertem „aus“ den Dialog öffnen. Es gibt keinen
+ * zuletzt bekannten Wert, auf den man zurückgreifen könnte: `cacheAppearance` hält nur Aussehen und Sprache.
  */
 export async function resolvePromptOnStop(
   known: { readonly loaded: boolean; readonly value: boolean },
   fetchStored: () => Promise<boolean>,
 ): Promise<boolean> {
   if (known.loaded) return known.value;
-  try {
-    return await fetchStored();
-  } catch {
-    return known.value;
-  }
+  return fetchStored();
 }
