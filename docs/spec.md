@@ -119,6 +119,15 @@ werden lückenlos aufeinanderfolgende eigene Buchungen. Der Dienst prüft und sc
 Zuweisung als Ganzes oder gar nicht. Nicht zugeordnete Zeit wird nicht exportiert und
 blockiert den Export der übrigen Buchungen nicht; die Oberfläche weist auf sie hin.
 
+**Nachtrag — A-6.10/A-22 (2026-12-13, REQ-049).** Die Frage nach dem Ziel beim Stoppen eines
+Timers ohne Todo (A-6.10) stellt die Anwendung nur, wenn „Leistung beim Stoppen abfragen“
+(A-22.1) eingeschaltet ist. Ist die Einstellung ausgeschaltet, stoppt ein ausdrücklicher Stopp
+oder ein Wechsel auf ein Todo den Timer ohne Dialog und legt die Zeit mit ihrem bisherigen Text
+unter „Nicht zugeordnet“ ab. Über 24 Stunden fragt die Anwendung weiter nach dem Ende (A-28.6);
+unter einer Sekunde verwirft der Dienst wie bisher. Maßgeblich ist der gespeicherte Wert, nicht
+ein Ladestandard: Ist er beim Stoppen unbekannt (Einstellungen nicht geladen und nicht
+abrufbar), stoppt die Anwendung nicht, meldet den Fehler sichtbar und lässt den Timer laufen.
+
 **Nachtrag — A-6.11 (2026-12-11, REQ-042).** Ohne laufenden Timer trägt die Timer-Leiste
 oben rechts genau einen Knopf, „Timer starten“. Er startet sofort einen Timer ohne Todo
 (A-6.10); zugeordnet wird während des Laufs oder beim Stoppen. Die Knöpfe „Zeit erfassen“
@@ -499,7 +508,7 @@ Nachtrag des Auftraggebers: Die Leistungsabfrage beim Stoppen soll einstellbar s
 | ID | Anforderung |
 |---|---|
 | A-22.1 | Einstellungen → Timer enthält „Leistung beim Stoppen abfragen“. Die Auswahl wird dauerhaft gespeichert; der bisherige Standard bleibt eingeschaltet. |
-| A-22.2 | Ausgeschaltet stoppt ein ausdrücklicher Stopp den Timer ohne Leistungsdialog und bucht die Zeit. Vorhandener Leistungstext bleibt erhalten; fehlende Leistung kann in der Buchungsübersicht nachgetragen werden. Die Exportregeln bleiben bestehen. |
+| A-22.2 | Ausgeschaltet stoppt ein ausdrücklicher Stopp den Timer ohne Leistungsdialog und bucht die Zeit; bei einem Timer ohne Todo legt er sie ohne Dialog unter „Nicht zugeordnet“ ab (A-6.10, Nachtrag REQ-049). Vorhandener Leistungstext bleibt erhalten; fehlende Leistung kann in der Buchungsübersicht nachgetragen werden. Die Exportregeln bleiben bestehen. |
 | A-22.3 | Fehler beim direkten Stopp werden sichtbar gemeldet. Mehrere Stop-Klicks während derselben Anfrage erzeugen keine weiteren Stoppanfragen. Die Bestätigung beim Wechsel auf einen anderen laufenden Timer und die Wiederherstellung verwaister Timer bleiben erhalten. |
 | A-22.4 | Archivfassung 3 sichert die Timer-Einstellung. Die Fassungen 1 und 2 bleiben lesbar und erhalten für die Leistungsabfrage den bisherigen Standard. |
 
