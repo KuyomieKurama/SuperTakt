@@ -56,3 +56,43 @@ Screenshots: `/work/shots-req049/before-*.png`. Nachgestellt mit den neuen E2E (
 
 ## Rückweg
 `git revert 90108ee ca62d63` (nur Tests und Code dieser Karte; `db.ts`-Hilfen sind darin enthalten).
+
+---
+
+# R2 — Einstellung unbekannt beim Stopp: kein Rückfall auf „an“ (Nacharbeit nach Futaba t_22ef1f32)
+
+req_id REQ-049 (R2), req_hash 865229ef569c3f80 · Branch feat/db-encryption · Basis d51265b · Commits 1364b46 (Refactor, Verhalten unverändert), 5d2d3ea (Unit, (4) rot), 0ac5e3e (Korrektur), 6244840 (E2E), dazu der Berichts-Commit · kein Push.
+
+## Mangel (Datei:Zeile, Stand d51265b)
+`apps/web/src/features/timer/TimerContext.tsx:249-255` (`resolvePrompt`): nicht geladen und `getSettings()` scheitert → `catch` lieferte `promptRef.current.value`, also den Ladestandard `true`. Bei gespeichertem „aus“ öffnete sich der Zuweisungsdialog.
+
+## Festlegung: Weg b (kein Stopp)
+- **Weg a trifft nicht zu.** `cacheAppearance` (`settings/startupAppearance.ts:26`) schreibt nur Version, Theme, Design, Dichte, Bewegung, Modus, Sprache. `promptOnTimerStop` ist nicht enthalten. Es ins Cache-Format aufzunehmen wäre ein neues Speicherformat (der frühe Bootstrap liest denselben Schlüssel); außerdem ist der Cache nur der Stand des letzten Ladens und kann nach einer Änderung in einem anderen Fenster veralten — das wäre wieder Raten. Nicht gemacht.
+- **Weg b:** Ist der Wert unbekannt (nicht geladen UND Abruf gescheitert), wirft `resolvePromptOnStop` (neu, `stopPlan.ts`, am Dateiende) den Fehler weiter. `startUnassignedStop` fängt ihn bereits (`.catch`): Fehlertoast mit dem bestehenden Text `timerTexts().stopFailed` („Der Timer ließ sich nicht stoppen“), Sperre und Busy-Zustand frei, Timer läuft weiter, kein Dialog, kein Stopp. Der Wechselweg (`TimerContext.start`) fängt den Fehler jetzt selbst und zeigt denselben Toast (statt `startFailed`); nichts wird gewechselt — der Dienst hat bis dahin nur `confirmation_required` geantwortet, nichts verändert. Keine neuen Texte.
+- Unverändert: geladene Einstellung (Wert der Oberfläche), >24 h (`askEnd` kurzgeschlossen, keine Abfrage), <1 s, Stopp mit Aufgabe (`shouldAskForStopNote`, nutzt weiter den Wert der Oberfläche — war nicht Gegenstand des Mangels).
+
+## Tests
+- Unit `apps/web/test/features/timer/resolvePrompt.test.ts` (9 Fälle): (1) geladen false → kein Dialog, Dienst nicht gefragt; (1b) geladen true; (2) nicht geladen, Abruf false → kein Dialog, Stopp; (3) nicht geladen, Abruf true → Dialog mit Leistungsfeld; (4) nicht geladen, Abruf scheitert → Funktion wirft; im Stoppablauf: kein Dialog, kein Stopp, `fail` gerufen, Sperre frei, neuer Versuch möglich.
+- E2E `timer-prompt-off.spec.ts` (+2): „Z5 R2“ Stopp und Wechsel mit `GET /settings` abgebrochen (`route.abort`), gespeichertes aus: kein Dialog, Toast „Der Timer ließ sich nicht stoppen“, derselbe Timer läuft weiter (gleicher `startedAt`), Zähler „Nicht zugeordnet“ unverändert.
+- Bestehende REQ-049-Tests unverändert (nichts aufgeweicht, keine Zeile entfernt).
+
+## Rot vor der Korrektur
+- Unit (4) auf 1364b46 (der Refactor ist Verhalten gleich d51265b; die Funktion existiert auf d51265b nicht): `RED_EXIT=1`, `Tests  2 failed | 7 passed (9)` — beide (4)-Fälle rot, (1)–(3) grün. Log `/tmp/req049r2-red.log`.
+- E2E auf echtem d51265b-Quelltext (`git checkout d51265b -- apps/web/src`, danach zurück): `E2E_RED_EXIT=1`, `2 failed` — Screenshot zeigt den Dialog „Zeit zuordnen“ mit Leistungsfeld trotz gespeichertem aus. Log `/tmp/req049r2-e2e-red.log`.
+
+## Grün nach der Korrektur (Exit-Codes wörtlich)
+- Unit `vitest run apps/web/test/features/timer` 3×: `UNIT1 EXIT=0`, `UNIT2 EXIT=0`, `UNIT3 EXIT=0`, je `Tests  114 passed (114)`.
+- E2E `Z5 R2` (2 Fälle): `E2E_GREEN_EXIT=0`, `2 passed`.
+- E2E `timer-prompt-off` + `timer-unassigned.spec`, `--retries=0`, 3×: `E2E_RUN1 EXIT=0`, `E2E_RUN2 EXIT=0`, `E2E_RUN3 EXIT=0`, je `43 passed`. (Der in Runde 1 beobachtete Einzelausfall „Timerleiste auf dashboard“ trat in diesen 3 Läufen nicht auf.)
+- Übrige 19 Timer-bezogene Specs je 1× (ohne web-build-smoke, timer-stop-announcement): `OTHERS EXIT=1`, `1 failed, 96 passed` — `kanban-drag.spec.ts:121` „Loslassen auf einer Spalte ohne Ablage-Aktion“ (Toast „Kein Ablageziel“ nicht gefunden). Kein Timer-Bezug; `kanban-drag` allein danach: `KD_HEAD EXIT=0`, `8 passed` → im langen Lauf flaky, nicht von dieser Änderung belegt, aber auch nicht auf der Basis wiederholt.
+- `timer-stop-announcement` `EXIT=0`; `idle-recovery` `EXIT=0`.
+- `pnpm check > /tmp/req049r2-check.log 2>&1; echo EXIT=$?` → `EXIT=101`. Vitest `Test Files  176 passed | 1 skipped (177)`, `Tests  2663 passed | 2 skipped (2665)`; typecheck/boundaries/contrast/proof grün; Rust `104 passed; 2 failed` — die zwei bekannten NSS-Tests (`native_linux_flow_installs_only_after_confirmation_and_verifies_tls`, `partial_store_failure_is_reported_and_successful_stores_survive`). `check` bricht dort ab.
+- `pnpm build` einzeln: `BUILD_EXIT=0`.
+- `pnpm audit` einzeln: `AUDIT_EXIT=1` — `EAI_AGAIN` zu registry.npmjs.org (kein Netz). **Nicht geprüft.**
+
+## Nicht gemacht / offen
+- web-build-smoke (zwei vorbestehende Fehler aus Runde 1) nicht erneut gelaufen.
+- Annahme: ein gescheiterter Abruf bei nicht geladenen Einstellungen betrifft nur den Fall, dass auch der Dienst nicht antwortet; dann würde der Stopp selbst vermutlich ebenfalls scheitern — der Toast ist also ehrlich, nicht nur vorsichtig.
+
+## Rückweg
+`git revert 6244840 0ac5e3e 5d2d3ea 1364b46` (Quelltext, Unit, E2E dieser Runde; Runde 1 bleibt).
