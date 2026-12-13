@@ -9,4 +9,6 @@
   --preset-on: #101010;
   --preset-accent-hover: #36c2cf;
   --preset-accent-active: #3ec4d1;
+  /* REQ-050 H4: der Cyan-Akzent (185°) zog Spalte und Karte des Boards auf 213°/215°; mit 1 % statt 3 % Akzentanteil liegen sie bei ≈ 221°. Weniger geht nicht: Die Karte bliebe sonst blasser als die Palettenfläche (kanban-theme.spec, R3 A1). */
+  --board-accent-tint: 1%;
 }

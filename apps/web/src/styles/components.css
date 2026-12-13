@@ -1129,8 +1129,13 @@
 .kcard:hover .kcard__foot {
   border-top-color: var(--board-card-border-hover);
 }
-.kcard:focus-within {
-  border-color: var(--border-accent);
+/* Fokus in der Karte (REQ-050 V5, H1): ein Ring ausserhalb des Randes, nicht mehr der Rand selbst. Vorher malte
+   `focus-within` (0,2,0) den Rand in der Akzentfarbe und ueberdeckte damit den Zustandsrand (laufend, aufgehoben);
+   jetzt bleiben beide erkennbar: innen der Zustandsrand, aussen der Fokusring. Ein Umriss bleibt auch unter erzwungenen
+   Farben stehen. Die Spalte laesst 4 px Luft, ein Umriss von 2 px wird nicht abgeschnitten (wie `.kcard--linked`). */
+.kcard:focus-within:not(.kcard--dragging) {
+  outline: 2px solid var(--border-accent);
+  outline-offset: 0;
 }
 
 /* Der Prioritaetsbalken: 4 px ueber die volle Kartenhoehe, in der Farbe der Prioritaet. Er ist
@@ -1352,6 +1357,12 @@
 }
 .kcard__tags .todo-tags__trigger {
   margin-inline-start: auto;
+}
+/* Tag-Zaehler unter dem Zeiger auf der Karte (REQ-050 V5, H3): Im Dunkel liegt der ruhige Rand (`--border-subtle`) fast auf
+   der Hover-Flaeche der Karte; die Pille verlor ihre Form. Sie bekommt den Hover-Rand der Karte, solange der Zeiger auf
+   der Karte steht. Auf der Pille selbst gilt weiter ihr eigener Hover (app.css). */
+.kcard:hover .kcard__tags .todo-tags__trigger:not(:hover, [data-state="open"]) {
+  border-color: var(--board-tag-pill-border-hover);
 }
 
 /* Prioritaet: Punkt in der Farbe der Prioritaet, Name in Standardfarbe. Ohne Farbschluessel

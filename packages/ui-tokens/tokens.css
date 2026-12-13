@@ -149,7 +149,12 @@
   --board-divider: var(--border-subtle);
   /* Exportmarker „Erneut offen“ in der Fusszeile der Karte (REQ-050 V3): Hell unveraendert der Marker selbst; die
      Dunkelbloecke heben ihn aus dem Theme-Token `--text-primary` an, bis 3:1 gegen die Karte (SC 1.4.11) in jedem Theme stehen. */
+  /* Anteil der Akzentfarbe in Spalte und Karte der dunklen Themes (REQ-050 V5, H4). Ein Theme, dessen Akzent weit vom
+     Farbton seiner Flaechen liegt (Cybr: Akzent 185°, Flaechen 225°), setzt ihn in seiner Theme-Datei kleiner. */
+  --board-accent-tint: 3%;
   --board-export-reopened: var(--status-reopened-marker);
+  /* Rand der Tag-Pille, solange der Zeiger auf der Karte steht (REQ-050 V5, H3): Hell der ruhige Rand wie bisher. */
+  --board-tag-pill-border-hover: var(--border-subtle);
   /* Masse des Boards (REQ-045): Spalte 300 bis 340 px, 16 px Abstand, Karte 10 px Radius. */
   --board-column-width: clamp(18.75rem, 24vw, 21.25rem);
   --board-column-gap: var(--space-4);
@@ -438,13 +443,14 @@
     --bg-hover: #1f2a3e;
     --bg-active: #27344a;
     --bg-selected: #16294a;
-    --board-column-bg: color-mix(in srgb, var(--text-primary) 3%, color-mix(in srgb, var(--border-accent) 3%, color-mix(in srgb, var(--bg-surface) 50%, var(--bg-canvas))));
-    --board-card-bg: color-mix(in srgb, var(--text-primary) 7%, color-mix(in srgb, var(--border-accent) 3%, color-mix(in srgb, var(--bg-surface) 70%, var(--bg-canvas))));
+    --board-column-bg: color-mix(in srgb, var(--text-primary) 3%, color-mix(in srgb, var(--border-accent) var(--board-accent-tint), color-mix(in srgb, var(--bg-surface) 50%, var(--bg-canvas))));
+    --board-card-bg: color-mix(in srgb, var(--text-primary) 7%, color-mix(in srgb, var(--border-accent) var(--board-accent-tint), color-mix(in srgb, var(--bg-surface) 70%, var(--bg-canvas))));
     --board-card-hover-bg: color-mix(in srgb, var(--text-primary) 3%, var(--board-card-bg));
     --board-card-border: color-mix(in srgb, var(--border-accent) 18%, color-mix(in srgb, var(--text-primary) 8%, var(--board-card-bg)));
     --board-card-border-hover: color-mix(in srgb, var(--border-accent) 34%, color-mix(in srgb, var(--text-primary) 8%, var(--board-card-bg)));
     --board-divider: var(--board-card-border);
     --board-export-reopened: color-mix(in srgb, var(--status-reopened-marker) 70%, var(--text-primary));
+    --board-tag-pill-border-hover: var(--board-card-border-hover);
     --bg-scrim: rgba(3, 6, 12, 0.68);
     --bg-disabled: #1a2334;
 
@@ -557,13 +563,14 @@
   --bg-hover: #1f2a3e;
   --bg-active: #27344a;
   --bg-selected: #16294a;
-  --board-column-bg: color-mix(in srgb, var(--text-primary) 3%, color-mix(in srgb, var(--border-accent) 3%, color-mix(in srgb, var(--bg-surface) 50%, var(--bg-canvas))));
-  --board-card-bg: color-mix(in srgb, var(--text-primary) 7%, color-mix(in srgb, var(--border-accent) 3%, color-mix(in srgb, var(--bg-surface) 70%, var(--bg-canvas))));
+  --board-column-bg: color-mix(in srgb, var(--text-primary) 3%, color-mix(in srgb, var(--border-accent) var(--board-accent-tint), color-mix(in srgb, var(--bg-surface) 50%, var(--bg-canvas))));
+  --board-card-bg: color-mix(in srgb, var(--text-primary) 7%, color-mix(in srgb, var(--border-accent) var(--board-accent-tint), color-mix(in srgb, var(--bg-surface) 70%, var(--bg-canvas))));
   --board-card-hover-bg: color-mix(in srgb, var(--text-primary) 3%, var(--board-card-bg));
   --board-card-border: color-mix(in srgb, var(--border-accent) 18%, color-mix(in srgb, var(--text-primary) 8%, var(--board-card-bg)));
   --board-card-border-hover: color-mix(in srgb, var(--border-accent) 34%, color-mix(in srgb, var(--text-primary) 8%, var(--board-card-bg)));
   --board-divider: var(--board-card-border);
   --board-export-reopened: color-mix(in srgb, var(--status-reopened-marker) 70%, var(--text-primary));
+  --board-tag-pill-border-hover: var(--board-card-border-hover);
   --bg-scrim: rgba(3, 6, 12, 0.68);
   --bg-disabled: #1a2334;
 

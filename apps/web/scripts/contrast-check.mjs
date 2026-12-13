@@ -132,11 +132,15 @@ function resolveToken(tokens, name, depth = 0) {
 function resolveColourValue(tokens, value, depth) {
   const variable = /^var\((--[a-z0-9-]+)\)$/i.exec(value);
   if (variable) return resolveToken(tokens, variable[1], depth + 1);
-  const mix = /^color-mix\(in srgb,\s*(.+?)\s+(\d+(?:\.\d+)?)%,\s*(.+?)\)$/i.exec(value);
+  // Der Anteil darf ein Verweis auf ein Prozent-Token sein (`--board-accent-tint`, REQ-050 H4): ein Theme setzt ihn kleiner.
+  const mix = /^color-mix\(in srgb,\s*(.+?)\s+(\d+(?:\.\d+)?%|var\(--[a-z0-9-]+\)),\s*(.+?)\)$/i.exec(value);
   if (!mix) return value;
   const front = parseColor(resolveColourValue(tokens, mix[1], depth + 1));
   const back = parseColor(resolveColourValue(tokens, mix[3], depth + 1));
-  const amount = Number(mix[2]) / 100;
+  const share = mix[2].startsWith("var(") ? tokens.get(mix[2].slice(4, -1)) : mix[2];
+  const percent = /^(\d+(?:\.\d+)?)%$/.exec(share ?? "");
+  if (percent === null) throw new Error(`Anteil nicht lesbar: ${mix[2]} (${String(share)})`);
+  const amount = Number(percent[1]) / 100;
   return `rgb(${front.r * amount + back.r * (1 - amount)}, ${front.g * amount + back.g * (1 - amount)}, ${front.b * amount + back.b * (1 - amount)})`;
 }
 
@@ -1007,6 +1011,7 @@ const pairs = [
   { group: "Kanban-Schichtung (REQ-045)", fg: "--board-card-border", bg: "--board-card-bg", min: 0, exempt: true, presets: true, note: "Kartenrand: Zierde, die Flaeche und der Inhalt tragen die Karte" },
   { group: "Kanban-Schichtung (REQ-045)", fg: "--board-card-border-hover", bg: "--board-card-bg", min: 0, exempt: true, presets: true, note: "Kartenrand unter dem Zeiger: Verstaerkung" },
   { group: "Kanban-Schichtung (REQ-045)", fg: "--board-divider", bg: "--board-card-bg", min: 0, exempt: true, presets: true, note: "Trennlinie der Fusszeile: Zierde, Gruppierung steht auch im Abstand" },
+  { group: "Kanban-Schichtung (REQ-045)", fg: "--board-tag-pill-border-hover", bg: "--board-card-hover-bg", min: 0, exempt: true, presets: true, note: "Rand der Tag-Pille unter dem Zeiger auf der Karte (REQ-050 H3): Zierde, die Zahl und der Name des Knopfes tragen die Auskunft" },
 ];
 
 /* Ausfuehrung                                                         */

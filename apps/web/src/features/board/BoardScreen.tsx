@@ -506,10 +506,18 @@ export function BoardScreen() {
           <div className="board__filter-actions">
             {boardData !== null ? (
               <p className="board__stamp">
-                {text.stamp} {formatTime(boardData.generatedAt)}
-                {boardData.appearances.length === 0
-                  ? ""
-                  : ` · ${text.multipleCards(boardData.appearances.length)}`}
+                {boardData.appearances.length === 0 ? (
+                  <span className="board__stamp-part">
+                    {text.stamp} {formatTime(boardData.generatedAt)}
+                  </span>
+                ) : (
+                  <>
+                    <span className="board__stamp-part">
+                      {text.stamp} {formatTime(boardData.generatedAt)} ·
+                    </span>{" "}
+                    <span className="board__stamp-part">{text.multipleCards(boardData.appearances.length)}</span>
+                  </>
+                )}
               </p>
             ) : null}
             {partial ? <Button size="sm" variant="secondary"

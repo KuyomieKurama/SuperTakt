@@ -5570,6 +5570,8 @@ body:has(.scrim) .toast {
 /* Priorität wächst mit dem gewählten Namen (REQ-045 R2, S4): mindestens 9,5 rem, höchstens 15 rem; erst darüber kürzt die Auswahl. */
 .board__filter-fields > .field:nth-of-type(1) .select { inline-size: fit-content; min-inline-size: 9.5rem; max-inline-size: 15rem; }
 .board__stamp { flex: 0 1 auto; min-inline-size: 0; margin: 0; color: var(--text-muted); font-size: var(--text-xs); line-height: 1.25; text-align: end; }
+/* Der Stempel bricht zwischen „Stand hh:mm ·“ und „n Karten mehrfach“, nie nach der Zahl (REQ-050 V5, H2). */
+.board__stamp-part { white-space: nowrap; }
 .board__filter-actions {
   display: flex;
   flex: 1 1 14rem;
