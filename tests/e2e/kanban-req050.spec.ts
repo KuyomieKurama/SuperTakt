@@ -118,7 +118,8 @@ test.describe('REQ-050 V5 — Design-Hinweise', () => {
         });
         expect(painted.border, 'Zustandsrand bleibt unter Fokus der des laufenden Timers').toBe(want['pulse']);
         expect(painted.ring, 'Fokusring in der Akzentfarbe').toBe(want['accent']);
-        expect([painted.ringStyle, painted.ringWidth, painted.offset]).toEqual(['solid', '2px', '0px']);
+        // R2 (A2): 1 px Abstand zwischen Zustandsrand und Ring, damit beide auch bei gleicher Helligkeit getrennt stehen.
+        expect([painted.ringStyle, painted.ringWidth, painted.offset]).toEqual(['solid', '2px', '1px']);
         expect(painted.ring, 'beide unterscheidbar').not.toBe(painted.border);
       } finally {
         await fx.cleanup();
