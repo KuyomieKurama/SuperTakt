@@ -44,6 +44,7 @@ Commits: `3a79868` (test: rot) · `a61df43` (D3) · `7fdc33f` (Fix + D1/D2) · `
 | verschlüsselte Datenbank (Sonde 5) | 4/4 |
 | Playwright, echte Oberfläche: Timer mit/ohne Aufgabe × (keine / bestehende / aufgeteilte bestehende) × beide Knöpfe (Sonde 3) | 10/10, Dialog schließt, HTTP 200 |
 | Neue Aufgabe: Titel-Zeichenklassen × Call-Nummer (105 Kombinationen, Sonde 6) | Steuer-/Richtungszeichen (U+200E, U+202A–E, Tab, Zeilenumbruch, NUL, DEL, U+0085) und Titel > 500 → **422 mit Screenshot-Text**; Leerraum aus U+00A0/U+200B, zerlegtes „ü“, Emoji, U+2028, U+FEFF, Maximal-Titel → gebucht |
+| Bestehende Aufgabe, **Bedienfolgen** in der echten Oberfläche (Sonde 7, 28 Läufe): neue Aufgabe → dann bestehende wählen; bestehende → neue → bestehende; „Neue Aufgabe“-Formular halb ausgefüllt, dann bestehende; Pause → Gearbeitet → bestehende; Suchtext tippen → bestehende; dieselbe Aufgabe wie der Timer; je Timer mit/ohne Aufgabe × beide Knöpfe | 24/24 gebucht (HTTP 200, Anfrage `{"id":…,"allocations":[{"todoId":…,"seconds":64,"note":""}],"resume":…}`); die 4 „Aufteilen“-Läufe scheiterten an meiner Sonde (Dauerfeld nicht gefunden), nicht am Dienst — nicht gewertet |
 | Dauer-Feld (Aufteilen) | Dezimalminuten wie „1,1“ ergeben durch Fließkomma-Rundung (`IdleRecovery.tsx:23 parseIdleDuration`: `66.00000000000001`) `null` → Meldung „Teilen Sie alles auf“, **kein** 422. Nicht der Screenshot-Fall; unverändert gelassen (Beobachtung, kein Auftrag). |
 
 Warum R1/R2-Tests es nicht fanden: Alle bisherigen Tests (`idle-new-todo`) benutzen saubere Titel; keiner schickte ein Steuer-/Richtungszeichen oder prüfte den Titel
@@ -92,7 +93,7 @@ vor dem Buchen ab.“ A-24.5 Ergänzung: „Lehnt der Dienst eine Zuordnung ab, 
 
 ## Offene Punkte / Annahmen
 
-1. **Bestehende Aufgabe „manchmal“: nicht reproduziert, nicht behoben.** Hypothese ungeprüft: derselbe Auslöser über die Notiz/Leistung ist ausgeschlossen (`textSchema` prüft keine Zeichen). Bitte beim nächsten Fehler den kopierten Diagnoseblock anfordern.
+1. **Bestehende Aufgabe „manchmal“: nicht reproduziert, nicht behoben.** Eingegrenzt: Die Meldung „Die Eingabe ist unvollständig oder unzulässig.“ entsteht im Dienst **ausschließlich** in `failValidation` (`problem.ts:102`) und damit nur aus der Zod-Prüfung des Bodys (die Speicher- und Fachfehler tragen andere Texte, `errors.ts`, `planIdlePeriods`). Bei bestehender Aufgabe kann nur `id`, `resume`, `todoId`, `seconds`, `note` anschlagen; alle sind in den geprüften Bedienfolgen gültig, `note` prüft nur die Länge (≤ 20000), `todoId`/`id` sind UUIDs. Ein Auslöser außerhalb dieser Matrix (z. B. ein Todo mit fremd importierter Kennung, eine Timer-Notiz > 20000 Zeichen) ist denkbar, aber nicht belegt. Bitte beim nächsten Fehler den kopierten Diagnoseblock anfordern.
 2. Das Zeichen im Titel des Screenshots ist nicht belegt (Annahme aus der Schlüssigkeit: gleicher Text, einzige reproduzierte Quelle).
 3. Persistente Protokolldatei fehlt (s. o.) — Entscheidung nötig, ob die Hülle (Rust, `sidecar.rs`) eine inhaltsfreie Zeile durchreichen soll; das ist ein Eingriff in die Datenschutzentscheidung dort.
 4. `AssignTimeDialog` hat dieselbe Titel-Lücke — Folgekarte empfohlen.
