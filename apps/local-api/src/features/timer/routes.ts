@@ -23,7 +23,7 @@
 
 import { Hono } from 'hono';
 import { assignRunningTimer, assignUnassignedTime, listUnassignedTime, stopAndAssignTimer, type AssignmentTarget } from './assignment.ts';
-import { beginIdle, loadIdle, resolveIdle, returnFromIdle } from './idle.ts';
+import { beginIdle, loadIdle, resolveIdle, returnFromIdle, type IdleAllocationRequest } from './idle.ts';
 import { z } from 'zod';
 
 import type {
@@ -36,7 +36,6 @@ import type {
   TimeEntryId,
   Timestamp,
   TodoId,
-  IdleAllocation,
 } from '@takt/domain';
 import { CALL_NUMBER_MAX_LENGTH } from '@takt/domain';
 
@@ -136,9 +135,10 @@ const startSchema = z.object({
 });
 
 /** A-6.10, Z6: a target is an existing todo or a new one with a title and an optional call number. */
+const newTodoSchema = z.object({ title: titleSchema, callNumber: z.string().trim().max(CALL_NUMBER_MAX_LENGTH).nullish() }).strict();
 const targetFields = {
   todoId: idSchema.optional(),
-  newTodo: z.object({ title: titleSchema, callNumber: z.string().trim().max(CALL_NUMBER_MAX_LENGTH).nullish() }).strict().optional(),
+  newTodo: newTodoSchema.optional(),
 };
 const oneTarget = (value: { todoId?: string | undefined; newTodo?: unknown }) => (value.todoId === undefined) !== (value.newTodo === undefined);
 const oneTargetMessage = { message: 'Nennen Sie genau ein Ziel: todoId oder newTodo.', path: ['todoId'] };
@@ -168,11 +168,18 @@ const resolveSchema = z.object({
 });
 const idleBeginSchema = z.object({ entryId: idSchema, startedAt: timestampSchema, returnedAt: timestampSchema.optional() }).strict();
 const idleReturnSchema = z.object({ id: idSchema, returnedAt: timestampSchema.optional() }).strict();
+// A-24.4 (REQ-051): a section is exactly one of a todo (`todoId`), a pause (`todoId: null`) or a new todo (`newTodo`).
+const idleAllocationSchema = z.object({ todoId: idSchema.nullable().optional(), newTodo: newTodoSchema.optional(), seconds: z.number().int().min(1).max(315360000), note: textSchema }).strict()
+  .refine(value => (value.todoId === undefined) !== (value.newTodo === undefined), { message: 'Nennen Sie genau eines: todoId (null für eine Pause) oder newTodo.', path: ['todoId'] });
 const idleResolveSchema = z.object({
   id: idSchema,
   resume: z.boolean(),
-  allocations: z.array(z.object({ todoId: idSchema.nullable(), seconds: z.number().int().min(1).max(315360000), note: textSchema }).strict()).min(1).max(50),
+  allocations: z.array(idleAllocationSchema).min(1).max(50),
 }).strict();
+const idleAllocationOf = (value: { todoId?: string | null | undefined; newTodo?: { title: string; callNumber?: string | null | undefined } | undefined; seconds: number; note: string }): IdleAllocationRequest =>
+  value.newTodo === undefined
+    ? { todoId: (value.todoId ?? null) as TodoId | null, seconds: value.seconds, note: value.note }
+    : { newTodo: { title: value.newTodo.title, callNumber: value.newTodo.callNumber ?? null }, seconds: value.seconds, note: value.note };
 
 /** Query filters of `GET /time-entries` (C-14). Lists are comma separated like on `GET /todos`. */
 const timeEntryListFilterSchema = z.object({
@@ -408,7 +415,7 @@ export function createTimerRoutes(context: AppContext): Hono<TaktEnv> {
   routes.post('/idle/resolve', async c => {
     const parsed = idleResolveSchema.safeParse(await readJson(c.req.raw));
     if (!parsed.success) return failValidation(c, toFieldErrors(parsed.error));
-    const result = await resolveIdle(context, { id: parsed.data.id as TimeEntryId, resume: parsed.data.resume, allocations: parsed.data.allocations as readonly IdleAllocation[] });
+    const result = await resolveIdle(context, { id: parsed.data.id as TimeEntryId, resume: parsed.data.resume, allocations: parsed.data.allocations.map(idleAllocationOf) });
     return result.ok ? data(c, result.value) : fail(c, result.error);
   });
 

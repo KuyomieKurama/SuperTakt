@@ -23,6 +23,7 @@ describe('A-24.4: neues Todo im Inaktivitätsdialog, Anlage und Buchung atomar',
   let tagB: string;
 
   const todoRows = () => db.connection.prepare('SELECT title, call_number FROM todo ORDER BY title').all() as { title: string; call_number: string | null }[];
+  // `search` lists booked time with a todo; the active part before the absence (no todo) is `listUnassigned`.
   const entries = async () => [...(await unit.timeEntries.search({})).items].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 
   async function startTimerAndIdle(todoId: TodoId | null) {
@@ -58,7 +59,7 @@ describe('A-24.4: neues Todo im Inaktivitätsdialog, Anlage und Buchung atomar',
     const created = (await unit.todos.search({})).items.filter(todo => todo.title === 'X');
     expect(created).toHaveLength(1);
     const todo = created[0]!;
-    expect(todo.callNumber).toBe('CALL-42');
+    expect(todo.callNumber).toBe('call-42'); // getrimmt, nicht umgeschrieben (normalizeCallNumber)
     expect([...todo.tagIds].sort()).toEqual([tagA, tagB].sort());
     const booked = (await entries()).filter(entry => entry.todoId === todo.id);
     expect(booked.map(entry => [entry.startedAt, entry.endedAt, entry.durationSeconds, entry.note])).toEqual([
@@ -86,7 +87,6 @@ describe('A-24.4: neues Todo im Inaktivitätsdialog, Anlage und Buchung atomar',
     expect([...todos.get('Neu Eins')!.tagIds].sort()).toEqual([tagA, tagB].sort());
     expect([...todos.get('Neu Zwei')!.tagIds].sort()).toEqual([tagA, tagB].sort());
     expect((await entries()).map(entry => [entry.todoId, entry.startedAt, entry.endedAt, entry.durationSeconds])).toEqual([
-      [null, '2026-09-08T08:00:00Z', '2026-09-08T08:10:00Z', 600],
       [todos.get('Neu Eins')!.id, '2026-09-08T08:10:00Z', '2026-09-08T08:30:00Z', 1200],
       [todos.get('Neu Zwei')!.id, '2026-09-08T08:30:00Z', '2026-09-08T08:40:00Z', 600],
     ]);
@@ -111,7 +111,8 @@ describe('A-24.4: neues Todo im Inaktivitätsdialog, Anlage und Buchung atomar',
       { newTodo: { title: 'Erstes', callNumber: null }, seconds: 1200, note: 'ok' },
       { newTodo: { title: 'Zweites', callNumber: null }, seconds: 1200, note: 'FAIL' },
     ] });
-    expect(result.ok).toBe(false);
+    // Der Fehler kommt aus der Buchung des 2. Abschnitts — da stehen Todo und 1. Buchung schon in der Transaktion.
+    expect(result).toMatchObject({ ok: false, error: { code: 'time_entry_locked' } });
     expect(todoRows()).toEqual([]);
     expect(await entries()).toHaveLength(0);
     expect(await loadIdle(context)).toEqual(before);

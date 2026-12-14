@@ -3204,8 +3204,13 @@ paths:
                   items:
                     type: object
                     additionalProperties: false
+                    description: |
+                      Ein Abschnitt (A-24.4, REQ-051): **genau eines** von `todoId` (vorhandenes
+                      Todo; `null` ist eine Pause) und `newTodo`. Ein neues Todo entsteht in
+                      derselben Transaktion wie die Buchung und erhält die Standard-Tags (A-9.5);
+                      scheitert die Zuordnung, bleibt auch das Todo weg. Wiederholtes Auflösen
+                      legt kein zweites Todo an.
                     required:
-                      - todoId
                       - seconds
                       - note
                     properties:
@@ -3213,6 +3218,14 @@ paths:
                         oneOf:
                           - $ref: '#/components/schemas/Id'
                           - type: 'null'
+                      newTodo:
+                        type: object
+                        additionalProperties: false
+                        required: [title]
+                        properties:
+                          title: { type: string, minLength: 1 }
+                          callNumber:
+                            oneOf: [{ type: string, maxLength: 64 }, { type: 'null' }]
                       seconds:
                         type: integer
                         minimum: 1

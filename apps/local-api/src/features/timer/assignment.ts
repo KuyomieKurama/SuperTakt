@@ -48,7 +48,7 @@ const CALL_NUMBER_REJECTED =
   'Diese Call-Nummer ist nicht zulässig. Erlaubt sind 3 bis 64 Zeichen aus Buchstaben, Ziffern, Punkt, Schrägstrich, Bindestrich und Unterstrich.';
 
 /** Rein, vor der Transaktion: Eine unzulässige Call-Nummer soll keine Klammer öffnen. */
-function checkTargets(targets: readonly AssignmentTarget[]) {
+export function checkTargets(targets: readonly AssignmentTarget[]) {
   for (const target of targets) {
     if (!('newTodo' in target)) continue;
     const callNumber = normalizeCallNumber(target.newTodo.callNumber);
@@ -63,7 +63,7 @@ function checkTargets(targets: readonly AssignmentTarget[]) {
  * Das Todo für ein Ziel: ein vorhandenes (Prüfung folgt im Port) oder ein neues im Standardstatus mit den
  * Standard-Tags (A-9). Alles Weitere — Frist, Notiz, Schätzung — bleibt für später (Z6).
  */
-async function resolveTarget(unit: UnitOfWork, target: AssignmentTarget, timestamp: Timestamp): Promise<TodoId> {
+export async function resolveTarget(unit: UnitOfWork, target: AssignmentTarget, timestamp: Timestamp): Promise<TodoId> {
   if (!('newTodo' in target)) return target.todoId;
   const defaults = await unit.defaultTags.list();
   const todo = await unit.todos.create(
