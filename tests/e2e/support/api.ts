@@ -765,3 +765,30 @@ export async function listUnassignedTime(): Promise<{
 }> {
   return call('/time-entries/unassigned');
 }
+
+/** REQ-051 / A-24.4: starts a timer without a todo through the door (A-6.10). */
+export async function startTimerWithoutTodo(): Promise<void> {
+  await call('/timer/start', { method: 'POST', body: JSON.stringify({ todoId: null, stopRunning: false }) });
+}
+
+/**
+ * REQ-051 / A-24.4: opens an idle phase on the running timer and confirms the return, the way the shell sample would
+ * (`POST /timer/idle/begin` with both times). Both instants are whole seconds in the past.
+ */
+export async function beginIdlePhase(input: { readonly entryId: string; readonly startedAt: string; readonly returnedAt: string }): Promise<void> {
+  await call('/timer/idle/begin', { method: 'POST', body: JSON.stringify(input) });
+}
+
+/** REQ-051: the open idle phase as the service reports it, or null. */
+export async function loadIdlePhase(): Promise<{ readonly id: string; readonly returnedAt: string | null } | null> {
+  return call('/timer/idle');
+}
+
+/** REQ-051: a spec must not leave an idle phase behind (it blocks every timer start): books it as one pause. */
+export async function resolveIdlePhaseAsPauseIfAny(): Promise<void> {
+  const phase = await call<{ id: string; startedAt: string; returnedAt: string | null; previousPeriods?: readonly { startedAt: string; returnedAt: string | null }[] } | null>('/timer/idle');
+  if (phase === null || phase.returnedAt === null) return;
+  const seconds = [...(phase.previousPeriods ?? []), phase]
+    .reduce((sum, period) => sum + Math.floor((Date.parse(period.returnedAt ?? period.startedAt) - Date.parse(period.startedAt)) / 1000), 0);
+  await call('/timer/idle/resolve', { method: 'POST', body: JSON.stringify({ id: phase.id, resume: false, allocations: [{ todoId: null, seconds, note: '' }] }) });
+}

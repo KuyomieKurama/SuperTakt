@@ -1,6 +1,5 @@
 import { CALL_NUMBER_MAX_LENGTH, CALL_NUMBER_MIN_LENGTH, checkCallNumber, type CallNumberRejection } from '@takt/domain';
 import { TextField } from '../../shared/ui/FormDialog';
-import { Icon } from '../../shared/ui/Icon';
 import { Button } from '../../shared/ui/Primitives';
 import { todoTexts } from '../todos/texts';
 import { assignTexts } from './assignTexts';
@@ -52,6 +51,6 @@ export function IdleNewTodo({ newTodo, fields, onChange }: {
       <TextField label={text.newTodoCall} value={fields.quickCall} onChange={quickCall => onChange({ quickCall })} {...(callError === undefined ? {} : { error: callError })} />
       <Button size="sm" variant="primary" onClick={create}>{text.createAndUse}</Button>{' '}
       <Button size="sm" variant="ghost" onClick={() => onChange({ quickOpen: false, quickAttempted: false })}>{text.cancel}</Button>
-    </div> : <Button size="sm" variant="ghost" onClick={() => onChange({ quickOpen: true })}><Icon name="plus" size={14} /> {text.newTodo}</Button>}
+    </div> : <Button size="sm" variant="ghost" iconStart="plus" onClick={() => onChange({ quickOpen: true })}>{text.newTodo}</Button>}
   </div>;
 }
