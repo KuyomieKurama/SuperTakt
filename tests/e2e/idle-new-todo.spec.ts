@@ -12,7 +12,7 @@ import { join } from 'node:path';
 
 import {
   beginIdlePhase, createTag, deleteTag, deleteTodo, listDefaultTags, listOpenTodosByTitle, listTimeEntriesByTodo, loadIdlePhase,
-  loadRunningTimer, loadTodoDetail, resolveIdlePhaseAsPauseIfAny, setDefaultTags, startTimerWithoutTodo, stopRunningTimerIfAny,
+  createTodo, loadRunningTimer, loadTodoDetail, resolveIdlePhaseAsPauseIfAny, setDefaultTags, startTimerWithoutTodo, stopRunningTimerIfAny,
 } from './support/api';
 import { freezeMotion, setTheme } from './support/kanban-theme-probe';
 import { gotoTodos, gotoTime } from './support/nav';
@@ -149,4 +149,157 @@ test('Validierung: ohne Titel entsteht nichts, die Meldung steht am Feld', async
   await dialog.getByRole('button', { name: 'Zeit buchen', exact: true }).click();
   await expect(dialog).toBeVisible();
   expect(await loadIdlePhase()).not.toBeNull();
+});
+
+/** REQ-051 R2 (Yui-Auflagen A1–A4). Bilder: `REQ051_SHOTS=/work/shots-req051-r2`. */
+test.describe('R2: Auswahlfeld, Fokus, Texte (A1–A4)', () => {
+  const activeSummary = (page: Page) => page.evaluate(() => {
+    const element = document.activeElement;
+    return { tag: element?.tagName ?? null, role: element?.getAttribute('role') ?? null, name: element?.textContent?.trim() ?? '', value: (element as HTMLInputElement | null)?.value ?? null, inDialog: element?.closest('[role="dialog"]') !== null };
+  });
+
+  test('A1–A3: nach „Als Ziel anlegen“ zeigt das Feld die neue Aufgabe, der Fokus liegt dort, die Bestätigung ist eine Live-Region; Abbrechen gibt den Fokus an „Neue Aufgabe“', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    const title = `Feld ${unique()}`;
+    const dialog = await openIdleDialogWithoutTodo(page);
+    await dialog.getByRole('radio', { name: 'Gearbeitet' }).check();
+    const field = dialog.getByRole('combobox', { name: 'Todo', exact: true });
+    await expect(field).toHaveValue('');
+    await dialog.getByRole('button', { name: 'Neue Aufgabe' }).click();
+
+    // Offene Maske mit Fehlerzustand: Bilder dunkel und Cybr (Auflage „Ungeprüft“ aus dem Bericht).
+    await dialog.getByRole('button', { name: 'Als Ziel anlegen' }).click();
+    await expect(dialog.getByText('Geben Sie einen Titel ein.')).toBeVisible();
+    await freezeMotion(page);
+    for (const [file, theme, scheme] of [['dunkel', 'classic', 'dark'], ['cybr', 'cybr', 'dark']] as const) {
+      await setTheme(page, theme, scheme);
+      await snap(page, `req051r2-maske-fehler-${file}.png`);
+    }
+    await setTheme(page, 'classic', 'light');
+
+    await dialog.getByRole('textbox', { name: /^Titel/ }).fill(title);
+    await dialog.getByRole('textbox', { name: 'Call-Nummer (optional)' }).fill('IDLE-51');
+    for (const [file, theme, scheme] of [['dunkel', 'classic', 'dark'], ['cybr', 'cybr', 'dark']] as const) {
+      await setTheme(page, theme, scheme);
+      await snap(page, `req051r2-maske-offen-${file}.png`);
+    }
+    await setTheme(page, 'classic', 'light');
+    await dialog.getByRole('button', { name: 'Als Ziel anlegen' }).click();
+
+    // A1: das Feld trägt die Wahl — Titel, Call-Nummer, Kennzeichnung „neu“.
+    await expect(field).toHaveValue(`${title} (IDLE-51) – neu`);
+    // A2: Fokus auf dem Feld (nicht auf dem Dokumentkörper), Bestätigung in einer Live-Region (A3: eigener Text).
+    await expect(field).toBeFocused();
+    expect(await activeSummary(page)).toMatchObject({ tag: 'INPUT', role: 'combobox', inDialog: true });
+    const live = dialog.locator('[role="status"][aria-live="polite"]').filter({ hasText: `Neue Aufgabe „${title}“ – wird beim Buchen angelegt.` });
+    await expect(live).toHaveCount(1);
+    await expect(dialog.getByText('beim Zuweisen')).toHaveCount(0);
+    for (const [file, theme, scheme] of [['hell', 'classic', 'light'], ['dunkel', 'classic', 'dark'], ['cybr', 'cybr', 'dark']] as const) {
+      await setTheme(page, theme, scheme);
+      await snap(page, `req051r2-gearbeitet-nach-anlage-${file}.png`);
+    }
+    await setTheme(page, 'classic', 'light');
+
+    // Abbrechen der wieder geöffneten Maske: Fokus an „Neue Aufgabe“, die Wahl bleibt.
+    await dialog.getByRole('button', { name: 'Neue Aufgabe' }).click();
+    await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(dialog.getByRole('button', { name: 'Neue Aufgabe' })).toBeFocused();
+    expect((await activeSummary(page)).tag).toBe('BUTTON');
+    await expect(field).toHaveValue(`${title} (IDLE-51) – neu`);
+
+    await dialog.getByRole('button', { name: 'Zeit buchen', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    const todos = await listOpenTodosByTitle(title);
+    expect(todos).toHaveLength(1);
+    await deleteTodo(todos[0]!.id).catch(() => undefined);
+  });
+
+  test('A1: die Wahl lässt sich ändern — ein vorhandenes Todo ersetzt die neue Aufgabe, es entsteht nichts', async ({ page }) => {
+    const title = `Verworfen ${unique()}`;
+    const existing = await createTodo({ title: `Bestand ${unique()}` });
+    const dialog = await openIdleDialogWithoutTodo(page);
+    await dialog.getByRole('radio', { name: 'Gearbeitet' }).check();
+    const field = dialog.getByRole('combobox', { name: 'Todo', exact: true });
+    await dialog.getByRole('button', { name: 'Neue Aufgabe' }).click();
+    await dialog.getByRole('textbox', { name: /^Titel/ }).fill(title);
+    await dialog.getByRole('button', { name: 'Als Ziel anlegen' }).click();
+    await expect(field).toHaveValue(`${title} – neu`);
+
+    await field.click();
+    await field.fill(existing.title);
+    await page.getByRole('option', { name: existing.title }).click();
+    await expect(field).toHaveValue(existing.title);
+    await expect(dialog.getByText('wird beim Buchen angelegt')).toHaveCount(0);
+
+    await dialog.getByRole('button', { name: 'Zeit buchen', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await listOpenTodosByTitle(title)).toHaveLength(0);
+    expect(await listTimeEntriesByTodo(existing.id)).toHaveLength(1);
+    await deleteTodo(existing.id).catch(() => undefined);
+  });
+
+  test('A4: offene, gültige Maske + „Zeit buchen“ — Meldung am Feld, nichts wird gebucht, kein Allgemeintext', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    const title = `Offen ${unique()}`;
+    const dialog = await openIdleDialogWithoutTodo(page);
+    await dialog.getByRole('radio', { name: 'Gearbeitet' }).check();
+    await dialog.getByRole('button', { name: 'Neue Aufgabe' }).click();
+    await dialog.getByRole('textbox', { name: /^Titel/ }).fill(title);
+    await dialog.getByRole('button', { name: 'Zeit buchen', exact: true }).click();
+
+    const pending = dialog.locator('.idle-new__pending[role="alert"]');
+    await expect(pending).toContainText('Die neue Aufgabe wird erst mit „Als Ziel anlegen“ übernommen');
+    await expect(dialog.getByText('Wählen Sie das Todo aus')).toHaveCount(0);
+    // Die Meldung steht innerhalb der Maske, und der Fokus führt zu der Schaltfläche, die sie nennt.
+    await expect(dialog.locator('.assign-quick .idle-new__pending')).toHaveCount(1);
+    await expect(dialog.getByRole('button', { name: 'Als Ziel anlegen' })).toBeFocused();
+    await snap(page, 'req051r2-a4-meldung-hell.png');
+    await freezeMotion(page);
+    await setTheme(page, 'cybr', 'dark');
+    await snap(page, 'req051r2-a4-meldung-cybr.png');
+    await setTheme(page, 'classic', 'light');
+    expect(await listOpenTodosByTitle(title)).toHaveLength(0);
+    expect(await loadIdlePhase()).not.toBeNull();
+
+    await dialog.getByRole('button', { name: 'Als Ziel anlegen' }).click();
+    await expect(pending).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Zeit buchen', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    const todos = await listOpenTodosByTitle(title);
+    expect(todos).toHaveLength(1);
+    await deleteTodo(todos[0]!.id).catch(() => undefined);
+  });
+
+  test('Aufteilen: offene Maske, Feld zeigt die neue Aufgabe, Abschnitt 2 = Pause', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1300 });
+    const title = `Teil ${unique()}`;
+    const dialog = await openIdleDialogWithoutTodo(page);
+    await dialog.getByRole('radio', { name: 'Aufteilen' }).check();
+    const first = dialog.getByRole('group', { name: 'Abschnitt 1' });
+    await first.getByRole('button', { name: 'Neue Aufgabe' }).click();
+    await first.getByRole('textbox', { name: /^Titel/ }).fill(title);
+    await snap(page, 'req051r2-aufteilen-maske-offen.png');
+    await first.getByRole('button', { name: 'Als Ziel anlegen' }).click();
+    const field = first.getByRole('combobox', { name: 'Todo oder Pause' });
+    await expect(field).toHaveValue(`${title} – neu`);
+    await expect(field).toBeFocused();
+    await first.getByRole('textbox', { name: 'Dauer' }).fill('20');
+    await dialog.getByRole('button', { name: 'Abschnitt hinzufügen' }).click();
+    const second = dialog.getByRole('group', { name: 'Abschnitt 2' });
+    await second.getByRole('button', { name: 'Rest übernehmen' }).click();
+    await expect(second.getByRole('combobox', { name: 'Todo oder Pause' })).toHaveValue('Pause — nicht buchen');
+    await expect(dialog.getByRole('status').filter({ hasText: 'Alles verteilt' })).toBeVisible();
+    await snap(page, 'req051r2-aufteilen-abschnitt2-pause.png');
+
+    // Abbrechen im zweiten Abschnitt: Fokus zurück an dessen „Neue Aufgabe“.
+    await second.getByRole('button', { name: 'Neue Aufgabe' }).click();
+    await second.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(second.getByRole('button', { name: 'Neue Aufgabe' })).toBeFocused();
+
+    await dialog.getByRole('button', { name: 'Zeit buchen', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    const todos = await listOpenTodosByTitle(title);
+    expect(todos).toHaveLength(1);
+    await deleteTodo(todos[0]!.id).catch(() => undefined);
+  });
 });
