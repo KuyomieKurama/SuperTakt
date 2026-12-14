@@ -24,6 +24,7 @@
 import { Hono } from 'hono';
 import { assignRunningTimer, assignUnassignedTime, listUnassignedTime, stopAndAssignTimer, type AssignmentTarget } from './assignment.ts';
 import { beginIdle, loadIdle, resolveIdle, returnFromIdle, type IdleAllocationRequest } from './idle.ts';
+import { logIdleRejection } from './idle-diagnosis.ts';
 import { z } from 'zod';
 
 import type {
@@ -413,9 +414,15 @@ export function createTimerRoutes(context: AppContext): Hono<TaktEnv> {
     return result.ok ? data(c, result.value) : fail(c, result.error);
   });
   routes.post('/idle/resolve', async c => {
-    const parsed = idleResolveSchema.safeParse(await readJson(c.req.raw));
-    if (!parsed.success) return failValidation(c, toFieldErrors(parsed.error));
+    const body = await readJson(c.req.raw);
+    const parsed = idleResolveSchema.safeParse(body);
+    if (!parsed.success) {
+      const details = toFieldErrors(parsed.error);
+      await logIdleRejection(context, body, 'validation_error', details);
+      return failValidation(c, details);
+    }
     const result = await resolveIdle(context, { id: parsed.data.id as TimeEntryId, resume: parsed.data.resume, allocations: parsed.data.allocations.map(idleAllocationOf) });
+    if (!result.ok) await logIdleRejection(context, body, result.error.code, result.error.details);
     return result.ok ? data(c, result.value) : fail(c, result.error);
   });
 
