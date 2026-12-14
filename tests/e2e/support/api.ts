@@ -410,6 +410,13 @@ export async function setTimerPrompt(promptOnTimerStop: boolean): Promise<void> 
   await call('/settings', { method: 'PATCH', body: JSON.stringify({ promptOnTimerStop }) });
 }
 
+/** REQ-053: the idle threshold in whole minutes (the dialog's own 1-minute case is 64 seconds). Returns the previous value. */
+export async function setIdleThresholdMinutes(minutes: number): Promise<number> {
+  const view = await call<{ settings: { idleThresholdMinutes: number } }>('/settings');
+  await call('/settings', { method: 'PATCH', body: JSON.stringify({ idleThresholdMinutes: minutes }) });
+  return view.settings.idleThresholdMinutes;
+}
+
 export async function getSettings(): Promise<{
   promptOnTimerStop: boolean;
   exportDirectory: string | null;

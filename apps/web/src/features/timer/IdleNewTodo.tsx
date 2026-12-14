@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { CALL_NUMBER_MAX_LENGTH, CALL_NUMBER_MIN_LENGTH, checkCallNumber, type CallNumberRejection } from '@takt/domain';
+import { CALL_NUMBER_MAX_LENGTH, CALL_NUMBER_MIN_LENGTH, MAX_TITLE_CHARACTERS, checkCallNumber, hasForbiddenNameCharacter, type CallNumberRejection } from '@takt/domain';
 import { TextField } from '../../shared/ui/FormDialog';
 import { Button } from '../../shared/ui/Primitives';
 import { todoTexts } from '../todos/texts';
@@ -26,11 +26,24 @@ function callNumberMessage(reason: CallNumberRejection): string {
   return rejection[reason];
 }
 
-/** `null` while title or call number would be refused; the call number is checked with the domain rule the service uses. */
+/**
+ * Why the service would refuse a title (REQ-053): control and direction characters (a paste from mail or chat often
+ * carries an invisible U+200E) and more than `MAX_TITLE_CHARACTERS`. The rules are the service's (`titleSchema`,
+ * `apps/local-api/src/http/input.ts`); before, only an empty title was caught here and everything else failed at
+ * "Zeit buchen" with the general text.
+ */
+export function titleRejection(title: string): 'empty' | 'forbidden_characters' | 'too_long' | null {
+  const trimmed = title.trim();
+  if (trimmed === '') return 'empty';
+  if (hasForbiddenNameCharacter(trimmed)) return 'forbidden_characters';
+  return trimmed.length > MAX_TITLE_CHARACTERS ? 'too_long' : null;
+}
+
+/** `null` while title or call number would be refused; title and call number are checked with the rules the service uses. */
 export function confirmedNewTodo(fields: IdleQuickFields): IdleNewTodoValue | null {
   const title = fields.quickTitle.trim();
   const call = fields.quickCall.trim();
-  if (title === '' || (call !== '' && !checkCallNumber(call).ok)) return null;
+  if (titleRejection(title) !== null || (call !== '' && !checkCallNumber(call).ok)) return null;
   return { title, callNumber: call === '' ? null : call };
 }
 
@@ -56,7 +69,10 @@ export function IdleNewTodo({ newTodo, fields, onChange, onCreated }: {
   const words = timerTexts();
   const call = fields.quickCall.trim();
   const callCheck = call === '' ? null : checkCallNumber(call);
-  const titleError = fields.quickAttempted && fields.quickTitle.trim() === '' ? text.titleRequired : undefined;
+  const titleCheck = titleRejection(fields.quickTitle);
+  const titleError = fields.quickAttempted && titleCheck !== null
+    ? titleCheck === 'empty' ? text.titleRequired : titleCheck === 'too_long' ? text.titleTooLong(MAX_TITLE_CHARACTERS) : text.titleForbiddenCharacters
+    : undefined;
   const callError = fields.quickAttempted && callCheck !== null && !callCheck.ok ? callNumberMessage(callCheck.reason) : undefined;
   const unconfirmed = fields.quickUnconfirmed && unconfirmedNewTodo(fields);
   const target = useRef<HTMLDivElement>(null);

@@ -5361,6 +5361,10 @@ body:has(.scrim) .toast {
 .idle-summary__task > :last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .idle-summary__hint, .idle-continuing { margin: 0; text-align: center; color: var(--text-secondary); }
 .idle-continuing { display: flex; justify-content: center; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
+/* REQ-053 D1/D2: what the service refused, and "Diagnose kopieren" */
+.idle-failure__code { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--text-secondary); overflow-wrap: anywhere; }
+.idle-failure__details { margin: var(--space-1) 0 0; padding-inline-start: var(--space-4); font-size: var(--text-sm); }
+.idle-failure__copied { margin-inline-start: var(--space-2); font-size: var(--text-sm); color: var(--text-secondary); }
 .idle-mode { border: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); min-width: 0; }
 .idle-mode legend { text-align: center; width: 100%; padding-block: var(--space-3); font-weight: var(--weight-semibold); }
 .idle-mode__choice { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-block-size: 5.5rem; gap: var(--space-2); padding: var(--space-3) var(--space-2); border: 1px solid var(--border-control); border-radius: var(--radius-md); cursor: pointer; }

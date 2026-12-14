@@ -4,6 +4,18 @@ import { pickTexts } from "../../lib/language";
 const de = {
   // IdleRecovery and IdleTaskSelect (A-24)
   pickTaskForTime: "Wählen Sie das Todo aus, auf das die Zeit gebucht werden soll.",
+  // REQ-053 D1/D2: what the service refused in the idle dialog, and the copyable diagnosis
+  idleFailureCode: (code: string) => `Fehlercode: ${code}`,
+  idleFailureSection: (number: number) => `Abschnitt ${String(number)}`,
+  idleFieldNewTitle: "Titel der neuen Aufgabe",
+  idleFieldNewCall: "Call-Nummer der neuen Aufgabe",
+  idleFieldNewTodo: "Neue Aufgabe",
+  idleFieldTodo: "Todo",
+  idleFieldNote: "Leistung",
+  idleFieldSeconds: "Dauer",
+  copyDiagnosis: "Diagnose kopieren",
+  diagnosisCopied: "Diagnose kopiert.",
+  diagnosisCopyFailed: "Das Kopieren ist nicht gelungen.",
   distributeAll: "Verteilen Sie die gesamte Zeit. Geben Sie Minuten oder eine Dauer als Stunden:Minuten:Sekunden ein.",
   idleAssigned: "Inaktive Zeit zugeordnet.",
   idleAlreadyHandled: "Diese Zeit wurde bereits bearbeitet.",
@@ -176,6 +188,18 @@ const de = {
 
 const en: typeof de = {
   pickTaskForTime: "Choose the todo the time should be booked on.",
+  // REQ-053 D1/D2: what the service refused in the idle dialog, and the copyable diagnosis
+  idleFailureCode: (code: string) => `Error code: ${code}`,
+  idleFailureSection: (number: number) => `Section ${String(number)}`,
+  idleFieldNewTitle: "Title of the new todo",
+  idleFieldNewCall: "Call number of the new todo",
+  idleFieldNewTodo: "New todo",
+  idleFieldTodo: "Todo",
+  idleFieldNote: "Service note",
+  idleFieldSeconds: "Duration",
+  copyDiagnosis: "Copy diagnosis",
+  diagnosisCopied: "Diagnosis copied.",
+  diagnosisCopyFailed: "Copying did not work.",
   distributeAll: "Distribute the whole time. Enter minutes or a duration as hours:minutes:seconds.",
   idleAssigned: "Inactive time assigned.",
   idleAlreadyHandled: "This time was already handled.",

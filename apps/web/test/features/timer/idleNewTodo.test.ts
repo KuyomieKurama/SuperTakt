@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { confirmedNewTodo, emptyQuickFields, IdleNewTodo, newTodoLabel, unconfirmedNewTodo } from '../../../src/features/timer/IdleNewTodo';
+import { confirmedNewTodo, emptyQuickFields, IdleNewTodo, newTodoLabel, titleRejection, unconfirmedNewTodo } from '../../../src/features/timer/IdleNewTodo';
 import { IdleTaskSelect } from '../../../src/features/timer/IdleTaskSelect';
 import type { ForeignText } from '../../../src/api/types';
 
@@ -21,6 +21,29 @@ describe('A-24.4: Schnellanlage im Inaktivitätsdialog — dieselbe Prüfung wie
     expect(confirmedNewTodo(fields('X', 'ab'))).toBeNull();
     expect(confirmedNewTodo(fields('X', 'ä!?'))).toBeNull();
     expect(confirmedNewTodo(fields('X', 'a'.repeat(65)))).toBeNull();
+  });
+});
+
+describe('REQ-053: der Titel wird mit der Regel des Dienstes geprüft, nicht erst beim Buchen', () => {
+  const CHARACTERS: Record<string, string> = { 'LRM U+200E': '\u200e', 'RLO U+202E': '\u202e', 'Tab': '\t', 'Steuerzeichen U+0085': '\u0085', 'DEL': '\u007f' };
+  for (const [name, character] of Object.entries(CHARACTERS)) {
+    it(`weist einen Titel mit ${name} ab (der Dienst antwortet sonst „Die Eingabe ist unvollständig oder unzulässig.“)`, () => {
+      expect(titleRejection(`Test anlage${character}über xyz`)).toBe('forbidden_characters');
+      expect(confirmedNewTodo(fields(`Test anlage${character}über xyz`))).toBeNull();
+    });
+  }
+  it('weist einen zu langen Titel ab und nimmt die Obergrenze an', () => {
+    expect(titleRejection('x'.repeat(501))).toBe('too_long');
+    expect(titleRejection('x'.repeat(500))).toBeNull();
+  });
+  it('nimmt den Titel aus dem Screenshot an — Umlaut, Leerzeichen, auch geschütztes und Null-Breite', () => {
+    expect(confirmedNewTodo(fields('Test anlage über xyz'))).toEqual({ title: 'Test anlage über xyz', callNumber: null });
+    expect(titleRejection('Test\u00a0anlage u\u0308ber\u200bxyz 😀')).toBeNull();
+  });
+  it('zeigt am Titelfeld, was nicht stimmt — nach dem Versuch, die Aufgabe anzulegen', () => {
+    const markup = newTodoMarkup({ fields: { quickOpen: true, quickTitle: 'Test\u200e', quickAttempted: true } });
+    expect(markup).toContain('unsichtbare Steuer- oder Richtungszeichen');
+    expect(newTodoMarkup({ fields: { quickOpen: true, quickTitle: 'Test', quickAttempted: true } })).not.toContain('unsichtbare');
   });
 });
 
