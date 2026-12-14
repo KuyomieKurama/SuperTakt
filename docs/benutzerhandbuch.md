@@ -440,6 +440,34 @@ verschwunden ist — oder dass derzeit keine Regel auf das Todo passt. Ein Rück
 derselben Meldung stoppt den gerade gestarteten Timer wieder, verwirft die eben entstandene
 Buchung und setzt das Todo erneut auf erledigt, falls man den Timer aus Versehen gestartet hat.
 
+### Wenn die Rückfrage nach einer Abwesenheit die Zeit nicht bucht
+
+Nach einer erkannten Abwesenheit fragt Takt mit „Willkommen zurück“, worauf die Zeit gehört. Lehnt
+Takt die Zuordnung ab, bleibt der Dialog offen, **nichts** ist halb gebucht, und die Rückfrage steht
+weiter offen. Der Dialog nennt jetzt, was abgelehnt wurde: die Meldung des Dienstes, den
+Fehlercode (zum Beispiel `validation_error`) und, wo es eines gibt, das betroffene Feld
+(„Abschnitt 1: Titel der neuen Aufgabe: …“).
+
+Ein häufiger Grund ist ein **unsichtbares Zeichen im Titel einer neuen Aufgabe**, etwa aus einer
+eingefügten Mail- oder Chatzeile (Steuer- und Richtungszeichen, auch ein Tabulator mitten im Titel).
+Das Titelfeld weist so einen Titel jetzt schon beim Anlegen ab („Der Titel enthält unsichtbare …“);
+tippen Sie den Titel dann einfach neu.
+
+**Diagnose kopieren.** Im Fehlerfall legt „Diagnose kopieren“ einen Textblock in die Zwischenablage:
+App-Version, Zeitpunkt, Fehlercode, Meldung, Details, die Phase (Start, Rückkehr, Sekunden, Zahl
+früherer Phasen), je Abschnitt die Art (bestehend, neu, Pause) mit den Sekunden, die Summe und ob
+der Timer weiterlaufen sollte. Der Block enthält **keine** Titel, Vermerke, Leistungen oder
+Call-Nummern; Sie können ihn bedenkenlos weitergeben.
+
+**Protokoll des Dienstes.** Der lokale Dienst schreibt zu jeder abgelehnten Zuordnung dieselben
+inhaltsfreien Angaben als Zeile „Inaktivitäts-Zuordnung abgelehnt“ (`idle_resolve_rejected code=…
+periods=… phase=… sum=… sections=… fresh=… existing=… resume=…`, dazu je betroffenem Feld eine Zeile
+`idle_resolve_field`). Der Dienst kennt heute **keine eigene Protokolldatei**: Die Zeilen gehen an
+seine Fehlerausgabe, die die Hülle mit dem Vorsatz `[dienst]` an ihre eigene Fehlerausgabe weiterreicht.
+Auf Windows sieht man sie nur, wenn Takt aus einer Eingabeaufforderung gestartet wird. Die
+dauerhafte Datei `startup.log` im Datenverzeichnis hält bewusst nur fest, **dass** der Dienst etwas
+ausgegeben hat, nicht was.
+
 ### Zeitbuchungen ansehen und filtern
 
 Alle Zeitbuchungen lassen sich unter „Buchungen" in einer eigenen Übersicht ansehen und filtern,
