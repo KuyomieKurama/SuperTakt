@@ -166,6 +166,8 @@ test.describe('R2: Auswahlfeld, Fokus, Texte (A1–A4)', () => {
     const field = dialog.getByRole('combobox', { name: 'Todo', exact: true });
     await expect(field).toHaveValue('');
     await dialog.getByRole('button', { name: 'Neue Aufgabe' }).click();
+    // Das Öffnen entfernt den angeklickten Knopf; der Fokus bleibt im Dialog und fällt nicht auf den Dokumentkörper.
+    expect((await activeSummary(page)).inDialog).toBe(true);
 
     // Offene Maske mit Fehlerzustand: Bilder dunkel und Cybr (Auflage „Ungeprüft“ aus dem Bericht).
     await dialog.getByRole('button', { name: 'Als Ziel anlegen' }).click();
