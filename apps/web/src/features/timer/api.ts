@@ -86,7 +86,10 @@ export interface IdleSession {
   readonly startedAt: Timestamp;
   readonly returnedAt: Timestamp | null;
 }
-export interface IdleAllocation { readonly todoId: Id | null; readonly seconds: number; readonly note: ForeignText }
+/** A-24.4: a section is a todo, a pause (`todoId: null`) or a new todo created together with the booking (REQ-051). */
+export type IdleAllocation =
+  | { readonly todoId: Id | null; readonly seconds: number; readonly note: ForeignText }
+  | { readonly newTodo: { readonly title: string; readonly callNumber: string | null }; readonly seconds: number; readonly note: ForeignText };
 export interface IdleResolution { readonly recordedSeconds: number; readonly breakSeconds: number; readonly resumed: boolean; readonly alreadyResolved: boolean }
 
 /* Die Routen                                                           */

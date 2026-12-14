@@ -9,13 +9,15 @@ import { foreignText } from '../../lib/foreign';
 import { FormDialog, TextField } from '../../shared/ui/FormDialog';
 import { Button, IconButton } from '../../shared/ui/Primitives';
 import { IdleTaskSelect } from './IdleTaskSelect';
+import { confirmedNewTodo, emptyQuickFields, IdleNewTodo, type IdleNewTodoValue, type IdleQuickFields } from './IdleNewTodo';
 import { Icon } from '../../shared/ui/Icon';
 import { Foreign } from '../../shared/ui/Foreign';
 import { ServiceText } from '../../shared/ui/ServiceText';
 import { timerTexts } from './texts';
 
 type Mode = 'break' | 'task' | 'split';
-interface Row { key: number; todoId: Id | ''; title: ForeignText; duration: DraftText; note: DraftText }
+/** `newTodo` (A-24.4): the section books on a todo that is created together with the booking; then `todoId` stays empty. */
+interface Row extends IdleQuickFields { key: number; todoId: Id | ''; title: ForeignText; duration: DraftText; note: DraftText; newTodo: IdleNewTodoValue | null }
 export function parseIdleDuration(value: string): number | null {
   const raw = value.trim().replace(',', '.');
   if (/^\d+(?:\.\d+)?$/.test(raw)) {
@@ -31,7 +33,7 @@ export function parseIdleDuration(value: string): number | null {
 export function IdleRecovery({ session, changed, running, resumeAfter = false }: { readonly session: IdleSession; readonly changed: () => void; readonly running: boolean; readonly resumeAfter?: boolean }) {
   const [open, setOpen] = useState(true);
   const [mode, setMode] = useState<Mode>('break');
-  const [rows, setRows] = useState<Row[]>([{ key: 0, todoId: session.todoId ?? '', title: session.todoTitle, duration: '', note: session.note }]);
+  const [rows, setRows] = useState<Row[]>([{ key: 0, todoId: session.todoId ?? '', title: session.todoTitle, duration: '', note: session.note, newTodo: null, ...emptyQuickFields }]);
   const sequence = useRef(1);
   const mutation = useMutation();
   const toasts = useToasts();
@@ -65,19 +67,23 @@ export function IdleRecovery({ session, changed, running, resumeAfter = false }:
   const assigned = rows.reduce((sum, row) => sum + (parseIdleDuration(row.duration) ?? 0), 0);
   const remaining = seconds - assigned;
   const changeRow = (key: number, patch: Partial<Row>) => { setRows(items => items.map(row => row.key === key ? { ...row, ...patch } : row)); setValidation(null); };
+  // An open quick-create form without a confirmed target shows what is missing, like the assignment dialog.
+  const openQuickAttempt = () => setRows(items => items.map(row => row.quickOpen && confirmedNewTodo(row) === null ? { ...row, quickAttempted: true } : row));
   const submit = (resume: boolean) => {
     if (submitting.current || session.returnedAt === null) return;
     let allocations: IdleAllocation[];
     if (mode === 'break') allocations = [{ todoId: null, seconds, note: '' }];
     else if (mode === 'task') {
       const row = rows[0];
-      if (!row || !row.todoId) { setValidation(timerTexts().pickTaskForTime); return; }
-      allocations = [{ todoId: row.todoId, seconds, note: row.note }];
+      if (!row || (!row.todoId && row.newTodo === null)) { openQuickAttempt(); setValidation(timerTexts().pickTaskForTime); return; }
+      allocations = [row.newTodo === null ? { todoId: row.todoId as Id, seconds, note: row.note } : { newTodo: row.newTodo, seconds, note: row.note }];
     } else {
       if (rows.some(row => parseIdleDuration(row.duration) === null) || remaining !== 0) {
         setValidation(timerTexts().distributeAll); return;
       }
-      allocations = rows.map(row => ({ todoId: row.todoId || null, seconds: parseIdleDuration(row.duration)!, note: row.note }));
+      allocations = rows.map(row => row.newTodo === null
+        ? { todoId: row.todoId || null, seconds: parseIdleDuration(row.duration)!, note: row.note }
+        : { newTodo: row.newTodo, seconds: parseIdleDuration(row.duration)!, note: row.note });
     }
     submitting.current = true;
     setValidation(null);
@@ -124,18 +130,19 @@ export function IdleRecovery({ session, changed, running, resumeAfter = false }:
         {(mode === 'task' ? rows.slice(0, 1) : rows).map((row, index) => <fieldset className="idle-allocation" key={row.key} disabled={mutation.busy}>
           {mode === 'split' ? <legend>{text.section(index + 1)}</legend> : null}
           <div className="idle-allocation__fields">
-            <IdleTaskSelect label={mode === 'split' ? text.taskOrPause : text.task} value={row.todoId} title={row.title} allowPause={mode === 'split'} onChange={(todoId, title) => changeRow(row.key, { todoId, title })} disabled={mutation.busy} />
+            <IdleTaskSelect label={mode === 'split' ? text.taskOrPause : text.task} value={row.todoId} title={row.title} allowPause={mode === 'split'} onChange={(todoId, title) => changeRow(row.key, { todoId, title, newTodo: null, quickOpen: false, quickAttempted: false })} disabled={mutation.busy} />
             {mode === 'split' ? <div className="idle-duration"><TextField label={text.duration} value={row.duration} onChange={duration => changeRow(row.key, { duration })} placeholder={text.durationPlaceholder} disabled={mutation.busy} />
               <IconButton icon="clock" label={text.takeRest} disabled={mutation.busy || remaining <= 0} onClick={() => changeRow(row.key, { duration: formatStopwatch((parseIdleDuration(row.duration) ?? 0) + remaining) })} />
               {rows.length > 1 ? <IconButton icon="x" label={text.removeSection(index + 1)} disabled={mutation.busy} onClick={() => setRows(items => items.filter(item => item.key !== row.key))} /> : null}
             </div> : null}
           </div>
-          {row.todoId !== '' ? <details className="idle-note"><summary>{row.note ? text.editNote : text.addNote}</summary>
+          <IdleNewTodo newTodo={row.newTodo} fields={row} onChange={({ newTodo, ...patch }) => changeRow(row.key, newTodo === undefined ? patch : { ...patch, newTodo, todoId: '', title: '' as ForeignText })} />
+          {row.todoId !== '' || row.newTodo !== null ? <details className="idle-note"><summary>{row.note ? text.editNote : text.addNote}</summary>
             <TextField label={text.noteOptional} value={row.note} onChange={note => changeRow(row.key, { note })} disabled={mutation.busy} />
           </details> : null}
         </fieldset>)}
         {mode === 'split' ? <div className="idle-split-footer">
-          <Button variant="ghost" iconStart="plus" disabled={mutation.busy || rows.length >= 50} onClick={() => setRows(items => [...items, { key: sequence.current++, todoId: '', title: text.pauseNotBooked, duration: '', note: '' }])}>{text.addSection}</Button>
+          <Button variant="ghost" iconStart="plus" disabled={mutation.busy || rows.length >= 50} onClick={() => setRows(items => [...items, { key: sequence.current++, todoId: '', title: text.pauseNotBooked, duration: '', note: '', newTodo: null, ...emptyQuickFields }])}>{text.addSection}</Button>
           <span role="status">{remaining === 0 ? text.allDistributed : remaining > 0 ? text.left(formatStopwatch(remaining)) : text.tooMuch(formatStopwatch(-remaining))}</span>
         </div> : null}
       </>}
