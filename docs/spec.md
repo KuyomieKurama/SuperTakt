@@ -545,6 +545,14 @@ angelehnt an Super Productivity. Eigenständige Umsetzung für SuperTakt.
 | A-24.7 | Offene Phasen überleben Neuladen, Neustart und Datensicherung. Ab Archivfassung 4 enthält das Archiv Einstellungen und Phase; Fassungen 1–3 werden mit bisherigen Defaults ohne offene Phase übernommen. Ein nicht automatisch erkanntes Wiederkommen kann ausdrücklich bestätigt werden. *Die Fassung wird hier nicht mehr beziffert — sie stand am 2026-09-10 auf 4 im Papier und auf 5 im Code (T-245-2). Die führende Angabe ist `DATA_ARCHIVE_VERSION`; was jede Fassung enthält, steht in A-20 und in `docs/datenmodell.md`.* |
 | A-24.8 | Solange eine Inaktivitätsphase noch nicht zugeordnet ist, wird keine weitere Phase gesammelt; so bleibt auch die Zeit zwischen Rückkehr und Entscheidung ungebucht. Der Dialog öffnet unmittelbar für eine vorgemerkte Phase; bei der Rückkehr aktiviert die native Hülle das Hauptfenster auch aus dem Hintergrund. Ein Hinweis ersetzt den Dialog erst nach „Später“. Tatsächliche Eingabe in der App bestätigt die Rückkehr auch bei verzögerter nativer Erkennung. |
 
+**Nachtrag — A-24.4 (2026-12-14, REQ-051).** Ein Abschnitt der Zuordnung („Gearbeitet“ und jeder
+Abschnitt in „Aufteilen“) kann statt eines vorhandenen Todos ein neues Todo anlegen: Titel Pflicht,
+Call-Nummer optional, Prüfung wie bei der Schnellanlage (A-6.10). Das Auswahlfeld zeigt danach die
+neue Aufgabe als „neu“; angelegt wird sie erst mit „Zeit buchen“, in derselben Transaktion wie die
+Buchungen, mit den Standard-Tags (A-9.5). Bei einem Fehler entsteht kein Todo und die Phase bleibt
+offen (A-24.5); eine Wiederholung nach Erfolg legt nichts neu an. Der Timer selbst bleibt nach der
+Buchung unverändert — ein Timer ohne Todo läuft ohne Todo weiter; seine Zuweisung bleibt A-6.10.
+
 ---
 
 ## 25. Fensterfeste Flächen
