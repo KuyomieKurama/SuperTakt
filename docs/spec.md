@@ -553,6 +553,14 @@ Buchungen, mit den Standard-Tags (A-9.5). Bei einem Fehler entsteht kein Todo un
 offen (A-24.5); eine Wiederholung nach Erfolg legt nichts neu an. Der Timer selbst bleibt nach der
 Buchung unverändert — ein Timer ohne Todo läuft ohne Todo weiter; seine Zuweisung bleibt A-6.10.
 
+**Nachtrag — A-24.4/A-24.5 (2026-12-15, REQ-053).** Der Titel einer neuen Aufgabe wird im Dialog mit
+derselben Regel geprüft wie im Dienst (keine Steuer- oder Richtungszeichen, höchstens 500 Zeichen);
+der Fehler erscheint am Feld. Lehnt der Dienst eine Zuordnung ab, zeigt der Dialog die konkrete
+Meldung samt Feldangaben und bietet „Diagnose kopieren“: ein Textblock mit App-Version, Zeitpunkt,
+Fehlercode, Meldung, Details, Phase und Abschnitten (Art, Sekunden, Summe) — ohne Titel, Notizen,
+Call-Nummern oder andere Inhalte. Der Dienst meldet abgelehnte Zuordnungen inhaltsfrei in seiner
+Fehlerausgabe; eine Protokolldatei gibt es dafür nicht.
+
 ---
 
 ## 25. Fensterfeste Flächen
