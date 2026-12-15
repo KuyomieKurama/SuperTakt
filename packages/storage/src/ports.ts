@@ -24,7 +24,9 @@ import type {
   PoolId,
   PoolCompletionFilter,
   PoolExportFilter,
+  PoolDropAction,
   PoolPlacement,
+  PriorityColor,
   PoolTagTerm,
   PoolSurface,
   QuarterHours,
@@ -39,8 +41,10 @@ import type {
   TagId,
   TagTree,
   TaktError,
+  PlannedAssignmentPart,
   TimeEntry,
   TimeEntryId,
+  UnassignedTimeEntry,
   Timestamp,
   Todo,
   TodoCreate,
@@ -111,6 +115,83 @@ export interface UnitOfWork {
   readonly defaultTags: DefaultTagPort;
   /** Vollständige, versionierte Datensicherung (A-20.1 bis A-20.8). */
   readonly dataArchive: DataArchivePort;
+  /** Einstellungen und Stand der wiederkehrenden Sicherungen (REQ-028). */
+  readonly backupSettings: BackupSettingPort;
+  /** Serverseitige, einmal verwendbare Snapshots für Kanban-Ablagen (REQ-040). */
+  readonly dropUndo: DropUndoPort;
+}
+
+/** Der vor und nach einer Ablage gespeicherte Vergleichs- und Rücksetzstand. */
+export interface DropUndoSnapshot {
+  readonly token: string;
+  readonly todoId: TodoId;
+  readonly before: { readonly statusId: StatusId; readonly tagIds: readonly TagId[]; readonly completedAt: Timestamp | null };
+  readonly after: { readonly statusId: StatusId; readonly tagIds: readonly TagId[]; readonly completedAt: Timestamp | null; readonly updatedAt: Timestamp; readonly fingerprint: string };
+}
+
+export interface DropUndoPort {
+  create(input: Omit<DropUndoSnapshot, 'token'>): Promise<string>;
+  load(token: string): Promise<DropUndoSnapshot | null>;
+  /** Wird erst in derselben Transaktion wie die vollständige Wiederherstellung aufgerufen. */
+  consume(token: string): Promise<void>;
+}
+
+// Wiederkehrende Sicherungen (REQ-028)
+
+export interface BackupSetting {
+  /** Aufbewahrung: so viele Tage / Kalenderwochen / Monate mit je der jüngsten Sicherung. */
+  readonly keepDaily: number;
+  readonly keepWeekly: number;
+  readonly keepMonthly: number;
+  /** Nach so vielen Tagen ohne gelungene lokale Sicherung warnt die Oberfläche. */
+  readonly warnAfterDays: number;
+  /** Frei gewählter zweiter Ort (B1); `null`: keiner. */
+  readonly extraDirectory: string | null;
+  readonly localVerifiedAt: Timestamp | null;
+  /** Kurzer deutscher Satz zum letzten Fehlschlag; `null`, wenn der letzte Lauf gelang. Nie Pfade, nie Schlüssel. */
+  readonly localError: string | null;
+  readonly extraVerifiedAt: Timestamp | null;
+  readonly extraError: string | null;
+}
+
+export type BackupSettingUpdate = Partial<
+  Pick<BackupSetting, 'keepDaily' | 'keepWeekly' | 'keepMonthly' | 'warnAfterDays' | 'extraDirectory'>
+>;
+
+export type BackupOutcome = { readonly ok: true; readonly at: Timestamp } | { readonly ok: false; readonly error: string };
+
+export interface BackupSettingPort {
+  get(): Promise<BackupSetting>;
+  update(update: BackupSettingUpdate): Promise<BackupSetting>;
+  recordLocal(outcome: BackupOutcome): Promise<void>;
+  recordExtra(outcome: BackupOutcome): Promise<void>;
+  /** Der zweite Ort wurde geändert oder abgeschaltet: der alte Stand sagt nichts mehr über den neuen. */
+  clearExtra(): Promise<void>;
+}
+
+export interface BackupFileInfo {
+  readonly name: string;
+  readonly bytes: number;
+}
+
+/**
+ * Dateizugriff für die Sicherungsordner (lokal und zweiter Ort). Jede Methode wirft bei Fehlern
+ * (nicht erreichbar, Platte voll, keine Berechtigung); der Aufrufer macht daraus einen Satz ohne Pfad.
+ */
+export interface BackupFilesPort {
+  ensureDirectory(directory: string): Promise<void>;
+  /**
+   * Schreibt in eine temporäre Datei, schreibt sie auf den Datenträger (fsync) und benennt erst dann um. Eine vorhandene
+   * Datei wird **nie** ersetzt: Der Name kommt aus `nameFor(0)`, `nameFor(1)` …, der erste freie gilt und wird
+   * zurückgegeben.
+   */
+  writeAtomically(directory: string, nameFor: (attempt: number) => string, content: Buffer): Promise<string>;
+  /** Reguläre Dateien des Ordners, ohne Unterordner. Ein nicht lesbarer Ordner wirft. */
+  list(directory: string): Promise<readonly BackupFileInfo[]>;
+  read(directory: string, fileName: string): Promise<Buffer>;
+  /** Die ersten `bytes` Bytes — genug, um die Formatkennung zu prüfen, ohne eine große Datei zu laden. */
+  readHead(directory: string, fileName: string, bytes: number): Promise<Buffer>;
+  remove(directory: string, fileName: string): Promise<void>;
 }
 
 // Datensicherung und Migration (A-20.*)
@@ -128,6 +209,7 @@ export const DATA_ARCHIVE_TABLES = [
   'todo_priority',
   'tag_folder',
   'tag',
+  'tag_color_migration',
   'todo',
   'todo_note',
   'todo_mail',
@@ -140,6 +222,8 @@ export const DATA_ARCHIVE_TABLES = [
   'todo_attachment',
   'pool',
   'pool_rule',
+  'pool_drop_action',
+  'pool_drop_tag',
   'default_tag',
   'export_template',
   'export_run',
@@ -193,6 +277,8 @@ export interface TodoPort {
 
   /** A-2.4 */
   markDone(id: TodoId, now: Timestamp): Promise<Result<Todo, TaktError>>;
+  /** Stellt beim Rückgängig einer Ablage den ursprünglichen Erledigtzeitpunkt wieder her. */
+  restoreDone(id: TodoId, completedAt: Timestamp, now: Timestamp): Promise<Result<Todo, TaktError>>;
   /**
    * A-2.5. Hebt „Erledigt" auf, indem `completed_at` auf `null` gesetzt wird.
    *
@@ -780,6 +866,24 @@ export interface AttachmentBlobPort {
   >;
 
   /**
+   * Legt eine **lesbare** Kopie einer E-Mail-Datei an, damit die Standardanwendung sie öffnen kann (REQ-026).
+   *
+   * Die gespeicherte Datei ist verschlüsselt; eine andere Anwendung kann sie so nicht lesen. Die Kopie liegt in einem eigenen
+   * Ordner (`open/`, `0700`), unter dem erzeugten Namen (kein Anzeigename, kein Absender) und wird beim Beenden und beim
+   * nächsten Start des Dienstes entfernt ({@link clearOpenCopies}). Das ist die bewusste Ausnahme von „nur verschlüsselt auf
+   * der Platte": Wer eine Datei in einer fremden Anwendung öffnet, braucht sie lesbar.
+   */
+  exportEmailFileForOpening(
+    target: string,
+  ): Promise<
+    | { readonly ok: true; readonly path: string }
+    | { readonly ok: false; readonly reason: EmailFileReadFailure | 'write_failed' }
+  >;
+
+  /** Entfernt alle lesbaren Kopien ({@link exportEmailFileForOpening}), nach bestem Bemühen (offene Dateien bleiben, bis sie frei sind). */
+  clearOpenCopies(): void;
+
+  /**
    * Schreibt eine E-Mail-Datei aus einem Datenarchiv zurück (A-19.34).
    *
    * Das Gegenstück zu {@link restoreImage}, und mit denselben zwei
@@ -956,12 +1060,24 @@ export interface TagPort {
    */
   findByKey(key: string): Promise<readonly Tag[]>;
 
+  /**
+   * Legt ein Tag an (REQ-039, A-27.14). `color` ist ein Paletten-Schlüssel; jeder andere Text wird
+   * nach der Abbildungsregel (`readLegacyTagColor`) auf einen Schlüssel gebracht, `null` und alles
+   * Unlesbare oder Farblose bekommt eine **zufällige** Farbe — bevorzugt eine der am wenigsten bei
+   * Tags vergebenen, in derselben Transaktion gezählt. Ein Tag ist danach nie farblos.
+   */
   create(
     folderId: TagFolderId | null,
     name: string,
     color: string | null,
     now: Timestamp,
   ): Promise<Result<Tag, TaktError<'name_conflict' | 'validation_error'>>>;
+  /**
+   * Setzt die Farbe eines Tags (`updated_at` zieht mit). Ein Nicht-Schlüssel läuft durch dieselbe
+   * Abbildung wie beim Anlegen: lesbar bunt → nach Farbton; farblos oder unlesbar → zufällige, am seltensten
+   * vergebene Farbe (Schritt 6, ohne die bisherige Farbe dieses Tags mitzuzählen). Nichts wird verworfen.
+   */
+  setColor(id: TagId, color: string, now: Timestamp): Promise<Result<Tag, TaktError<'not_found'>>>;
   rename(
     id: TagId,
     name: string,
@@ -1177,8 +1293,11 @@ export interface PoolPort {
       | 'statusIds'
       | 'completion'
       | 'exportState'
+      | 'dropAction'
     > & {
       readonly placement?: PoolPlacement;
+      /** Ablage-Aktion (REQ-038). Ohne Angabe keine: die Spalte ist kein Ablageziel. */
+      readonly dropAction?: PoolDropAction;
       /**
        * Die vier Achsen aus T-076 sind weglassbar und stehen dann auf ihrem
        * **Neutralwert** — dieselbe Vorgabe, die auch das Schema setzt
@@ -1368,6 +1487,29 @@ export interface TimeEntryPort {
     now: Timestamp,
   ): Promise<Result<TimeEntry, TaktError>>;
 
+  /**
+   * A-6.10: Die Liste „Nicht zugeordnet" — abgeschlossene Zeit ohne Todo, neueste zuerst.
+   *
+   * Eigene Abfrage statt eines Filters auf `search`: Ein `TimeEntry` hat immer ein Todo, und alles, was
+   * `search` liest (Export, Summen, Berichte), darf diese Zeit nie sehen.
+   */
+  listUnassigned(): Promise<readonly UnassignedTimeEntry[]>;
+
+  loadUnassigned(id: TimeEntryId): Promise<UnassignedTimeEntry | null>;
+
+  /**
+   * A-6.10, Z5: Weist eine nicht zugeordnete Zeit zu — eine Teilbuchung je Eintrag in `parts`, in einem Zug.
+   *
+   * Die Zeile wird durch ihre Teilbuchungen ersetzt (neue Kennungen, der Anlagezeitpunkt bleibt). Der Aufrufer gibt die Teile aus `planTimeAssignment` herein, der Port prüft sie gegen die Zeile
+   * (lückenlos, Summe, Start und Ende) und lehnt alles andere ab, ohne etwas zu schreiben. Ein „Erledigt" an
+   * einem Ziel wird nicht angefasst: Zeit zuzuweisen ist kein Timerstart (A-2.5).
+   */
+  assignUnassigned(
+    id: TimeEntryId,
+    parts: readonly PlannedAssignmentPart[],
+    now: Timestamp,
+  ): Promise<Result<readonly TimeEntry[], TaktError<'not_found' | 'validation_error' | 'time_entry_too_long'>>>;
+
   /** A-6.9: Der Adapter weist eine gesperrte Buchung ab, zusätzlich zum Trigger. */
   update(
     id: TimeEntryId,
@@ -1423,14 +1565,14 @@ export interface TimerPort {
    * Timer anlegen. Ein Abbruch dazwischen hinterlässt keinen der Teilschritte.
    */
   start(
-    todoId: TodoId,
+    todoId: TodoId | null,
     stopRunning: boolean,
     now: Timestamp,
   ): Promise<
     Result<
       {
         readonly started: RunningTimeEntry;
-        readonly stopped: TimeEntry | null;
+        readonly stopped: TimeEntry | UnassignedTimeEntry | null;
         readonly doneCleared: boolean;
       },
       TaktError<'timer_already_running' | 'timer_stop_end_required' | 'not_found'>
@@ -1449,8 +1591,26 @@ export interface TimerPort {
     now: Timestamp,
   ): Promise<
     Result<
-      { readonly kind: 'recorded'; readonly entry: TimeEntry } | { readonly kind: 'discarded' },
+      | { readonly kind: 'recorded'; readonly entry: TimeEntry | UnassignedTimeEntry }
+      | { readonly kind: 'discarded' },
       TaktError<'timer_not_running' | 'timer_stop_end_required'>
+    >
+  >;
+
+  /**
+   * A-6.10, Z2: Setzt das Todo des laufenden Timers ohne Aufgabe. Start, Notiz und Heartbeat bleiben
+   * unberührt — der Timer läuft ohne Unterbrechung und ohne Zeitverlust weiter. Ein erledigtes Ziel wird wie
+   * beim Start wieder aktiv (A-2.5). `timer_not_running`: es läuft keiner; `conflict`: der laufende Timer hat
+   * schon ein Todo oder ist ein anderer als `entryId`.
+   */
+  assignRunning(
+    entryId: TimeEntryId,
+    todoId: TodoId,
+    now: Timestamp,
+  ): Promise<
+    Result<
+      { readonly running: RunningTimeEntry; readonly doneCleared: boolean },
+      TaktError<'timer_not_running' | 'conflict' | 'not_found'>
     >
   >;
 }
@@ -1459,7 +1619,8 @@ export interface TimerPort {
 export interface IdleSession {
   readonly previousPeriods?: readonly Omit<IdleSession, "previousPeriods">[];
   readonly id: TimeEntryId;
-  readonly todoId: TodoId;
+  /** `null`: Der Timer läuft ohne Aufgabe (A-6.10). */
+  readonly todoId: TodoId | null;
   readonly startedAt: Timestamp;
   readonly returnedAt: Timestamp | null;
   readonly note: string;
@@ -1969,6 +2130,7 @@ export interface MailPort {
 export interface TodoPriorityPort {
   list(): Promise<readonly TodoPriority[]>;
   load(id: string): Promise<TodoPriority | null>;
-  save(id: string | null, name: string, weight: number, now: Timestamp): Promise<Result<TodoPriority, TaktError>>;
+  /** `color` fehlt: Beim Anlegen wählt die Speicherung eine zufällige Farbe der Palette, beim Ändern bleibt die Farbe (REQ-038). */
+  save(id: string | null, name: string, weight: number, now: Timestamp, color?: PriorityColor): Promise<Result<TodoPriority, TaktError>>;
   remove(id: string): Promise<Result<void, TaktError>>;
 }

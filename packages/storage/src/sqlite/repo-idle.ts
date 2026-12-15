@@ -9,7 +9,7 @@ export function createIdleTimerPort(conn: SqlConnection): IdleTimerPort {
       if (row === undefined) return null;
       return {
         id: text(row, 'session_id') as TimeEntryId,
-        todoId: text(row, 'todo_id') as TodoId,
+        todoId: row['todo_id'] === null ? null : text(row, 'todo_id') as TodoId,
         startedAt: text(row, 'started_at') as Timestamp,
         returnedAt: row['returned_at'] === null ? null : text(row, 'returned_at') as Timestamp,
         note: text(row, 'note'),

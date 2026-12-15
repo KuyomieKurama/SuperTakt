@@ -158,8 +158,9 @@ export async function resolveTagNames(
     }
 
     // Neu, und deshalb auf Wurzelebene: Ein Ordner wäre geraten. Der Benutzer
-    // verschiebt das Tag später, wenn er einen will (A-4.2). Farblos aus
-    // demselben Grund.
+    // verschiebt das Tag später, wenn er einen will (A-4.2). Ohne Farbwahl:
+    // die Speicherung vergibt beim Anlegen eine zufällige Farbe der Palette,
+    // bevorzugt eine seltene (REQ-039 T2); sie liegt nicht bei jedem Aufrufer.
     const created = await unit.tags.create(null, candidate.name, null, timestamp);
     if (!created.ok) throw new AbortTodoCreate(created.error);
 

@@ -179,10 +179,18 @@ export async function deleteTimeEntry(id: string): Promise<void> {
   await call<void>(`/time-entries/${id}`, { method: 'DELETE' });
 }
 
-export async function listTimeEntriesByTodo(todoId: string): Promise<readonly TimeEntry[]> {
-  const result = await call<{ items: readonly TimeEntry[] }>(
-    `/time-entries?${new URLSearchParams({ todoId }).toString()}`,
-  );
+/**
+ * `GET /time-entries` leaves out the entries of a todo flagged "ohne Abrechnung" (noExport) unless asked
+ * (`routes.ts`, `excludeNoExport: !readFlag(query['includeNoExport'])`). Cleanup that must see every entry of the
+ * todo it is about to delete passes `includeNoExport: true`.
+ */
+export async function listTimeEntriesByTodo(
+  todoId: string,
+  options: { readonly includeNoExport?: boolean } = {},
+): Promise<readonly TimeEntry[]> {
+  const query = new URLSearchParams({ todoId });
+  if (options.includeNoExport === true) query.set('includeNoExport', 'true');
+  const result = await call<{ items: readonly TimeEntry[] }>(`/time-entries?${query.toString()}`);
   return result.items;
 }
 
@@ -208,10 +216,16 @@ export interface Tag {
   readonly id: string;
   readonly name: string;
   readonly folderId: string | null;
+  /** Paletten-Schlüssel (REQ-039); der Dienst vergibt ihn beim Anlegen, wenn keiner mitkommt. */
+  readonly color: string | null;
+  readonly legacyColor: string | null;
 }
 
-export async function createTag(name: string, folderId: string | null = null): Promise<Tag> {
-  return call<Tag>('/tags', { method: 'POST', body: JSON.stringify({ name, folderId }) });
+export async function createTag(name: string, folderId: string | null = null, color?: string | null): Promise<Tag> {
+  return call<Tag>('/tags', {
+    method: 'POST',
+    body: JSON.stringify({ name, folderId, ...(color === undefined ? {} : { color }) }),
+  });
 }
 
 /** `folderId` weggelassen (bzw. `null`) liefert die Tags auf der Wurzelebene. */
@@ -338,6 +352,13 @@ export async function createPool(input: {
   completion?: 'any' | 'done' | 'open';
   /** Die Exportstatus-Achse einer Regel (E-055, T-099) — Vorgabe „Alle". */
   exportState?: 'any' | 'open' | 'exported';
+  /** Die Ablage-Aktion der Spalte (REQ-038 D1). Fehlt sie, ist die Spalte kein Ablageziel. */
+  dropAction?: {
+    statusId?: string | null;
+    addTagIds?: readonly string[];
+    removeTagIds?: readonly string[];
+    completion?: 'keep' | 'set' | 'clear';
+  };
 }): Promise<Pool> {
   return call<Pool>('/pools', {
     method: 'POST',
@@ -351,6 +372,16 @@ export async function createPool(input: {
       statusIds: input.statusIds ?? [],
       completion: input.completion ?? 'any',
       exportState: input.exportState ?? 'any',
+      ...(input.dropAction === undefined
+        ? {}
+        : {
+            dropAction: {
+              statusId: input.dropAction.statusId ?? null,
+              addTagIds: input.dropAction.addTagIds ?? [],
+              removeTagIds: input.dropAction.removeTagIds ?? [],
+              completion: input.dropAction.completion ?? 'keep',
+            },
+          }),
     }),
   });
 }
@@ -379,12 +410,22 @@ export async function setTimerPrompt(promptOnTimerStop: boolean): Promise<void> 
   await call('/settings', { method: 'PATCH', body: JSON.stringify({ promptOnTimerStop }) });
 }
 
+/** REQ-053: the idle threshold in whole minutes (the dialog's own 1-minute case is 64 seconds). Returns the previous value. */
+export async function setIdleThresholdMinutes(minutes: number): Promise<number> {
+  const view = await call<{ settings: { idleThresholdMinutes: number } }>('/settings');
+  await call('/settings', { method: 'PATCH', body: JSON.stringify({ idleThresholdMinutes: minutes }) });
+  return view.settings.idleThresholdMinutes;
+}
+
 export async function getSettings(): Promise<{
   promptOnTimerStop: boolean;
   exportDirectory: string | null;
   activeExportTemplateId: string;
 }> {
-  return call('/settings');
+  // GET /settings answers `{ settings, exportDirectoryState, … }` (settings.ts#loadSettings); the stored values sit in `settings`.
+  // Read at the top level, `promptOnTimerStop` was always `undefined` and every "put it back" below was an empty PATCH.
+  const view = await call<{ settings: { promptOnTimerStop: boolean; exportDirectory: string | null; activeExportTemplateId: string } }>('/settings');
+  return view.settings;
 }
 
 export interface ExportTemplate {
@@ -679,4 +720,82 @@ export async function attemptCreateAttachment(
     return { ok: true, value: parsed.data };
   }
   return { ok: false, status: response.status, body: parsed };
+}
+
+/* Prioritäten (REQ-038 P1, P2) */
+
+export interface Priority {
+  readonly id: string;
+  readonly name: string;
+  readonly weight: number;
+  readonly color: string;
+}
+
+export async function listPriorities(): Promise<readonly Priority[]> {
+  return call<readonly Priority[]>('/priorities');
+}
+
+export async function createPriority(name: string, weight: number, color?: string): Promise<Priority> {
+  return call<Priority>('/priorities', {
+    method: 'POST',
+    body: JSON.stringify({ name, weight, ...(color === undefined ? {} : { color }) }),
+  });
+}
+
+export async function deletePriorityByName(name: string): Promise<void> {
+  const found = (await listPriorities()).find((priority) => priority.name === name);
+  if (found !== undefined) await call<void>(`/priorities/${found.id}`, { method: 'DELETE' });
+}
+
+/** Setzt die Priorität eines Todos (`null` entfernt sie). */
+export async function setTodoPriority(id: string, priorityId: string | null): Promise<void> {
+  await call(`/todos/${id}`, { method: 'PATCH', body: JSON.stringify({ priorityId }) });
+}
+
+/** A-6.10: the running timer as the service reports it, or null. */
+export async function loadRunningTimer(): Promise<{
+  readonly entry: { readonly id: string; readonly todoId: string | null; readonly startedAt: string };
+  readonly todoTitle: string;
+} | null> {
+  return call('/timer');
+}
+
+/** A-6.10: stops whatever runs, so a spec starts from an idle timer. */
+export async function stopRunningTimerIfAny(): Promise<void> {
+  if ((await loadRunningTimer()) !== null) await call('/timer/stop', { method: 'POST', body: JSON.stringify({ note: '' }) });
+}
+
+/** A-6.10: closed time without a todo. */
+export async function listUnassignedTime(): Promise<{
+  readonly count: number;
+  readonly entries: readonly { readonly id: string; readonly durationSeconds: number; readonly note: string }[];
+}> {
+  return call('/time-entries/unassigned');
+}
+
+/** REQ-051 / A-24.4: starts a timer without a todo through the door (A-6.10). */
+export async function startTimerWithoutTodo(): Promise<void> {
+  await call('/timer/start', { method: 'POST', body: JSON.stringify({ todoId: null, stopRunning: false }) });
+}
+
+/**
+ * REQ-051 / A-24.4: opens an idle phase on the running timer and confirms the return, the way the shell sample would
+ * (`POST /timer/idle/begin` with both times). Both instants are whole seconds in the past.
+ */
+export async function beginIdlePhase(input: { readonly entryId: string; readonly startedAt: string; readonly returnedAt: string }): Promise<void> {
+  await call('/timer/idle/begin', { method: 'POST', body: JSON.stringify(input) });
+}
+
+/** REQ-051: the open idle phase as the service reports it, or null. */
+export async function loadIdlePhase(): Promise<{ readonly id: string; readonly returnedAt: string | null } | null> {
+  return call('/timer/idle');
+}
+
+/** REQ-051: a spec must not leave an idle phase behind (it blocks every timer start): books it as one pause. */
+export async function resolveIdlePhaseAsPauseIfAny(): Promise<void> {
+  const phase = await call<{ id: string; startedAt: string; returnedAt: string | null; previousPeriods?: readonly { startedAt: string; returnedAt: string | null }[] } | null>('/timer/idle');
+  if (phase === null || phase.returnedAt === null) return;
+  const seconds = [...(phase.previousPeriods ?? []), phase]
+    .reduce((sum, period) => sum + Math.floor((Date.parse(period.returnedAt ?? period.startedAt) - Date.parse(period.startedAt)) / 1000), 0);
+  await call('/timer/idle/resolve', { method: 'POST', body: JSON.stringify({ id: phase.id, resume: false, allocations: [{ todoId: null, seconds, note: '' }] }) });
 }

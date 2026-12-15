@@ -34,6 +34,8 @@ export type IconName =
   | "link"
   | "lock"
   | "monitor"
+  | "maximize"
+  | "minimize"
   | "moon"
   | "more-horizontal"
   | "paperclip"
@@ -42,6 +44,7 @@ export type IconName =
   | "play"
   | "plus"
   | "rotate-ccw"
+  | "restore"
   | "search"
   | "shield"
   | "slash-circle"
@@ -115,6 +118,9 @@ const PATHS: Record<IconName, readonly string[]> = {
   ],
   lock: ["M6.2 10.6h11.6v8.2H6.2v-8.2Z", "M8.6 10.6V8.2a3.4 3.4 0 0 1 6.8 0v2.4"],
   monitor: ["M3.5 5h17v10h-17V5Z", "M9 19h6", "M12 15v4"],
+  minimize: ["M5 12h14"],
+  maximize: ["M5.5 5.5h13v13h-13z"],
+  restore: ["M8.5 8.5h10v10h-10z", "M5.5 15.5v-10h10"],
   moon: ["M20 13.4A8.2 8.2 0 0 1 10.6 4a8.4 8.4 0 1 0 9.4 9.4Z"],
   "more-horizontal": ["M6 12h.01", "M12 12h.01", "M18 12h.01"],
   /* Bueroklammer: der Anhang als Sammelsache (A-19.8). */

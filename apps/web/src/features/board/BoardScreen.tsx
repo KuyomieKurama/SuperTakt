@@ -1,6 +1,6 @@
 import { Select } from "../../shared/ui/Select";
 import { listPriorities } from "../settings/api";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage, isServiceError } from "../../api/client";
 import { updatePool } from "../structure/api";
 import type { Id, Pool, PoolRuleTerm, Todo } from "../../api/types";
@@ -32,6 +32,9 @@ import { getBoard } from "./api";
 import { BoardColumn } from "./BoardColumn";
 import { BoardEmptyState } from "./BoardEmptyState";
 import { BoardSetupDialog } from "./BoardSetupDialog";
+import { MoveCardDialog } from "./MoveCardDialog";
+import { useCardDrop } from "./useCardDrop";
+import { hasDropAction } from "../../lib/dropAction";
 
 /**
  * Takt — S-04, das Kanban-Board (A-5.1, A-5.3 bis A-5.6, E-054).
@@ -78,11 +81,12 @@ import { BoardSetupDialog } from "./BoardSetupDialog";
  * ein Fehler. Lieber ein Aufruf mehr als eine Ansicht, die je nach Seite etwas
  * anderes behauptet.
  *
- * ## Was hier nicht mehr steht
+ * ## Ziehen (REQ-038)
  *
- * `DRAG_MIME`, `draggable`, `dropColumn`, `moveByOffset` und der Aufruf
- * `updateTodo({ statusId })` aus dem Ziehen. Der Status wird in S-02 und S-03
- * geändert; das Kartenmenü führt dorthin.
+ * Gezogen wird nur auf Spalten mit Ablage-Aktion. Das Ziehen selbst (`useCardDrop`) und das
+ * Kartenmenü „Verschieben nach …“ (`MoveCardDialog`) rufen denselben Dienstaufruf
+ * (`dropTodoOnPool`); hier steht keine Regelauswertung. Ein Aufruf `updateTodo({ statusId })` aus
+ * dem Ziehen gibt es weiterhin nicht — der Dienst setzt Status, Tags und Erledigt als eine Handlung.
  *
  * Vorgeschichte: `docs/decisions/board.md`.
  */
@@ -147,7 +151,7 @@ export function BoardScreen() {
   const [perColumn, setPerColumn] = useState(PAGE_SIZE);
   const [setupOpen, setSetupOpen] = useState(false);
   /** Offener Regel-Dialog: `null` zu, sonst anlegen (`pool` fehlt) oder ändern. */
-  const [ruleForm, setRuleForm] = useState<{ readonly pool?: Pool } | null>(null);
+  const [ruleForm, setRuleForm] = useState<{ readonly pool?: Pool; readonly section?: "drop" } | null>(null);
   /**
    * Die Spalte, die gerade umbenannt wird (O-A).
    *
@@ -161,6 +165,16 @@ export function BoardScreen() {
   const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
   const [highlighted, setHighlighted] = useState<Id | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const cardDrop = useCardDrop();
+  /** Gezogen wird: die Karte, ihre Spalte und die Spalte unter dem Zeiger (REQ-038). */
+  const [drag, setDrag] = useState<{ readonly todo: Todo; readonly fromColumnId: Id; readonly overId: Id | null } | null>(null);
+  /** Der Dialog „Verschieben nach …“ ist für diese Karte offen. */
+  const [moving, setMoving] = useState<{ readonly todo: Todo; readonly fromColumnId: Id } | null>(null);
+  /** Wohin der Fokus nach dem Verschieben gehört, sobald das Board neu geladen ist. */
+  const [focusAfter, setFocusAfter] = useState<{ readonly todoId: Id; readonly columnId: Id } | null>(null);
+  const dragStartTimer = useRef<number | null>(null);
+  /** Esc beendet ein natives Ziehen ebenfalls mit `dropEffect: "none"`; der Grund bleibt separat erhalten. */
+  const dragCancelled = useRef(false);
 
   const data = useAsync(async () => {
     const [board, summaries] = await Promise.all([
@@ -181,6 +195,84 @@ export function BoardScreen() {
    * Spalte auch mit dem einer Regel, die nur in den Pools steht (O-A).
    */
   const allRules = structure.state.status === "ready" ? structure.state.value.rules : [];
+
+  const columnsOfBoard = data.state.status === "ready" ? data.state.value.board.columns.map((view) => view.column) : [];
+  const dropColumns = columnsOfBoard.filter((column) => hasDropAction(column.dropAction));
+
+  /*
+    Das Band je Spalte erscheint erst im **nächsten** Durchlauf nach `dragstart`: Verändert sich der
+    Baum schon im Ereignis, bricht Chromium das Ziehen ab.
+  */
+  const startDrag = useCallback((todo: Todo, fromColumnId: Id) => {
+    if (dragStartTimer.current !== null) window.clearTimeout(dragStartTimer.current);
+    dragCancelled.current = false;
+    dragStartTimer.current = window.setTimeout(() => {
+      dragStartTimer.current = null;
+      setDrag({ todo, fromColumnId, overId: null });
+    }, 0);
+  }, []);
+  useEffect(() => {
+    if (drag === null) return;
+    const rememberEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") dragCancelled.current = true;
+    };
+    document.addEventListener("keydown", rememberEscape, true);
+    return () => document.removeEventListener("keydown", rememberEscape, true);
+  }, [drag]);
+  const endDrag = useCallback(() => {
+    if (dragStartTimer.current !== null) window.clearTimeout(dragStartTimer.current);
+    dragStartTimer.current = null;
+    setDrag(null);
+  }, []);
+  /**
+   * Ende des Ziehens. Ein Loslassen ohne `drop` über einer Spalte ohne
+   * Ablage-Aktion meldet den Grund; Esc beendet denselben Browserzustand, ist
+   * aber ein Abbruch und bleibt deshalb still.
+   */
+  const finishDrag = useCallback(
+    (event: { readonly dataTransfer: DataTransfer }) => {
+      const current = drag;
+      const cancelled = dragCancelled.current;
+      dragCancelled.current = false;
+      endDrag();
+      if (cancelled || current === null || current.overId === null || event.dataTransfer.dropEffect !== "none") return;
+      const over = columnsOfBoard.find((column) => column.id === current.overId);
+      if (over === undefined || over.id === current.fromColumnId || hasDropAction(over.dropAction)) return;
+      cardDrop.notTarget(current.todo, over);
+    },
+    [cardDrop, columnsOfBoard, drag, endDrag],
+  );
+  const dragOver = useCallback((columnId: Id | null) => {
+    setDrag((current) => (current === null || current.overId === columnId ? current : { ...current, overId: columnId }));
+  }, []);
+  const dropOn = useCallback(
+    (column: Pool) => {
+      const current = drag;
+      endDrag();
+      if (current === null || column.id === current.fromColumnId) return;
+      // Der Browser löst auf Spalten ohne Ablage-Aktion kein `drop` aus (kein `preventDefault` in
+      // `onDragOver`, der Zeiger zeigt „nein“); der Schutz hier gilt der Vollständigkeit.
+      if (!hasDropAction(column.dropAction)) return;
+      cardDrop.drag(current.todo, column);
+    },
+    [cardDrop, drag, endDrag],
+  );
+  const moveCard = useCallback(
+    async (todo: Todo, column: Pool) => {
+      await cardDrop.commit(todo, column);
+      setFocusAfter({ todoId: todo.id, columnId: column.id });
+    },
+    [cardDrop],
+  );
+
+  useEffect(() => {
+    if (focusAfter === null || data.state.status !== "ready" || data.state.refreshing) return;
+    const column = document.querySelector(`[data-column-id="${CSS.escape(focusAfter.columnId)}"]`);
+    const card = column?.querySelector(`[data-card-id="${CSS.escape(focusAfter.todoId)}"] .kcard__open`);
+    const target = card ?? column?.querySelector(".kcolumn__menu");
+    if (target instanceof HTMLElement) target.focus();
+    setFocusAfter(null);
+  }, [data.state, focusAfter]);
 
   const toggleDone = useCallback(
     (todo: Todo) => {
@@ -343,6 +435,12 @@ export function BoardScreen() {
         onSelect: () => setRuleForm({ pool: column }),
       },
       {
+        id: "drop-action",
+        label: text.editDropAction,
+        icon: "drag",
+        onSelect: () => setRuleForm({ pool: column, section: "drop" }),
+      },
+      {
         id: "list",
         label: text.allTodosInList,
         icon: "arrow-up-right",
@@ -369,20 +467,20 @@ export function BoardScreen() {
   const text = boardTexts();
 
   return (
-    <section className="screen">
+    <section className="screen screen--board">
       {/*
         Nur noch das **Verhalten** (T-181, ST-05). Die Definition steht im
         Einrichtungsdialog, dort, wo eine Spalte entsteht; hier steht die
         Frage, die vor dem Board tatsaechlich gestellt wird: warum laesst
-        sich nichts ziehen, warum ist die Karte weg. Der Satz bleibt
-        ungekuerzt — er ist die einzige Stelle, an der Takt erklaert, warum
-        A-5.2 seit E-054 nicht mehr gilt (Auflage aus T-177 Abschnitt 1.1).
+        sich nur auf manche Spalten ziehen, warum ist die Karte weg. Der Satz
+        bleibt ungekuerzt — er ist die einzige Stelle, an der Takt erklaert, dass
+        eine Spalte eine Regel ist und Ziehen nur dort wirkt, wo der Benutzer
+        eine Ablage-Aktion eingestellt hat (A-5.2 wieder, REQ-038; E-054 bleibt).
 
-        Was die haeufigere Frage beantwortet — „warum steht **diese** Karte
-        **hier**" —, ist die `RuleSummary` unter jedem Spaltenkopf. Sie ist
-        seit T-181 als Definition der Spalte gezeichnet und nicht mehr als
-        Fussnote: `.kcolumn__head` ohne Trennlinie, `.rule-summary` in
-        `--text-secondary` (`components.css`).
+        Warum **diese** Karte **hier** steht, sagt die Regel der Spalte. Seit
+        REQ-045 steht sie nicht mehr dauerhaft unter dem Kopf, sondern im
+        Regelformular (Spaltenmenue); unter dem Kopf bleibt nur die Warnzeile
+        einer Regel, die nichts trifft (`.kcolumn__rule`).
       */}
       <ScreenHeader
         title={text.screenTitle}
@@ -408,10 +506,18 @@ export function BoardScreen() {
           <div className="board__filter-actions">
             {boardData !== null ? (
               <p className="board__stamp">
-                {text.stamp} {formatTime(boardData.generatedAt)}
-                {boardData.appearances.length === 0
-                  ? ""
-                  : ` · ${text.multipleCards(boardData.appearances.length)}`}
+                {boardData.appearances.length === 0 ? (
+                  <span className="board__stamp-part">
+                    {text.stamp} {formatTime(boardData.generatedAt)}
+                  </span>
+                ) : (
+                  <>
+                    <span className="board__stamp-part">
+                      {text.stamp} {formatTime(boardData.generatedAt)} ·
+                    </span>{" "}
+                    <span className="board__stamp-part">{text.multipleCards(boardData.appearances.length)}</span>
+                  </>
+                )}
               </p>
             ) : null}
             {partial ? <Button size="sm" variant="secondary"
@@ -482,7 +588,7 @@ export function BoardScreen() {
                 kein neuer Oberflaechentext (A-25.7).
               */}
               <ScreenFrame>
-                <div className={`board${value.board.columns.length === 1 ? " board--single" : ""}`} {...runAreaSurface(text.screenTitle, true)}>
+                <div className={`board${value.board.columns.length === 1 ? " board--single" : ""}${drag === null ? "" : " board--dragging"}`} {...runAreaSurface(text.screenTitle, true)}>
                   {value.board.columns.map((view) => (
                     <BoardColumn
                     priorities={priorities.state.status === "ready" ? priorities.state.value : []}
@@ -524,6 +630,13 @@ export function BoardScreen() {
                       isReactivated={(todo) => timer.reactivated.has(todo.id)}
                       today={today}
                       statusName={(todo) => structure.statusName(todo.statusId)}
+                      drag={drag === null ? null : { todoId: drag.todo.id, fromColumnId: drag.fromColumnId, overId: drag.overId }}
+                      canMove={dropColumns.some((candidate) => candidate.id !== view.column.id)}
+                      onDragStart={startDrag}
+                      onDragEnd={finishDrag}
+                      onDragOver={dragOver}
+                      onDropOn={dropOn}
+                      onMove={(todo, columnId) => setMoving({ todo, fromColumnId: columnId })}
                     />
                   ))}
                 </div>
@@ -583,9 +696,21 @@ export function BoardScreen() {
         }}
       />
 
+      <MoveCardDialog
+        todo={moving?.todo ?? null}
+        columns={dropColumns}
+        originId={moving?.fromColumnId ?? null}
+        alsoIn={new Set(data.state.status === "ready" && moving !== null
+          ? (data.state.value.board.appearances.find((entry) => entry.todoId === moving.todo.id)?.columnIds ?? [])
+          : [])}
+        onMove={moveCard}
+        onClose={() => setMoving(null)}
+      />
+
       <PoolFormDialog
         open={ruleForm !== null}
         {...(ruleForm?.pool === undefined ? {} : { pool: ruleForm.pool })}
+        {...(ruleForm?.section === undefined ? {} : { initialSection: ruleForm.section })}
         defaultPlacement="board"
         onClose={() => setRuleForm(null)}
       />

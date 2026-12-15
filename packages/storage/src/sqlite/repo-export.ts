@@ -146,7 +146,8 @@ export function createExportReadPort(conn: SqlConnection, timeZone?: string): Ex
 export function createExportPort(conn: SqlConnection, ids: IdSource): ExportPort {
   const loadEntry = (id: TimeEntryId): TimeEntry | null => {
     const row = conn.prepare(`SELECT ${TIME_ENTRY_COLUMNS} FROM time_entry WHERE id = ?`).get(id);
-    if (row === undefined || row['ended_at'] === null) return null;
+    // A-6.10: Time without a todo is never exported, so it is not an entry here.
+    if (row === undefined || row['ended_at'] === null || row['todo_id'] === null) return null;
     return toTimeEntry(row);
   };
 

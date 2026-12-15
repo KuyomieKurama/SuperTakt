@@ -81,7 +81,7 @@ das beim Verschieben.
 | ID | Anforderung |
 |---|---|
 | A-5.1 | Die Anwendung enthält ein Kanban-Board. |
-| A-5.2 | ~~Todos lassen sich per Drag & Drop zwischen Status-Spalten verschieben.~~ **Aufgehoben** durch E-054, bestätigt am 2026-09-23 (E-120, O-E): Board-Spalten sind Regeln über Tags und Status; es wird nicht gezogen. |
+| A-5.2 | **Neu gefasst 2026-12-10 (REQ-038):** Todos lassen sich mit der Maus von einer Kanban-Spalte auf eine andere Spalte ziehen, die eine **Ablage-Aktion** hat; gleichwertig über das Kartenmenü „Verschieben nach …“. Die Ablage-Aktion stellt der Benutzer je Spalte im Regeldialog ein: Status setzen (genau einer), Tags hinzufügen, Tags entfernen, Erledigt setzen oder aufheben; beliebig kombinierbar. Ohne Ablage-Aktion ist eine Spalte kein Ablageziel. Der Dienst führt die Ablage als eine Handlung aus: Er prüft vor dem Schreiben, ob die Karte danach die Regel der Zielspalte erfüllt, und schreibt alles oder nichts. Die Reihenfolge innerhalb einer Spalte bleibt Priorität oder Änderungsdatum. Spalten bleiben Regeln (E-054, E-055); Takt setzt nie von sich aus Tags, Tags ändern sich nur durch eine vom Benutzer eingestellte Ablage-Aktion. Ändert E-120 (O-E) insoweit. Frühere Fassung: „Todos lassen sich per Drag & Drop zwischen Status-Spalten verschieben“, aufgehoben durch E-054. |
 | A-5.3 | Beispielspalten: Backlog, In Progress, Waiting, Done. |
 | A-5.4 | Die Statusstruktur ist konfigurierbar. |
 | A-5.5 | Ein Todo lässt sich direkt aus dem Board öffnen und bearbeiten. |
@@ -107,6 +107,32 @@ während ein anderer läuft, stoppt die Anwendung den laufenden und fragt vorher
 **Nachtrag — A-6.9.** Der Exportstatus einer Buchung ist zweiwertig, nie leer und nie
 mehrdeutig. Eine bereits exportierte Buchung ist nicht mehr bearbeitbar, solange ihr
 Exportstatus nicht ausdrücklich zurückgesetzt wird.
+
+**Nachtrag — A-6.10 (2026-12-10, REQ-041).** Ein Timer lässt sich auch ohne Todo starten
+(Timer-Leiste, „Timer ohne Aufgabe“); A-6.8 gilt unverändert. Ein laufender Timer ohne Todo
+kann einem bestehenden oder im Dialog neu angelegten Todo (Titel, optional Call-Nummer)
+zugewiesen werden und läuft dann ohne Unterbrechung weiter. Beim Stoppen fragt die
+Anwendung nach dem Ziel; „Später zuweisen“ legt die Zeit unter „Nicht zugeordnet“ ab, wo
+sie jederzeit zugewiesen werden kann und nie still gelöscht wird. Eine abgeschlossene Zeit
+lässt sich auf mehrere Todos aufteilen; die Teile ergeben exakt die erfasste Dauer und
+werden lückenlos aufeinanderfolgende eigene Buchungen. Der Dienst prüft und schreibt die
+Zuweisung als Ganzes oder gar nicht. Nicht zugeordnete Zeit wird nicht exportiert und
+blockiert den Export der übrigen Buchungen nicht; die Oberfläche weist auf sie hin.
+
+**Nachtrag — A-6.10/A-22 (2026-12-13, REQ-049).** Die Frage nach dem Ziel beim Stoppen eines
+Timers ohne Todo (A-6.10) stellt die Anwendung nur, wenn „Leistung beim Stoppen abfragen“
+(A-22.1) eingeschaltet ist. Ist die Einstellung ausgeschaltet, stoppt ein ausdrücklicher Stopp
+oder ein Wechsel auf ein Todo den Timer ohne Dialog und legt die Zeit mit ihrem bisherigen Text
+unter „Nicht zugeordnet“ ab. Über 24 Stunden fragt die Anwendung weiter nach dem Ende (A-28.6);
+unter einer Sekunde verwirft der Dienst wie bisher. Maßgeblich ist der gespeicherte Wert, nicht
+ein Ladestandard: Ist er beim Stoppen unbekannt (Einstellungen nicht geladen und nicht
+abrufbar), stoppt die Anwendung nicht, meldet den Fehler sichtbar und lässt den Timer laufen.
+
+**Nachtrag — A-6.11 (2026-12-11, REQ-042).** Ohne laufenden Timer trägt die Timer-Leiste
+oben rechts genau einen Knopf, „Timer starten“. Er startet sofort einen Timer ohne Todo
+(A-6.10); zugeordnet wird während des Laufs oder beim Stoppen. Die Knöpfe „Zeit erfassen“
+und „Timer ohne Aufgabe“ entfallen dort; die Zeiterfassung bleibt über die Navigation
+erreichbar, der Start auf einem Todo bleibt unverändert.
 
 ---
 
@@ -482,7 +508,7 @@ Nachtrag des Auftraggebers: Die Leistungsabfrage beim Stoppen soll einstellbar s
 | ID | Anforderung |
 |---|---|
 | A-22.1 | Einstellungen → Timer enthält „Leistung beim Stoppen abfragen“. Die Auswahl wird dauerhaft gespeichert; der bisherige Standard bleibt eingeschaltet. |
-| A-22.2 | Ausgeschaltet stoppt ein ausdrücklicher Stopp den Timer ohne Leistungsdialog und bucht die Zeit. Vorhandener Leistungstext bleibt erhalten; fehlende Leistung kann in der Buchungsübersicht nachgetragen werden. Die Exportregeln bleiben bestehen. |
+| A-22.2 | Ausgeschaltet stoppt ein ausdrücklicher Stopp den Timer ohne Leistungsdialog und bucht die Zeit; bei einem Timer ohne Todo legt er sie ohne Dialog unter „Nicht zugeordnet“ ab (A-6.10, Nachtrag REQ-049). Vorhandener Leistungstext bleibt erhalten; fehlende Leistung kann in der Buchungsübersicht nachgetragen werden. Die Exportregeln bleiben bestehen. |
 | A-22.3 | Fehler beim direkten Stopp werden sichtbar gemeldet. Mehrere Stop-Klicks während derselben Anfrage erzeugen keine weiteren Stoppanfragen. Die Bestätigung beim Wechsel auf einen anderen laufenden Timer und die Wiederherstellung verwaister Timer bleiben erhalten. |
 | A-22.4 | Archivfassung 3 sichert die Timer-Einstellung. Die Fassungen 1 und 2 bleiben lesbar und erhalten für die Leistungsabfrage den bisherigen Standard. |
 
@@ -518,6 +544,22 @@ angelehnt an Super Productivity. Eigenständige Umsetzung für SuperTakt.
 | A-24.6 | Der Rückkehrzeitpunkt friert den Zeitraum ein. Der Timer bleibt während des Dialogs und nach „Später“ pausiert; Timerstart, -stopp und -wechsel sind bis zur Entscheidung gesperrt. „Zeit buchen“ setzt ihn danach frisch fort; „Zeit buchen und Timer stoppen“ bucht die gewählten Zeiten und lässt ihn beendet. Der Dialog zeigt Dauer und die drei Optionen Pause, Gearbeitet und Aufteilen; weitere Felder erscheinen nur bei Bedarf. |
 | A-24.7 | Offene Phasen überleben Neuladen, Neustart und Datensicherung. Ab Archivfassung 4 enthält das Archiv Einstellungen und Phase; Fassungen 1–3 werden mit bisherigen Defaults ohne offene Phase übernommen. Ein nicht automatisch erkanntes Wiederkommen kann ausdrücklich bestätigt werden. *Die Fassung wird hier nicht mehr beziffert — sie stand am 2026-09-10 auf 4 im Papier und auf 5 im Code (T-245-2). Die führende Angabe ist `DATA_ARCHIVE_VERSION`; was jede Fassung enthält, steht in A-20 und in `docs/datenmodell.md`.* |
 | A-24.8 | Solange eine Inaktivitätsphase noch nicht zugeordnet ist, wird keine weitere Phase gesammelt; so bleibt auch die Zeit zwischen Rückkehr und Entscheidung ungebucht. Der Dialog öffnet unmittelbar für eine vorgemerkte Phase; bei der Rückkehr aktiviert die native Hülle das Hauptfenster auch aus dem Hintergrund. Ein Hinweis ersetzt den Dialog erst nach „Später“. Tatsächliche Eingabe in der App bestätigt die Rückkehr auch bei verzögerter nativer Erkennung. |
+
+**Nachtrag — A-24.4 (2026-12-14, REQ-051).** Ein Abschnitt der Zuordnung („Gearbeitet“ und jeder
+Abschnitt in „Aufteilen“) kann statt eines vorhandenen Todos ein neues Todo anlegen: Titel Pflicht,
+Call-Nummer optional, Prüfung wie bei der Schnellanlage (A-6.10). Das Auswahlfeld zeigt danach die
+neue Aufgabe als „neu“; angelegt wird sie erst mit „Zeit buchen“, in derselben Transaktion wie die
+Buchungen, mit den Standard-Tags (A-9.5). Bei einem Fehler entsteht kein Todo und die Phase bleibt
+offen (A-24.5); eine Wiederholung nach Erfolg legt nichts neu an. Der Timer selbst bleibt nach der
+Buchung unverändert — ein Timer ohne Todo läuft ohne Todo weiter; seine Zuweisung bleibt A-6.10.
+
+**Nachtrag — A-24.4/A-24.5 (2026-12-15, REQ-053).** Der Titel einer neuen Aufgabe wird im Dialog mit
+derselben Regel geprüft wie im Dienst (keine Steuer- oder Richtungszeichen, höchstens 500 Zeichen);
+der Fehler erscheint am Feld. Lehnt der Dienst eine Zuordnung ab, zeigt der Dialog die konkrete
+Meldung samt Feldangaben und bietet „Diagnose kopieren“: ein Textblock mit App-Version, Zeitpunkt,
+Fehlercode, Meldung, Details, Phase und Abschnitten (Art, Sekunden, Summe) — ohne Titel, Notizen,
+Call-Nummern oder andere Inhalte. Der Dienst meldet abgelehnte Zuordnungen inhaltsfrei in seiner
+Fehlerausgabe; eine Protokolldatei gibt es dafür nicht.
 
 ---
 
@@ -680,6 +722,12 @@ Die Datumsfilter in Export und Buchungen verwenden eine gemeinsame, im App-Desig
 **A-27.11:** Die Oberfläche liest das lokale Versionsprüfergebnis in der ersten Minute alle fünf Sekunden, solange noch keines bekannt ist; danach bei unbekanntem Ergebnis minütlich, bei bekanntem Ergebnis alle fünf Minuten. Rückkehr zur sichtbaren Anwendung und wiederhergestellte Netzwerkverbindung aktualisieren den lokalen Stand mit mindestens fünf Sekunden Abstand. Verborgene Fenster pausieren Abfragen; parallele Abfragen und Wirkungen nach dem Schließen sind ausgeschlossen. Ein bereits bekanntes Update bleibt bei vorübergehenden lokalen Fehlern erhalten. Der Dienst behält seinen begrenzten GitHub-Prüftakt; mehrfache Start-Aufrufe setzen ihn nicht zurück.
 
 **A-27.12:** Automatische Update-Hinweise erscheinen auch beim Start ohne modalen Dialog; erst „Ansehen“ öffnet die Details. Übersprungene Versionen werden vor der Anzeige mit den geladenen Einstellungen abgeglichen. Download und Installation erfolgen weiterhin über die offizielle Release-Seite.
+
+**A-27.13 (2026-12-10, REQ-038):** Jede Priorität hat eine Farbe aus einer festen Palette von acht Farben (hell und dunkel, in allen Themes lesbar). Der Benutzer wählt sie in Einstellungen → Prioritäten; legt er keine fest, vergibt Takt beim Anlegen eine – bevorzugt eine noch ungenutzte – und speichert sie. Bestehende Prioritäten erhalten beim Update der Reihe nach eine Farbe. Kanban-Karten mit Priorität zeigen links einen Streifen in dieser Farbe; der Prioritätsname steht immer als Text an der Karte.
+
+**A-27.14 (2026-12-10, REQ-039):** Jedes Tag hat eine Farbe aus derselben Palette wie Prioritäten. Der Benutzer wählt sie beim Anlegen oder Bearbeiten in Einstellungen → Tags; legt er keine fest (auch beim schnellen Anlegen und über das Outlook-Add-in), vergibt Takt eine – bevorzugt eine der am wenigsten genutzten – und speichert sie. Bestehende Tags ohne Farbe erhalten beim Update eine; ältere Farbwerte werden nach einer dokumentierten Regel auf die Palette abgebildet, nichts wird stillschweigend verworfen. Tags zeigen ihre Farbe als Punkt überall, wo sie als Marke erscheinen; der Tag-Name bleibt Text. Ordner haben keine Farbe.
+
+**A-27.15 (2026-12-11, REQ-045):** Das Kanban-Board ist rein optisch überarbeitet; Logik, Daten, Regeln, Spaltenreihenfolge und Handler sind unverändert. Im Dunkelmodus schichten sich Seite, Spalte und Karte in aufsteigender Helligkeit (Richtwerte #090B11 / #11151E / #1A202B, Hover #252D3B, nur auf dem Kanban-Bildschirm); Paletten-Themes leiten diese Schichtung aus ihren Farben ab, der Hellmodus bleibt unverändert. Mehrspaltige Boards haben Spalten von 300 bis 340 px Breite mit 16 px Abstand; eine einzelne Spalte bleibt breiter (A-27.9). Der Spaltenkopf zeigt Name, Kartenanzahl, einen Zustandspunkt (neutral, „nur Erledigte“, Regel trifft nichts) und die bisherigen Aktionen; Regel- und Ablagebeschreibungen stehen nicht mehr dauerhaft unter dem Kopf, sondern in der Spaltenkonfiguration, die Ablage-Aktion zusätzlich während des Ziehens im Ablageband, und eine Regel im Fehlerzustand bleibt als Warnzeile sichtbar. Die Karte zeigt oben die Call-Nummer und das Kartenmenü, darunter den Titel (höchstens drei Zeilen, voller Titel als Hinweis), eine Metazeile mit Priorität in ihrer Farbe, Frist und Tags (Anzahl und Farbpunkte, Liste beim Überfahren) und eine Fußzeile mit dem Exportstreifen (mit Erklärung beim Überfahren) links sowie erfasster Zeit und Start/Stopp rechts. Der Prioritätsstreifen läuft über die volle Kartenhöhe. Der Status steht als kleiner Chip in der Metazeile, außer die Spalte filtert genau einen Status und trägt dessen Namen.
 
 ---
 

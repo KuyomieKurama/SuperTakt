@@ -35,6 +35,7 @@ import {
 import {
   addAttachment,
   listAttachments,
+  openAttachmentCopy,
   readAttachmentImage,
   removeAttachment,
 } from './attachments.ts';
@@ -55,6 +56,7 @@ import {
   toFieldErrors,
 } from '../../http/input.ts';
 import type { TaktEnv } from '../../http/guards.ts';
+import { dropTodoOnPool, undoTodoDrop } from './drop.ts';
 
 const createSchema = z.object({
   title: titleSchema,
@@ -263,7 +265,15 @@ const dueSortSchema = z.enum(['asc', 'desc']);
  * Der Schlüssel ist die `operationId`, und ein Schlüssel ohne Gegenstück auf
  * der einen oder anderen Seite fällt auf.
  */
+/** Eine Karte auf eine Kanban-Spalte ablegen (REQ-038). */
+const dropSchema = z.object({ poolId: idSchema }).strict();
+
+/** Das Undo trägt keine Felder des wiederherzustellenden Todos, nur sein opaque Server-Token. */
+const undoDropSchema = z.object({ undoToken: idSchema }).strict();
+
 export const REQUEST_SCHEMAS = Object.freeze({
+  dropTodo: dropSchema,
+  undoTodoDrop: undoDropSchema,
   createTodo: createSchema,
   updateTodo: updateSchema,
   putTodoNote: noteSchema,
@@ -461,6 +471,36 @@ export function createTodoRoutes(context: AppContext): Hono<TaktEnv> {
       c.req.param('todoId') as TodoId,
       c.req.param('attachmentId') as AttachmentId,
     );
+    return result.ok ? data(c, result.value) : fail(c, result.error);
+  });
+
+  /**
+   * REQ-026 — eine lesbare Kopie einer übernommenen E-Mail-Datei, damit die Hülle sie in der Standardanwendung öffnen kann.
+   * POST, weil die Antwort eine Datei auf der Platte erzeugt.
+   */
+  routes.post('/:todoId/attachments/:attachmentId/open-copy', async (c) => {
+    const result = await openAttachmentCopy(
+      context,
+      c.req.param('todoId') as TodoId,
+      c.req.param('attachmentId') as AttachmentId,
+    );
+    return result.ok ? data(c, result.value) : fail(c, result.error);
+  });
+
+  // Auf eine Kanban-Spalte ablegen (REQ-038, A-5.2) und alles in einem Schritt zurücknehmen.
+  routes.post('/:todoId/drop', async (c) => {
+    const parsed = dropSchema.safeParse(await readJson(c.req.raw));
+    if (!parsed.success) return failValidation(c, toFieldErrors(parsed.error));
+    const result = await dropTodoOnPool(context, c.req.param('todoId') as TodoId, parsed.data.poolId as PoolId);
+    return result.ok ? data(c, result.value) : fail(c, result.error);
+  });
+
+  routes.post('/:todoId/drop/undo', async (c) => {
+    const parsed = undoDropSchema.safeParse(await readJson(c.req.raw));
+    if (!parsed.success) return failValidation(c, toFieldErrors(parsed.error));
+    const result = await undoTodoDrop(context, c.req.param('todoId') as TodoId, {
+      undoToken: parsed.data.undoToken,
+    });
     return result.ok ? data(c, result.value) : fail(c, result.error);
   });
 

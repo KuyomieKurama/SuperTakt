@@ -246,7 +246,7 @@ SQL steht.
 
 Seit T-021 steht er. Drei Eigenschaften, die man ihm ansehen soll:
 
-* **`node:sqlite` und keine Fremdbibliothek** (E-035). Der Sidecar wird als eigenständige
+* **`node:sqlite` und keine Fremdbibliothek** (E-035) — *abgelöst durch REQ-026: Der Adapter nutzt jetzt `better-sqlite3-multiple-ciphers` (Prebuild, kein Eigenbau), siehe [verschluesselung.md](verschluesselung.md). Der Abschnitt beschreibt die ursprüngliche Begründung.* Der Sidecar wird als eigenständige
   Binärdatei gebündelt (E-044); eine Bibliothek mit nativer Erweiterung müsste je Plattform
   mitgebaut werden. `node:sqlite` liegt in der Laufzeit, die ohnehin mitgeliefert wird — ein Teil
   weniger in der Lieferkette einer Anwendung, die Kundendaten hält.
@@ -292,8 +292,8 @@ src/features/<merkmal>/<merkmal>.ts   die Anwendungsfälle — Werte hinein, Wer
 src/features/<merkmal>/…              weitere Anwendungsfalldateien desselben Merkmals
 ```
 
-Acht Merkmale: `board`, `data-transfer`, `export`, `settings`, `structure`, `timer`, `todos`,
-`version`. Daneben liegen an der Wurzel von `src/` die drei Module, die **kein** Merkmal sind und
+Neun Merkmale: `board`, `data-protection`, `data-transfer`, `export`, `settings`, `structure`, `timer`,
+`todos`, `version`. Daneben liegen an der Wurzel von `src/` die drei Module, die **kein** Merkmal sind und
 von mehreren gebraucht werden — `context.ts` (der gemeinsame Zusammenhang), `pool-movement.ts`
 und `tag-names.ts` —, und die Adapterordner `access/`, `http/` und `taskpane/`. Bei ihnen trägt
 der Ordnername die Grenze zu Recht: Sie sind keine Fachlichkeit, sondern der Rand.
@@ -359,6 +359,22 @@ nicht.
 ---
 
 ## 3. Die drei Abläufe, an denen etwas kaputtgehen kann
+
+### 3.0 Timer ohne Aufgabe und Zuweisung (A-6.10, REQ-041)
+
+Ein Timer ohne Aufgabe ist eine offene `time_entry`-Zeile mit `todo_id IS NULL` und geht deshalb durch
+dieselben Wege wie jeder Timer (höchstens einer, Lebenszeichen, Leerlauf, Wiederherstellung). Die
+Zuweisung liegt gesammelt in `apps/local-api/src/features/timer/assignment.ts`:
+
+- `POST /timer/assign` — der laufende Timer wird ein Timer der Zielaufgabe; Zeile, Start und Lebenszeichen
+  bleiben, es geht keine Zeit verloren.
+- `POST /timer/stop-and-assign` — Stoppen und Verteilen in **einer** Transaktion (`stopTimerIn`); scheitert
+  ein Teil, läuft der Timer weiter. „Später zuweisen" ist der gewöhnliche Stopp.
+- `GET /time-entries/unassigned` und `POST /time-entries/unassigned/{id}/assign` — die Liste „Nicht
+  zugeordnet" und das Verteilen einer abgeschlossenen Zeit auf mehrere Aufgaben.
+
+Summen, Ziele und Exportstatus prüft nur der Dienst; die Oberfläche zeigt, was er liefert.
+`planTimeAssignment` (Domäne) kennt weder HTTP noch SQL.
 
 ### 3.1 Timer starten (A-6.2, A-6.8, A-2.5)
 
@@ -1976,7 +1992,7 @@ Token, das die Anwendung erzeugt und der Benutzer im Add-in einträgt.
 | Punkt | Festlegung |
 |---|---|
 | Erzeugung | `crypto.randomBytes(32)` als base64url, mit dem Präfix `takt_` — 48 Zeichen, 256 Bit. Ausschließlich vom Dienst, nie von der Oberfläche, nie vom Add-in |
-| Ablage | **Nur der SHA-256-Abdruck**, in einer eigenen Datei unter `%LOCALAPPDATA%\Takt\` beziehungsweise `~/.local/share/takt/` (E-018). Verzeichnis `0700`, Datei `0600`, atomar geschrieben. **Nicht** in der Datenbank |
+| Ablage | **Nur der SHA-256-Abdruck**, in einer eigenen Datei unter `%LOCALAPPDATA%\SuperTakt\Daten\` beziehungsweise `~/.local/share/supertakt/` (E-018, REQ-027). Verzeichnis `0700`, Datei `0600`, atomar geschrieben. **Nicht** in der Datenbank |
 | Anzeige | Der Klartext entsteht einmal und wird genau einmal herausgegeben — als Antwort auf `POST /token`. Danach ist er nicht wieder abrufbar. Wer ihn verliert, erzeugt ein neues |
 | Übertragung | Eigene Kopfzeile `X-Takt-Token`. Kein Cookie, keine Sitzung, kein `Authorization`. Nie in der Adresse — eine Anfrage mit Token in der Adresse wird mit 400 abgewiesen und das Token gilt als kompromittiert |
 | Vergleich | Zeitkonstant über die SHA-256-Abdrücke beider Seiten. Der Umweg über den Abdruck ist nötig, weil ein direkter zeitkonstanter Vergleich bei ungleicher Länge scheitert und damit die Länge verriete. Kein früher Ausstieg: fehlende, leere und falsche Kopfzeile nehmen denselben Weg |
@@ -2210,7 +2226,7 @@ Prüfung 24).
 
 | Paket | Stand | Wofür |
 |---|---|---|
-| `node:sqlite` | eingebaut (E-035) | SQLite-Anbindung ohne natives Modul. Der Zugriff läuft über den Adapter in `packages/storage`; erweist sich das Modul als untragbar, wird der Adapter getauscht, nicht die Fachlogik |
+| `better-sqlite3-multiple-ciphers` 13.2.0 | installiert (löst `node:sqlite`, E-035, ab; REQ-026) | SQLite mit SQLCipher-v4-Verschlüsselung als Prebuild (`allowBuilds: false`, kein `node-gyp`). Der Zugriff läuft weiter über den Adapter in `packages/storage` ([verschluesselung.md](verschluesselung.md)) |
 | `hono` 4.13.4 | installiert | HTTP. Klein, ohne native Anteile, was die Sidecar-Bündelung entlastet |
 | `@hono/node-server` 2.1.1 | installiert | Node-Adapter für Hono. `createAdaptorServer` gibt den `http.Server` heraus, ohne selbst zu lauschen — nur so lässt sich `exclusive: true` setzen und die Bindeadresse nach dem Binden prüfen |
 | `zod` 4.4.3 | installiert | Prüfung am Rand. Nur im eingehenden Adapter, nie in der Domäne. Prüft heute die Tokendatei, künftig die Anfragerümpfe |

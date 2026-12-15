@@ -180,14 +180,15 @@ export async function createBoardColumn(
   // Geschwister der Optionsliste über `aria-describedby` an jedem Knopf. Der
   // zugängliche Name ist deshalb wieder schlicht "Erledigt" bzw.
   // "Unerledigt", nicht mehr "Erledigt Nur erledigte Todos. …". Das am
-  // Anfang verankerte Muster bleibt trotzdem stehen: Es traf schon vor T-091
+  // Anfang verankerte Muster bleibt trotzdem stehen (REQ-038: seit der Ablage-Aktion gibt es im selben
+  // Dialog „Erledigt setzen“ und „Erledigt aufheben“ — deshalb der volle Name, `exact: true`): Es traf schon vor T-091
   // genau einen Knopf, weil "Unerledigt" nicht mit "Erledigt" **beginnt**
   // (sondern nur damit endet), und tut das unverändert (an der laufenden
   // Oberfläche nachgesehen, T-096).
   if (rule.completion === 'done') {
-    await ruleDialog.getByRole('radio', { name: /^Erledigt\b/ }).check();
+    await ruleDialog.getByRole('radio', { name: 'Erledigt', exact: true }).check();
   } else if (rule.completion === 'open') {
-    await ruleDialog.getByRole('radio', { name: /^Unerledigt\b/ }).check();
+    await ruleDialog.getByRole('radio', { name: 'Unerledigt', exact: true }).check();
   }
 
   await ruleDialog.getByRole('button', { name: 'Anlegen' }).click();

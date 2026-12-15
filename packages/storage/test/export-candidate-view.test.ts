@@ -1,6 +1,6 @@
 /** Die SQL-Sicht muss laufende und exportierte Buchungen ausschließen; die Domäne filtert sie nicht erneut. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from '../src/sqlite/driver.ts';
 import { insertTimeEntry, insertTodo, openMigratedDatabase } from './support/migrated-database.js';
 
 function candidateIds(db: DatabaseSync): readonly string[] {

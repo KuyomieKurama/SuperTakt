@@ -162,11 +162,18 @@ export interface FormDialogProps {
   readonly errorFromService?: boolean;
   readonly onSubmit: () => void;
   readonly onSecondarySubmit?: () => void;
+  /** The secondary action needs no valid form (A-6.10: „Später zuweisen“ works without a target). */
+  readonly secondaryIgnoresValidity?: boolean;
   /** Ergänzende Klasse für eine fachlich eigene Aktionsleiste. */
   readonly footerClassName?: string;
   readonly onCancel: () => void;
   /** Breiter Dialog, etwa für eine Vorschau. */
   readonly wide?: boolean;
+  /**
+   * Das Element, das beim Öffnen den Fokus bekommt (CSS-Auswahl innerhalb des Dialogs); findet sich
+   * keines, gilt das erste Feld. Für Aufrufer, die gezielt in einen Abschnitt führen (REQ-038).
+   */
+  readonly initialFocusSelector?: string;
 }
 
 /**
@@ -200,9 +207,11 @@ export function FormDialog({
   errorFromService = false,
   onSubmit,
   onSecondarySubmit,
+  secondaryIgnoresValidity = false,
   footerClassName,
   onCancel,
   wide = false,
+  initialFocusSelector,
 }: FormDialogProps) {
   const errorRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -357,7 +366,11 @@ export function FormDialog({
       onDismiss={onCancel}
       /* Waehrend der Dialog arbeitet, bricht Escape nichts ab — wie vorher. */
       closeOnEscape={!busy}
-      initialFocus={firstFieldWithin}
+      initialFocus={
+        initialFocusSelector === undefined
+          ? firstFieldWithin
+          : (content) => content.querySelector<HTMLElement>(initialFocusSelector) ?? firstFieldWithin(content)
+      }
       className={cx(
         "dialog",
         "dialog--form",
@@ -469,7 +482,7 @@ export function FormDialog({
               type="button"
               className="dialog__secondary-submit"
               variant="secondary"
-              disabled={busy || submitDisabled}
+              disabled={busy || (submitDisabled && !secondaryIgnoresValidity)}
               onClick={onSecondarySubmit}
             >
               {secondarySubmitLabel}

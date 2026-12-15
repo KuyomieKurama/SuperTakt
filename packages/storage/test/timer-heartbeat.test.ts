@@ -13,7 +13,7 @@
  * Buchung, die es begleitet.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from '../src/sqlite/driver.ts';
 import { insertTimeEntry, insertTodo, openMigratedDatabase } from './support/migrated-database.js';
 
 describe('timer_heartbeat — nur für einen tatsächlich laufenden Timer (E-036)', () => {

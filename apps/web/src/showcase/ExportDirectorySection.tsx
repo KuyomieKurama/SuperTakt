@@ -37,9 +37,9 @@ interface Example {
  */
 const EXAMPLES: readonly Example[] = [
   {
-    label: "Vorgabe",
-    path: "C:\\Users\\mmueller\\AppData\\Local\\Takt\\exports",
-    why: "Der Ablageort aus E-018. Nicht synchronisiert, nicht umgeleitet, kein Befund.",
+    label: "Eigener Ordner",
+    path: "D:\\Abrechnung\\Zeiten",
+    why: "Vom Nutzer gewählter lokaler Ordner. Einen Vorgabewert gibt es nicht — ohne Wahl bricht der Export ab. Nicht synchronisiert, nicht umgeleitet, kein Befund.",
   },
   {
     label: "OneDrive",
@@ -53,7 +53,7 @@ const EXAMPLES: readonly Example[] = [
   },
   {
     label: "Roaming-Profil",
-    path: "C:\\Users\\mmueller\\AppData\\Roaming\\Takt",
+    path: "C:\\Users\\mmueller\\AppData\\Roaming\\SuperTakt",
     why: "Wandert beim Abmelden auf den Dateiserver (R-13).",
   },
   {

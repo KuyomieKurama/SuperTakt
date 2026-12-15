@@ -76,6 +76,16 @@ import { isolatedAppDataEnv } from './proof-appdata.mjs';
 import { migrationsVerzeichnis } from './source-resolve.mjs';
 import { DatabaseSync } from 'node:sqlite';
 
+/** Ein Schlüssel je Lauf des Prüfskripts: Neustarts auf demselben Ordner brauchen denselben Schlüssel. */
+const DATA_KEY_HEX = randomBytes(32).toString('hex');
+
+/** REQ-026: dritte und vierte Zeile des Starts — Datenschlüssel und Text der neuen Schlüsseldatei (Prüfstand, kein Schlüsselspeicher). */
+function startupKeyLines() {
+  const keys = JSON.stringify({ version: 1, wraps: [{ kind: 'os-keystore', service: 'SuperTakt', account: 'test' }], recovery: { confirmed: false } });
+  return `${DATA_KEY_HEX}\n${keys}\n`;
+}
+
+
 const { nameKey } = await import('@takt/domain');
 const { UNIQUE_INDEX_CATALOG, loadMigrations, translateSqliteError } = await import('@takt/storage');
 
@@ -665,7 +675,7 @@ child.stdout.on('data', () => {
   /* verworfen */
 });
 
-child.stdin.write(`${secret}\nt.beispiel\n`);
+child.stdin.write(`${secret}\nt.beispiel\n${startupKeyLines()}`);
 
 const get = (path) => call(path, { token: secret });
 const post = (path, body) => call(path, { method: 'POST', token: secret, body });

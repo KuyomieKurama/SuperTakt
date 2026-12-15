@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { Combobox as Ark, createListCollection } from '@ark-ui/react/combobox';
 import { Portal } from '@ark-ui/react/portal';
 import type { ForeignText } from '../../api/types';
@@ -10,15 +10,20 @@ import { Icon } from '../../shared/ui/Icon';
 import { labels } from '../../lib/labels';
 import { timerTexts } from './texts';
 
-export function IdleTaskSelect({ label, value, title, allowPause, disabled, onChange }: {
+export function IdleTaskSelect({ label, value, title, newLabel, inputRef, allowPause, disabled, onChange }: {
   readonly label: string; readonly value: string; readonly title: ForeignText;
+  /** A new todo is chosen (A-24.4): the field shows it instead of `title`; no existing entry is marked as chosen. */
+  readonly newLabel?: string;
+  /** Access to the field, only to move the focus to it (A2). */
+  readonly inputRef?: Ref<HTMLInputElement>;
   readonly allowPause: boolean; readonly disabled: boolean;
   readonly onChange: (id: string, title: ForeignText) => void;
 }) {
+  const shown = newLabel ?? foreignText(title);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
-  const [input, setInput] = useState(foreignText(title));
-  useEffect(() => { setInput(foreignText(title)); }, [title, value]);
+  const [input, setInput] = useState(shown);
+  useEffect(() => { setInput(shown); }, [shown, value]);
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(search), 200);
     return () => window.clearTimeout(timer);
@@ -28,7 +33,7 @@ export function IdleTaskSelect({ label, value, title, allowPause, disabled, onCh
     if (search !== query || tasks.state.status !== 'ready') return [{ value, label: title }];
     const found = tasks.state.status === 'ready' ? tasks.state.value.items.map(todo => ({ value: todo.id, label: todo.title })) : [];
     const options: { value: string; label: ForeignText }[] = allowPause && (!query || 'pause'.includes(query.toLocaleLowerCase())) ? [{ value: '', label: timerTexts().pauseNotBooked }, ...found] : found;
-    if (!options.some(item => item.value === value)) options.unshift({ value, label: title });
+    if (value !== '' && !options.some(item => item.value === value)) options.unshift({ value, label: title });
     return options;
   }, [tasks.state, allowPause, search, query, value, title]);
   // Closing the popup can reset its search collection before Ark emits the
@@ -38,7 +43,7 @@ export function IdleTaskSelect({ label, value, title, allowPause, disabled, onCh
   const collection = useMemo(() => createListCollection({
     items, itemToValue: item => item.value, itemToString: item => foreignText(item.label),
   }), [items]);
-  return <Ark.Root collection={collection} value={[value]} inputValue={input} disabled={disabled}
+  return <Ark.Root collection={collection} value={newLabel === undefined ? [value] : []} inputValue={input} disabled={disabled}
     inputBehavior="none" openOnClick positioning={{ sameWidth: true, gutter: 4 }}
     onInputValueChange={details => { if (details.reason === 'input-change') { setInput(details.inputValue); setSearch(details.inputValue); } }}
     onValueChange={details => {
@@ -46,11 +51,11 @@ export function IdleTaskSelect({ label, value, title, allowPause, disabled, onCh
       const item = details.items[0] ?? (selected === undefined ? undefined : knownItems.current.get(selected));
       if (item) { onChange(item.value, item.label); setInput(foreignText(item.label)); setSearch(''); }
     }}
-    onOpenChange={details => { if (!details.open) { setInput(foreignText(title)); setSearch(''); } }}
+    onOpenChange={details => { if (!details.open) { setInput(shown); setSearch(''); } }}
     className="field">
     <Ark.Label className="field__label">{label}</Ark.Label>
     <Ark.Control className="idle-task-select">
-      <Ark.Input className="field__input" placeholder={timerTexts().searchTask} onFocus={event => event.currentTarget.select()} />
+      <Ark.Input ref={inputRef} className="field__input" placeholder={timerTexts().searchTask} onFocus={event => event.currentTarget.select()} />
       <Ark.Trigger aria-label={timerTexts().showTasks}><Icon name="chevron-down" size={14} /></Ark.Trigger>
     </Ark.Control>
     <Portal><Ark.Positioner className="popover-layer">

@@ -43,6 +43,11 @@ export interface PreferencesApi extends PreferenceValues {
   readonly setVersionCheckEnabled: (next: boolean) => void;
   readonly setUiLanguage: (next: Language) => void;
   readonly saving: boolean;
+  /**
+   * `false`, solange die gespeicherten Einstellungen noch nicht angekommen sind: Die Werte oben sind dann die
+   * Ladestandards, nicht die des Nutzers (REQ-049 Z5) — wer danach entscheidet, was er fragt, fragt den Dienst.
+   */
+  readonly loaded: boolean;
 }
 
 const PreferencesContext = createContext<PreferencesApi | null>(null);
@@ -62,6 +67,7 @@ export function PreferencesProvider({ children }: { readonly children: ReactNode
   const [versionCheckEnabled, setVersionCheckEnabledLocal] = useState(true);
   const uiLanguage = useLanguage();
   const [saving, setSaving] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   // Die Referenz sperrt auch weitere Ereignisse vor dem nächsten Rendern.
   const inFlight = useRef(false);
 
@@ -94,6 +100,7 @@ export function PreferencesProvider({ children }: { readonly children: ReactNode
   useEffect(() => {
     if (storedTheme !== undefined && !inFlight.current) {
       apply({ theme: storedTheme, designTheme: storedDesign ?? "classic", density: storedDensity ?? "comfortable", motionIntensity: storedMotionIntensity ?? "subtle", promptOnTimerStop: storedPrompt ?? true, idleDetectionEnabled: storedIdle ?? true, idleKeepTimerRunning: storedKeepRunning ?? true, idleThresholdMinutes: storedThreshold ?? 5, versionCheckEnabled: storedVersionCheck ?? true, uiLanguage: storedLanguage ?? "de" });
+      setLoaded(true);
     }
   }, [storedTheme, storedDesign, storedDensity, storedMotionIntensity, storedPrompt, storedIdle, storedKeepRunning, storedThreshold, storedVersionCheck, storedLanguage, apply]);
 
@@ -119,7 +126,7 @@ export function PreferencesProvider({ children }: { readonly children: ReactNode
   }, [theme, designTheme, density, motionIntensity, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, versionCheckEnabled, uiLanguage, apply, structure, toasts]);
 
   const api = useMemo<PreferencesApi>(() => ({
-    theme, designTheme, density, motionIntensity, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, versionCheckEnabled, uiLanguage, saving,
+    theme, designTheme, density, motionIntensity, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, versionCheckEnabled, uiLanguage, saving, loaded,
     setTheme: (next) => change({ theme: next }),
     setDesignTheme: (next) => change({ designTheme: next }),
     setDensity: (next) => change({ density: next }),
@@ -130,7 +137,7 @@ export function PreferencesProvider({ children }: { readonly children: ReactNode
     setIdleThresholdMinutes: (next) => change({ idleThresholdMinutes: next }),
     setVersionCheckEnabled: (next) => change({ versionCheckEnabled: next }),
     setUiLanguage: (next) => change({ uiLanguage: next }),
-  }), [theme, designTheme, density, motionIntensity, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, versionCheckEnabled, uiLanguage, saving, change]);
+  }), [theme, designTheme, density, motionIntensity, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, versionCheckEnabled, uiLanguage, saving, loaded, change]);
 
   return <PreferencesContext.Provider value={api}>{children}</PreferencesContext.Provider>;
 }

@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { listTimeEntries } from "../bookings/api";
+import { UNASSIGNED_VIEW, listUnassignedTimeEntries } from "./api";
+import { assignTexts } from "./assignTexts";
+import { TimeTabs } from "./TimeTabs";
 import {
   listTodos,
 } from "../todos/api";
-import type { TimeEntry, Todo } from "../../api/types";
+import type { ForeignText, TimeEntry, Todo } from "../../api/types";
 import { FilterToggle, SearchField } from "../../shared/ui/FilterBar";
 import { DoneFlag } from "../../shared/ui/DoneFlag";
 import { ExportStatusBadge, exportDisplayState } from "../../shared/ui/ExportStatus";
@@ -12,7 +15,7 @@ import { Button, Card, EmptyState, IconButton } from "../../shared/ui/Primitives
 import { TimerDisplay } from "./Timer";
 import { previewOpenEntries } from "../../app/dayGroup";
 import { useRefresh } from "../../app/RefreshContext";
-import { href } from "../../app/router";
+import { href, navigate } from "../../app/router";
 import { useTimer } from "./TimerContext";
 import { useAsync } from "../../app/useAsync";
 import { useToday } from "../../app/useToday";
@@ -88,12 +91,13 @@ export function TimeScreen() {
   const today = useToday();
 
   const data = useAsync(async () => {
-    const [entries, todos, all] = await Promise.all([
+    const [entries, todos, all, unassigned] = await Promise.all([
       listTimeEntries({ fromDay: today, toDay: today, includeNoExport: true }, { limit: 200 }),
       listTodos(showDone ? {} : { onlyOpen: true }, { limit: 100 }),
       // Wie viele wären es ohne die Ausblendung? Nur gefragt, wenn
       // ausgeblendet wird — sonst ist die Zahl bereits bekannt.
       showDone ? Promise.resolve(null) : listTodos({}, { limit: 1 }),
+      listUnassignedTimeEntries(),
     ]);
 
     // A NoExport booking is never open for billing (F-8, A-26.2, A-6.6).
@@ -111,6 +115,7 @@ export function TimeScreen() {
 
     return {
       entries: entries.items,
+      unassignedCount: unassigned.count,
       todos: todos.items,
       hiddenDone: all === null ? 0 : Math.max(0, all.total - todos.total),
       quarters: preview?.totalQuarters ?? null,
@@ -136,7 +141,9 @@ export function TimeScreen() {
       <ScreenHeader
         title={text.timeTracking}
         refreshing={data.state.status === "ready" && data.state.refreshing}
-      />
+      >
+        <TimeTabs active="time" count={data.state.status === "ready" ? data.state.value.unassignedCount : null} />
+      </ScreenHeader>
 
       {/*
         **Die eine Ansicht mit zwei Laufbereichen** (T-322 4.5): links „woran
@@ -174,6 +181,15 @@ export function TimeScreen() {
             <ScreenFrame label={text.timeTracking} className="screen__body--split">
               <div className="time-layout">
                 <div className="time-layout__main">
+                  {value.unassignedCount === 0 ? null : (
+                    <p className="hidden-notice">
+                      <Icon name="info" size={14} />
+                      <span>{assignTexts().waiting(value.unassignedCount)}</span>
+                      <Button size="sm" variant="ghost" onClick={() => navigate("time", undefined, { ansicht: UNASSIGNED_VIEW })}>
+                        {assignTexts().view}
+                      </Button>
+                    </p>
+                  )}
                   <Card title={text.timer}>
                     {timer.running === null ? (
                       <div className="timer-panel timer-panel--idle">
@@ -188,7 +204,7 @@ export function TimeScreen() {
                           state="running"
                           size="lg"
                           display={formatStopwatch(timer.elapsedSeconds)}
-                          todoTitle={timer.running.todoTitle}
+                          todoTitle={timer.running.entry.todoId === null ? (assignTexts().withoutTodo as ForeignText) : timer.running.todoTitle}
                           detail={text.since(formatTime(timer.running.entry.startedAt))}
                           onStop={timer.requestStop}
                         />

@@ -15,7 +15,7 @@
  * NICHT beteiligt — er existiert nur als Typ, und diese Datei prüft das
  * SQL-Schema selbst, nicht seinen künftigen Läufer.
  */
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from '../../src/sqlite/driver.ts';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

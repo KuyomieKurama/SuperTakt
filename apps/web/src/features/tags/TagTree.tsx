@@ -1,3 +1,4 @@
+import { isPaletteColor } from "@takt/domain";
 import type { ForeignText } from "../../api/types";
 import {
   useCallback,
@@ -86,6 +87,8 @@ export interface TagTreeNode {
   readonly tagCount?: number;
   /** Anzahl der Todos, die diesen Tag tragen. Nur fuer Tags sinnvoll. */
   readonly usageCount?: number;
+  /** Nur Tags: Paletten-Schlüssel (REQ-039). Das Symbol der Zeile zeichnet ihn; Ordner haben keine Farbe. */
+  readonly color?: string | null;
   readonly children?: readonly TagTreeNode[];
 }
 
@@ -434,6 +437,9 @@ export function TagTree({
                 row.node.kind === "tag" && "tree__row--tag",
                 isDropTarget && "tree__row--drop",
               )}
+              {...(row.node.kind === "tag" && row.node.color != null && isPaletteColor(row.node.color)
+                ? { "data-tag-color": row.node.color }
+                : {})}
               style={{ paddingInlineStart: `calc(${indentLevel - 1} * var(--space-5) + var(--space-2))` }}
             >
               {row.hasChildren ? (

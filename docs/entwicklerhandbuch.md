@@ -210,6 +210,10 @@ Grenze für sich; zusammen halten sie sie auch dann, wenn jemand eine davon vers
 
 ## Speicherung: eingebettetes SQLite über Ports
 
+> **Stand REQ-026:** Der Treiber ist `better-sqlite3-multiple-ciphers` (verschlüsselt, SQLCipher v4);
+> Begründung, Schlüsselhüllen, Ordnerwechsel und Grenzen stehen in [verschluesselung.md](verschluesselung.md).
+> Der folgende Absatz beschreibt die ursprüngliche Entscheidung E-035.
+
 Gespeichert wird in einer einzelnen SQLite-Datei, angesprochen über `node:sqlite`, das mit Node
 selbst mitgeliefert wird (E-035). Das war nicht die ursprüngliche Wahl: Vorgesehen war zunächst
 `better-sqlite3`, eine Bibliothek mit einer nativen Erweiterung. Da der lokale Dienst als
@@ -230,13 +234,22 @@ Aufrufzusammenhang weist diesen Fall ab, bevor er in die Warteschlange gerät.
 
 ### Speicherorte: `%LOCALAPPDATA%`, nicht `%APPDATA%`
 
-Die Datenbankdatei und der voreingestellte Exportordner liegen unter `%LOCALAPPDATA%\Takt\`
-beziehungsweise `~/.local/share/takt/`, nicht unter dem Roaming-Profil (E-018). Der Grund ist
+Die Datenbankdatei liegt unter `%LOCALAPPDATA%\SuperTakt\Daten\` beziehungsweise
+`~/.local/share/supertakt/` (bis REQ-025 `Takt`/`takt`; der Ordnerwechsel läuft beim ersten Start),
+nicht unter dem Roaming-Profil (E-018). Unter Windows ist `%LOCALAPPDATA%\SuperTakt\` der
+Programmordner des Installers (NSIS, `installMode: currentUser`); die Daten liegen im Unterordner
+`Daten` (REQ-027, `apps/local-api/src/access/paths.ts`). Der Grund für `%LOCALAPPDATA%` ist
 konkret: Ein Roaming-Profil kopiert das dortige Verzeichnis auf einen Dateiserver. Für die
 Datenbank hieße das zweierlei Schaden gleichzeitig, Kundendaten würden den Rechner verlassen, was
 der ersten Entscheidung des Projekts widerspricht, und unabhängig synchronisierte WAL-Dateien
-würden die Datenbank beschädigen. Aus demselben Grund ist die Vorgabe für den Exportordner
-ausdrücklich nicht Desktop oder Dokumente, weil beide unter OneDrive umgeleitet sein können.
+würden die Datenbank beschädigen.
+
+Einen voreingestellten Exportordner gibt es nicht. `app_setting.export_directory` ist nach der
+Migration `NULL` (`packages/storage/migrations/0002_seed_defaults.up.sql:29`); `checkExportDirectory`
+meldet dann `not_set` (`packages/storage/src/sqlite/file-port.ts:68-69`), und ein Export bricht mit
+„Es ist kein Exportordner eingestellt“ ab (`apps/local-api/src/features/export/export.ts:513-516`).
+Der Benutzer wählt den Ordner in den Einstellungen; die Oberfläche warnt dort vor Orten, die
+umgeleitet oder synchronisiert sein können (`apps/web/src/features/export/exportDirectoryAdvice.ts`).
 
 Die Datenbankdateien selbst liegen mit den engstmöglichen Dateirechten (`0600`) im Verzeichnis
 (`0700`). Das war zunächst nicht der Fall: SQLite legt seine Dateien beim ersten Öffnen mit `0644`

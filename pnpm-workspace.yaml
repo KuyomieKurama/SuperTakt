@@ -58,3 +58,10 @@ allowBuilds:
   # esbuild lädt seine Plattform-Binärdatei im postinstall. Wird von Vite und
   # Vitest gebraucht.
   esbuild: true
+  # better-sqlite3-multiple-ciphers (REQ-026 D1) bringt binding.gyp mit; npm
+  # leitet daraus ein implizites `node-gyp rebuild` ab. Das wollen wir nicht:
+  # Der Treiber lädt die mitgelieferte, per Hash festgelegte Binärdatei aus
+  # `prebuilds/<plattform>.node` (packages/storage/src/sqlite/driver.ts) — ein
+  # Compiler auf dem Rechner des Benutzers oder im Runner wäre zusätzliche
+  # Angriffsfläche und eine zweite, ungeprüfte Bauquelle.
+  better-sqlite3-multiple-ciphers: false

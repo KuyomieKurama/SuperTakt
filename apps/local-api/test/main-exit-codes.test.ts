@@ -19,13 +19,14 @@ import { ensureDirectory } from '@takt/storage';
 import { EXIT_CODES } from '../src/main.ts';
 
 describe('A-28.10 — EXIT_CODES', () => {
-  it('has exactly the five documented causes, pairwise distinct', () => {
+  it('has exactly the six documented causes, pairwise distinct', () => {
     expect(EXIT_CODES).toEqual({
       handshake: 78,
       appData: 73,
       storeOpen: 66,
       migration: 65,
       bind: 74,
+      dataProtection: 77,
     });
     const values = Object.values(EXIT_CODES);
     expect(new Set(values).size).toBe(values.length);

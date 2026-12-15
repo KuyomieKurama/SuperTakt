@@ -827,8 +827,20 @@ export function createTodoPort(
       return ok(todo);
     },
 
+    async restoreDone(id, completedAt, now) {
+      const outcome = attempt(() =>
+        conn
+          .prepare('UPDATE todo SET completed_at = ?, updated_at = ? WHERE id = ? AND completed_at IS NULL')
+          .run(completedAt, now, id),
+      );
+      if (!outcome.ok) return err(outcome.error);
+      const todo = loadOne(id);
+      if (todo === null) return err(taktError('not_found', 'Dieses Todo gibt es nicht.'));
+      return ok(todo);
+    },
+
     /**
-     * A-2.5 — Erledigt aufheben.
+     * A-2.5. Erledigt aufheben.
      *
      * Nur `completed_at` fällt. `status_id` bleibt unangetastet: Das Erledigen
      * hat die Karte nie verschoben, also gibt es nichts wiederherzustellen

@@ -12,6 +12,8 @@
  * (B-1.6 Punkt 1). Wer hier ein `process.argv` einbaut, hebt das auf.
  */
 
+import { finishMigrationAfterBackup } from './features/backup/backup.ts';
+import { startBackupScheduler } from './features/backup/scheduler.ts';
 import { createAdaptorServer } from '@hono/node-server';
 import { homedir } from 'node:os';
 import type { AddressInfo } from 'node:net';
@@ -36,6 +38,8 @@ import {
   TASKPANE_PORT,
 } from './config.ts';
 import { createLogger } from './logger.ts';
+import { loadNativeAddon } from './native-addon.ts';
+import { prepareEncryptedData } from './access/data-startup.ts';
 import { DIR_MODE, databaseFilePath, resolveAppDataDir, tokenFilePath } from './access/paths.ts';
 import { readStartupHandshake, watchParentLink } from './access/session-secret.ts';
 import { createFileTokenStore } from './access/token-store.ts';
@@ -63,6 +67,11 @@ export const EXIT_CODES = Object.freeze({
   migration: 65,
   /** The API port is in use or cannot be bound. */
   bind: 74,
+  /**
+   * Der Datenschlüssel passt nicht, fehlt oder die Übernahme des alten Ordners ist nicht gelungen (REQ-026). Nichts wurde
+   * gelöscht. `sidecar.rs` macht daraus den Satz, den der Benutzer liest; der Dienst schreibt ihn zusätzlich ins Protokoll.
+   */
+  dataProtection: 77,
 });
 
 /**
@@ -135,6 +144,8 @@ export async function main(options: MainOptions = {}): Promise<void> {
     logger.lifecycle('info', `Start: ${phase}`, `startup phase=${phase} elapsed_ms=${Math.round(performance.now() - started)}`);
   };
   startupPhase('entry');
+  // REQ-026 (D1): In der SEA ist das Addon des Treibers eine Datei neben der Programmdatei. Vor jedem Öffnen der Datenbank.
+  loadNativeAddon();
 
   /**
    * B-7.2, S-03 aus T-023 — die `umask` des Sidecars, vor allem anderen.
@@ -202,12 +213,20 @@ export async function main(options: MainOptions = {}): Promise<void> {
     process.exit(EXIT_CODES.appData);
   }
 
-  // Das Verzeichnis mit engen Rechten anlegen, bevor irgendetwas darin
-  // entsteht (E-018, B-2.2 Punkt 3). `0700` ausdrücklich gesetzt und nicht dem
-  // `umask` überlassen — darin liegen Kundendatenbank, Token und Zertifikat.
-  try {
-    await ensureDirectory(paths.dir, DIR_MODE);
-  } catch (error) {
+  /*
+   * Datenschlüssel, Ordnerwechsel Takt → SuperTakt und Schlüsseldatei (REQ-026). **Vor** allem anderen im Ordner: Ein schon
+   * angelegter neuer Ordner ohne Datenbank würde die Übernahme blockieren (D14). Der Ordner entsteht darin mit engen
+   * Rechten (E-018, B-2.2 Punkt 3): `0700` ausdrücklich gesetzt und nicht dem `umask` überlassen — darin liegen Kundendatenbank,
+   * Token und Zertifikat.
+   */
+  const prepared = await prepareEncryptedData({
+    dataDir: paths.dir,
+    key: handshake.key,
+    legacyDir: paths.legacyDir,
+    ensureDir: (directory) => ensureDirectory(directory, DIR_MODE),
+    // REQ-028: Der alte Ordner „Takt“ geht erst, wenn eine geprüfte Sicherung des übernommenen Stands vorliegt (siehe unten).
+    deferOldRemoval: true,
+  }).catch((error: unknown) => {
     // Path-free on purpose (B-2.4): only the runtime's error code goes into the line.
     const code = errorCodeOf(error);
     logger.lifecycle(
@@ -215,10 +234,22 @@ export async function main(options: MainOptions = {}): Promise<void> {
       'Das Anwendungsdatenverzeichnis ließ sich nicht anlegen.',
       `appdata_unusable${code === null ? '' : ` code=${code.toLowerCase()}`}`,
     );
-    process.exit(EXIT_CODES.appData);
+    return process.exit(EXIT_CODES.appData);
+  });
+  if (!prepared.ok) {
+    logger.lifecycle('error', prepared.sentence, `data_protection reason=${prepared.reason}`);
+    process.exit(EXIT_CODES.dataProtection);
   }
+  if (prepared.oldFolderLeftover) {
+    logger.lifecycle(
+      'warn',
+      'Die Daten wurden übernommen, der alte Ordner „Takt“ ließ sich nicht vollständig entfernen und bleibt für das nächste Mal.',
+      `old_folder_leftover result=${prepared.migration.result}`,
+    );
+  }
+  const dataKeys = prepared.keys;
 
-  const store = createFileTokenStore(tokenFilePath(paths.dir));
+  const store = createFileTokenStore(tokenFilePath(paths.dir), dataKeys.protector);
 
   /*
    * **Der Zusammenbau steht in einer Klammer, und das ist neu** (T-132).
@@ -246,6 +277,7 @@ export async function main(options: MainOptions = {}): Promise<void> {
       // Punkt 2, A-A-17) — derselbe Ort, dieselben Rechte, und beide kommen
       // aus derselben Auflösung und nicht aus einer Anfrage.
       appDataDir: paths.dir,
+      dataKeys,
       logger,
       // Ohne Angabe bleibt die feste Adresse aus `features/version/source.ts` die
       // einzige (A-V-1). `src/index.ts` gibt nichts an; wer hier etwas
@@ -338,6 +370,9 @@ export async function main(options: MainOptions = {}): Promise<void> {
   }
 
   startupPhase('export_cleanup_ready');
+
+  // REQ-026: Lesbare Kopien zum Öffnen aus einem früheren Lauf (Absturz) entfernen, bevor etwas anderes geschieht.
+  context?.attachmentBlobs.clearOpenCopies();
 
   /*
    * Bildkopien ohne Eigentümer entfernen (A-A-18).
@@ -575,6 +610,7 @@ export async function main(options: MainOptions = {}): Promise<void> {
   try {
     taskpane = await startTaskpaneServer({
       appDataDir: paths.dir,
+      protector: dataKeys.protector,
       port: taskpanePort,
       logger,
     });
@@ -647,6 +683,40 @@ export async function main(options: MainOptions = {}): Promise<void> {
    */
   versionCheck.start();
 
+  // REQ-028: Die wiederkehrenden Sicherungen. Fehler darin stören weder Start noch Arbeit (Q2); sie stehen in den Einstellungen.
+  const backupScheduler = context === null ? null : startBackupScheduler(context);
+
+  // REQ-028 A2: Vor dem Datenumzug eine geprüfte Sicherung. Die Übernahme Takt → SuperTakt\Daten ist geprüft und der alte
+  // Ordner noch unberührt; entfernt wird er erst, wenn die Sicherung des übernommenen Stands gelang. Scheitert sie, bleibt der
+  // alte Ordner wie er ist (nie schlechter als vorher) und der nächste Start versucht es wieder. Im Hintergrund: weder Start
+  // noch Arbeit warten darauf (Q2).
+  if (prepared.finishOldFolder !== undefined) {
+    const finishOldFolder = prepared.finishOldFolder;
+    const keepOld = (reason: string): void =>
+      logger.lifecycle(
+        'warn',
+        'Die Daten wurden übernommen; der alte Ordner „Takt“ bleibt, bis eine geprüfte Sicherung vorliegt.',
+        `old_folder_kept reason=${reason}`,
+      );
+    if (context === null) {
+      keepOld('no-context');
+    } else {
+      void finishMigrationAfterBackup(context, finishOldFolder)
+        .then((done) => {
+          if (!done.finished) return keepOld('backup-failed');
+          if (done.outcome.result !== 'migrated' && done.outcome.result !== 'migrated-program-kept') {
+            logger.lifecycle(
+              'warn',
+              'Die Daten wurden übernommen, der alte Ordner „Takt“ ließ sich nicht vollständig entfernen und bleibt für das nächste Mal.',
+              `old_folder_leftover result=${done.outcome.result}`,
+            );
+          }
+          return undefined;
+        })
+        .catch(() => keepOld('backup-error'));
+    }
+  }
+
   // Ist die Hülle weg, endet der Dienst. Ein verwaister Sidecar mit
   // Datenbankzugriff und ohne Fenster ist genau das, was B-1.6 verhindert.
   //
@@ -669,7 +739,9 @@ export async function main(options: MainOptions = {}): Promise<void> {
      * Zeitgeber weg; beides ist unabhängig davon, ob gerade eine Anfrage läuft.
      */
     versionCheck.stop();
+    backupScheduler?.stop();
     taskpane?.close();
+    context?.attachmentBlobs.clearOpenCopies();
     database?.close();
 
     /*

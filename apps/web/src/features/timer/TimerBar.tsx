@@ -2,10 +2,11 @@ import { Icon } from "../../shared/ui/Icon";
 import { Button } from "../../shared/ui/Primitives";
 import { TimerDisplay } from "./Timer";
 import { formatStopwatch, formatTime } from "../../lib/format";
-import { href, navigate } from "../../app/router";
+import { href } from "../../app/router";
 import { useTimer } from "./TimerContext";
 import { Foreign } from "../../shared/ui/Foreign";
 import { timerTexts } from "./texts";
+import { assignTexts } from "./assignTexts";
 
 /**
  * Takt — der Timer in der Kopfleiste (A-13.4).
@@ -38,13 +39,17 @@ export function TimerBar() {
           <Icon name="clock" size={16} />
         </span>
         <span className="timerbar__idle-text">{text.noTimerRunning}</span>
+        {/* A-6.11 (REQ-042): der einzige Knopf im Ruhezustand. Er startet sofort einen Timer ohne
+            Aufgabe; zugeordnet wird während des Laufs oder beim Stoppen (A-6.10). Der zugängliche Name
+            ist der sichtbare Text „Timer starten“; während des Starts zeigt der Knopf den Ladezustand. */}
         <Button
           size="sm"
           variant="ghost"
           iconStart="play"
-          onClick={() => navigate("time")}
+          loading={timer.starting}
+          onClick={timer.startWithoutTodo}
         >
-          {text.recordTime}
+          {timer.starting ? assignTexts().starting : text.startTimer}
         </Button>
       </div>
     );
@@ -59,19 +64,31 @@ export function TimerBar() {
    * Vorgeschichte: `docs/decisions/timer.md`.
    */
   return (
-    <div className="timerbar timerbar--running">
+    <div className={running.entry.todoId === null ? "timerbar timerbar--running timerbar--unassigned" : "timerbar timerbar--running"}>
       <TimerDisplay
         state="running"
         size="sm"
         actionStyle="labelled"
         display={formatStopwatch(timer.elapsedSeconds)}
         detail={text.since(formatTime(running.entry.startedAt))}
-        actionTitle={running.todoTitle}
+        {...(running.entry.todoId === null ? {} : { actionTitle: running.todoTitle })}
         trailing={
-          <a className="timerbar__todo truncate" href={href("todo", running.entry.todoId)}>
-            <span className="visually-hidden">{text.timerRunsOn}</span>
-            <Foreign value={running.todoTitle} />
-          </a>
+          running.entry.todoId === null ? (
+            <>
+              <span className="timerbar__todo truncate">
+                <span className="visually-hidden">{text.timerRunsOn}</span>
+                {assignTexts().withoutTodo}
+              </span>
+              <Button size="sm" variant="secondary" onClick={timer.assignRunning}>
+                {assignTexts().assignTodo}
+              </Button>
+            </>
+          ) : (
+            <a className="timerbar__todo truncate" href={href("todo", running.entry.todoId)}>
+              <span className="visually-hidden">{text.timerRunsOn}</span>
+              <Foreign value={running.todoTitle} />
+            </a>
+          )
         }
         onStop={timer.requestStop}
       />

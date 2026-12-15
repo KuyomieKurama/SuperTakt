@@ -45,8 +45,9 @@ import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
-import { SESSION_SECRET, TOKEN_HEADER, WEB_BASE_URL, WINDOWS_USER } from './session';
+import { SESSION_SECRET, TOKEN_HEADER, WEB_BASE_URL, WINDOWS_USER, e2eStartupKeyLines } from './session';
 import { isolatedAppDataEnv } from './app-data-isolation';
+
 
 // `fileURLToPath` statt `.pathname` (T-246-1): `.pathname` lieferte unter
 // Windows `/C:/…`, verkettet über `${REPO_ROOT}apps/web` zu `C:\C:\…` und
@@ -91,7 +92,7 @@ export async function startVersionCheckService(
     child.stdout.on('data', (chunk: Buffer) => (log += chunk.toString('utf8')));
     child.stderr.on('data', (chunk: Buffer) => (log += chunk.toString('utf8')));
 
-    child.stdin.write(`${SESSION_SECRET}\n${WINDOWS_USER}\n`);
+    child.stdin.write(`${SESSION_SECRET}\n${WINDOWS_USER}\n${e2eStartupKeyLines()}`);
 
     const exitedEarly = new Promise<boolean>((resolve) => {
       child.once('exit', () => resolve(true));

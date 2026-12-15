@@ -288,13 +288,17 @@ export function createTodoStatusPort(conn: SqlConnection, ids: IdSource): TodoSt
        */
       const inRule = conn
         .prepare(
+          // Auch die Ablage-Aktion einer Spalte nennt einen Status (REQ-038).
           `SELECT DISTINCT p.id AS id, p.name AS name
-             FROM pool_rule r JOIN pool p ON p.id = r.pool_id
-            WHERE r.status_id = ? AND r.role = 'status'
+             FROM pool p
+            WHERE p.id IN (
+                    SELECT pool_id FROM pool_rule WHERE status_id = ? AND role = 'status'
+                    UNION
+                    SELECT pool_id FROM pool_drop_action WHERE status_id = ?)
             ORDER BY p.position, p.name
             LIMIT ${String(RULE_REFERENCE_PROBE)}`,
         )
-        .all(id);
+        .all(id, id);
       if (inRule.length > 0) {
         const { details, notice } = poolReferences(inRule);
         return err({

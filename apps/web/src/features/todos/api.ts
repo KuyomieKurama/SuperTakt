@@ -4,6 +4,7 @@ import type {
   Pagination,
   CalendarDay,
   DraftText,
+  DropChanges,
   EncodedBytes,
   ForeignText,
   Id,
@@ -219,6 +220,14 @@ export function getAttachmentImage(todoId: Id, attachmentId: Id): Promise<Attach
   );
 }
 
+/** REQ-026: Pfad einer lesbaren Kopie einer übernommenen E-Mail-Datei (die gespeicherte ist verschlüsselt). */
+export function openAttachmentCopy(todoId: Id, attachmentId: Id): Promise<{ readonly path: string }> {
+  return request<{ readonly path: string }>(
+    `/todos/${encodeURIComponent(todoId)}/attachments/${encodeURIComponent(attachmentId)}/open-copy`,
+    { method: "POST", body: {} },
+  );
+}
+
 export function getTodoNote(id: Id): Promise<TodoNote> {
   return request<TodoNote>(`/todos/${encodeURIComponent(id)}/note`);
 }
@@ -240,4 +249,31 @@ export function markTodoDone(id: Id): Promise<TodoDoneResult> {
 
 export function clearTodoDone(id: Id): Promise<TodoDoneResult> {
   return request<TodoDoneResult>(`/todos/${encodeURIComponent(id)}/done`, { method: "DELETE" });
+}
+
+/* Ablage auf eine Kanban-Spalte (REQ-038) */
+
+/** Antwort von `POST /todos/{id}/drop`; `changed: false` heißt: Es war nichts zu tun. */
+export interface TodoDropResult {
+  readonly todo: Todo;
+  readonly undoToken: string | null;
+  readonly changed: boolean;
+  readonly changes: DropChanges;
+  readonly poolMovement: PoolMovement | null;
+}
+
+/** Legt die Karte auf eine Spalte ab. Der Dienst leitet aus der Ablage-Aktion alles ab und schreibt atomar. */
+export function dropTodo(id: Id, poolId: Id): Promise<TodoDropResult> {
+  return request<TodoDropResult>(`/todos/${encodeURIComponent(id)}/drop`, {
+    method: "POST",
+    body: { poolId },
+  });
+}
+
+/** Setzt alle durch die Ablage geänderten Felder über den serverseitigen Snapshot zurück. */
+export function undoTodoDrop(id: Id, undoToken: string): Promise<TodoDropResult> {
+  return request<TodoDropResult>(`/todos/${encodeURIComponent(id)}/drop/undo`, {
+    method: "POST",
+    body: { undoToken },
+  });
 }

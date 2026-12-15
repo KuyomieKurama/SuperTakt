@@ -1,11 +1,14 @@
+import type { DragEvent } from "react";
 import { EMPTY_SUMMARY } from "../../app/exportSummary";
 import { navigate } from "../../app/router";
 import { useStructure } from "../../app/StructureContext";
-import type { CalendarDay, ForeignText, Id, Todo } from "../../api/types";
+import type { CalendarDay, ForeignText, Id, Pool, PriorityColor, Todo } from "../../api/types";
+import { useDropNames } from "../../app/useDropNames";
+import { describeDropAction, hasDropAction } from "../../lib/dropAction";
 import type { MenuEntry } from "../../shared/ui/Menu";
 import { Button, EmptyState } from "../../shared/ui/Primitives";
 import { RuleSummary } from "../structure/RuleSummary";
-import { quotedName } from "../../lib/foreign";
+import { foreignText, quotedName } from "../../lib/foreign";
 import { formatDuration } from "../../lib/format";
 import {
   axesOf,
@@ -16,7 +19,13 @@ import {
   type RuleReach,
 } from "../../lib/poolRule";
 import type { BoardColumnView } from "./api";
-import { KanbanCard, KanbanColumn, type KanbanCardData } from "./Kanban";
+import {
+  cardShowsStatus,
+  KanbanCard,
+  KanbanColumn,
+  type ColumnDropState,
+  type KanbanCardData,
+} from "./Kanban";
 import { boardTexts } from "./texts";
 
 /**
@@ -38,7 +47,7 @@ import { boardTexts } from "./texts";
  */
 
 interface BoardColumnProps {
-  readonly priorities?: readonly { id: string; name: string; weight: number }[];
+  readonly priorities?: readonly { id: string; name: string; weight: number; color?: PriorityColor }[];
   /**
    * A priority filter is active (A-27.3). An empty column then does not mean "no todo meets
    * the rule" — the filter may hide them — and the empty state says so (E-133 point 4).
@@ -75,6 +84,18 @@ interface BoardColumnProps {
   readonly statusName: (todo: Todo) => ForeignText;
   /** Heute, aus `useToday` der Ansicht (E-073 Punkt 2). */
   readonly today: CalendarDay;
+  /**
+   * Ziehen (REQ-038). `drag` ist `null`, solange nichts gezogen wird. `canMove` sagt, ob es für
+   * Karten dieser Spalte mindestens eine **andere** Spalte mit Ablage-Aktion gibt — erst dann sind
+   * Karten ziehbar und das Menü „Verschieben nach …“ bedienbar.
+   */
+  readonly drag: { readonly todoId: Id; readonly fromColumnId: Id; readonly overId: Id | null } | null;
+  readonly canMove: boolean;
+  readonly onDragStart: (todo: Todo, columnId: Id) => void;
+  readonly onDragEnd: (event: DragEvent<HTMLElement>) => void;
+  readonly onDragOver: (columnId: Id | null) => void;
+  readonly onDropOn: (column: Pool) => void;
+  readonly onMove: (todo: Todo, columnId: Id) => void;
 }
 
 export function BoardColumn({
@@ -100,8 +121,16 @@ export function BoardColumn({
   isReactivated,
   statusName,
   today,
+  drag,
+  canMove,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDropOn,
+  onMove,
 }: BoardColumnProps) {
   const structure = useStructure();
+  const dropNames = useDropNames();
   const column = view.column;
   const doneCount = view.todos.filter((todo) => todo.completedAt !== null).length;
   /*
@@ -118,6 +147,19 @@ export function BoardColumn({
    * leer markiert.
    */
   const reach = describeStoredRuleReach(description, column.resolved);
+  const isTarget = hasDropAction(column.dropAction);
+  const dropState: ColumnDropState | undefined =
+    drag === null
+      ? undefined
+      : {
+          kind: column.id === drag.fromColumnId ? "origin" : isTarget ? "target" : "none",
+          over: drag.overId === column.id,
+          onEnter: () => onDragOver(column.id),
+          onLeave: () => {
+            if (drag.overId === column.id) onDragOver(null);
+          },
+          onDrop: () => onDropOn(column),
+        };
 
   return (
     <KanbanColumn
@@ -125,14 +167,24 @@ export function BoardColumn({
       count={view.todos.length}
       total={view.total}
       doneCount={doneCount}
-      rule={
-        <RuleSummary
-          description={description}
-          reach={reach}
-          emptyText={boardTexts().ruleEmpty}
-        />
+      {...(reach.kind === "reachable"
+        ? {}
+        : {
+            rule: (
+              <RuleSummary
+                description={description}
+                reach={reach}
+                emptyText={boardTexts().ruleEmpty}
+              />
+            ),
+          })}
+      tone={
+        column.completion === "done" ? "done" : reach.kind !== "reachable" ? "warning" : "neutral"
       }
       entries={entries}
+      {...(isTarget ? { dropSummary: boardTexts().dropSummary(describeDropAction(column.dropAction, dropNames)) } : {})}
+      {...(dropState === undefined ? {} : { drop: dropState })}
+      columnId={column.id}
       {...(seedTagIds.length === 0
         ? {}
         : {
@@ -167,7 +219,8 @@ export function BoardColumn({
                 others,
                 priorities.find(priority => priority.id === todo.priorityId),
               )}
-              entries={cardMenu(todo, others.length > 0, highlighted === todo.id, {
+              entries={cardMenu(todo, others.length > 0, highlighted === todo.id, canMove, {
+                move: () => onMove(todo, column.id),
                 open: () => onOpenTodo(todo),
                 edit: () => onEditTodo(todo),
                 done: () => onToggleDone(todo),
@@ -175,6 +228,15 @@ export function BoardColumn({
               })}
               highlighted={highlighted === todo.id}
               today={today}
+              showStatus={cardShowsStatus(
+                column.statusIds.length,
+                foreignText(column.name),
+                foreignText(statusName(todo)),
+              )}
+              draggable={canMove}
+              dragging={drag?.todoId === todo.id && drag.fromColumnId === column.id}
+              onDragStart={() => onDragStart(todo, column.id)}
+              onDragEnd={onDragEnd}
               onOpen={() => onOpenTodo(todo)}
               onToggleTimer={() => onToggleTimer(todo)}
               {...(others.length === 0 ? {} : { onHighlight: () => onHighlight(todo, others) })}
@@ -327,7 +389,9 @@ function cardMenu(
   todo: Todo,
   multiple: boolean,
   highlighted: boolean,
+  canMove: boolean,
   on: {
+    readonly move: () => void;
     readonly open: () => void;
     readonly edit: () => void;
     readonly done: () => void;
@@ -344,6 +408,21 @@ function cardMenu(
       onSelect: on.edit,
     },
     { id: "status", label: text.changeStatus, icon: "pencil", onSelect: on.edit },
+    /*
+      Der Tastatur- und Menüweg zum Ziehen (REQ-038 D3, SC 2.5.7). Er steht immer da, auch wenn er
+      nicht geht — mit dem Grund daneben: Wer die Ablage-Aktion noch nicht eingestellt hat, soll
+      erfahren, wo.
+    */
+    canMove
+      ? { id: "move", label: text.moveTo, icon: "drag", onSelect: on.move }
+      : {
+          id: "move",
+          label: text.moveTo,
+          icon: "drag",
+          disabled: true,
+          disabledReason: text.moveToNone,
+          onSelect: () => undefined,
+        },
     { kind: "separator", id: "sep-done" },
     {
       id: "done",
@@ -376,18 +455,26 @@ function toCard(
   timerRunning: boolean,
   reactivated: boolean,
   otherColumns: readonly ForeignText[],
-  priority?: { readonly name: string; readonly weight: number },
+  priority?: { readonly name: string; readonly weight: number; readonly color?: PriorityColor },
 ): KanbanCardData {
   return {
     id: todo.id,
     tagCount: todo.tagIds.length,
-    ...(priority === undefined ? {} : { priority: { name: priority.name, weight: priority.weight } }),
+    ...(priority === undefined
+      ? {}
+      : {
+          priority: {
+            name: priority.name,
+            weight: priority.weight,
+            ...(priority.color === undefined ? {} : { color: priority.color }),
+          },
+        }),
     title: todo.title,
     callNumber: todo.callNumber,
     tags: todo.tagIds
       .map((id) => structure.tagInfo(id))
       .filter((info): info is NonNullable<typeof info> => info !== undefined)
-      .map((info) => ({ label: info.tag.name, path: info.path })),
+      .map((info) => ({ label: info.tag.name, path: info.path, color: info.tag.color })),
     trackedDisplay: formatDuration(summaries.secondsByTodo.get(todo.id) ?? 0),
     trackedSeconds: summaries.secondsByTodo.get(todo.id) ?? 0,
     exportSummary: summaries.byTodo.get(todo.id) ?? EMPTY_SUMMARY,

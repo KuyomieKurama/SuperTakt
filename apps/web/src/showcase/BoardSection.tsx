@@ -289,13 +289,13 @@ export function BoardSection() {
     <Section
       id="board"
       title="5 — Kanban-Board"
-      lead={`${labels().ruleIsARule} Kein Status und kein Ablageort (E-054, E-055). Deshalb steht dieselbe Karte manchmal in mehreren Spalten, deshalb gibt es kein Ziehen mehr, und deshalb ist das Board nach der Umstellung leer, bis der Benutzer Spalten einrichtet.`}
+      lead={`${labels().ruleIsARule} Kein Status und kein Ablageort (E-054, E-055). Deshalb steht dieselbe Karte manchmal in mehreren Spalten, deshalb ist ein Spaltenziel nur dort Ablageziel, wo der Benutzer eine Ablage-Aktion eingestellt hat (REQ-038), und deshalb ist das Board nach der Umstellung leer, bis der Benutzer Spalten einrichtet.`}
       refs={["S-04", "S-11", "A-2.4", "A-2.5", "A-5.1", "A-5.3", "A-5.4", "A-5.6", "E-054", "I-03", "I-05"]}
     >
-      <InlineMessage tone="info" title="Was an die Stelle des Ziehens getreten ist">
-        {labels().ruleWhatMovesACard} Wer eine Karte anderswohin bringen will, ändert am Todo das,
-        wonach die Regel fragt — meist ein Tag, manchmal den Status; das Kartenmenü sagt das
-        ausdrücklich. Der Status bleibt dabei eine Eigenschaft des Todos und wird in der Liste und
+      <InlineMessage tone="info" title="Wie eine Karte anderswohin kommt">
+        {labels().ruleWhatMovesACard} Wer eine Karte anderswohin bringen will, zieht sie auf eine Spalte mit Ablage-Aktion
+        oder wählt im Kartenmenü „Verschieben nach …“ — oder ändert am Todo das, wonach die Regel
+        fragt, meist ein Tag, manchmal den Status. Der Status bleibt dabei eine Eigenschaft des Todos und wird in der Liste und
         in der Detailansicht geändert.
       </InlineMessage>
 
@@ -510,10 +510,12 @@ export function BoardSection() {
 
         <SubHeading>Was auf einer Karte steht</SubHeading>
         <p className="section__lead">
-          Call-Nummer, Erledigt-Kennzeichen, Titel, das Etikett für Mehrfachvorkommen, Tags mit
-          Ordnerpfad, die Zusammenfassung der Exportstände, die erfasste Zeit — und der{" "}
-          <strong>Status</strong>. Der steht dort, weil er sonst auf dem Board nirgends mehr
-          vorkäme: Er ist seit E-054 keine Spalte mehr, aber er ist nicht abgeschafft.
+          Call-Nummer und Menü in der Kopfzeile, darunter der Titel, dann die Metazeile mit
+          Erledigt-Kennzeichen, Priorität, Frist, <strong>Status</strong> und Tags, das Etikett
+          für Mehrfachvorkommen und die Fußzeile mit den Exportständen, der erfassten Zeit und dem
+          Timer. Der Status steht dort, wo die Spalte ihn nicht schon nennt: Er ist seit E-054
+          keine Spalte mehr, aber er ist nicht abgeschafft. Nur wenn eine Spalte genau einen Status
+          filtert und genauso heißt, entfällt er (REQ-045).
         </p>
       </Card>
 

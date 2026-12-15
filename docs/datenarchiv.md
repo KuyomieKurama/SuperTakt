@@ -4,13 +4,51 @@ Dieses Dokument beschreibt das öffentliche Sicherungsformat aus A-20 und die
 Zuordnung der beiden Fremdformate. Der Abrechnungsexport aus A-8 ist davon
 unabhängig.
 
+## Verschlüsselte Datei (seit REQ-026)
+
+Ausgegeben wird die Sicherung als JSON-Umschlag `{ "format": "supertakt-encrypted-archive", "version": 1, "sealed": "<Base64>" }`.
+`sealed` ist eine `TAKTENC`-Hülle (AES-256-GCM, Zweck `archive`, an den Datenschlüssel gebunden, mit Wiederherstellungshülle im
+Kopf, siehe [verschluesselung.md](verschluesselung.md)). Der Dienst öffnet sie mit dem eigenen Datenschlüssel; stammt sie aus einem
+anderen Bestand, braucht `POST /data-transfer/archive` das Feld `recoveryKey`. Unverschlüsselte Archive der Fassungen 1 bis 10
+(Klartext-JSON) bleiben einlesbar. Der JSON-Aufbau unten beschreibt den **Inhalt** der Hülle.
+
+## Wiederkehrende Sicherungen (seit REQ-028)
+
+Die automatischen Sicherungen sind genau diese verschlüsselte Datei (`exportDataArchive` + `sealArchive`), abgelegt im Ordner
+`Sicherungen` des Datenordners unter dem Namen `SuperTakt-Sicherung-YYYYMMDDTHHMMSSZ.json` (UTC). Es ist **kein** neues Format:
+`openArchive` und `importDataArchive` lesen sie unverändert, ein fremder Bestand braucht den Wiederherstellungsschlüssel.
+
+- **Schreiben:** temporäre Datei `….json.tmp` im selben Ordner, `fsync`, Umbenennen (atomar); ein Abbruch hinterlässt höchstens die
+  `.tmp`-Datei, die der nächste Lauf entfernt (nur Dateien mit diesem Namensmuster). Der endgültige Name wird vorab exklusiv
+  reserviert (leere Datei, nie eine bestehende ersetzen); diese **leere Platzhalterdatei ist kurz sichtbar**, bevor die fertige Datei
+  darübergelegt wird. Externe Werkzeuge (Kopia, restic, Windows-Sicherung) sollten eine solche Datei ignorieren oder beim nächsten
+  Lauf neu erfassen; ein liegengebliebener Platzhalter eines Abbruchs wird vom nächsten Lauf entfernt, und leere Dateien zählen
+  nie als Sicherung.
+- **Prüfen:** Datei erneut lesen, Prüfsumme gegen das Geschriebene, Hülle öffnen, Archiv lesen (`parseArchive`), Zeilenzahlen aller
+  Tabellen sowie Bilder und Dateien gegen die Quelle. Erst dann gilt die Sicherung als gelungen; sonst wird sie gelöscht und der
+  Fehlschlag gemeldet.
+- **Zweiter Ort:** gleiche Datei, nach dem Kopieren Größe und SHA-256 gegen das Original; bei Abweichung wird die Kopie verworfen.
+- **Aufbewahrung:** je lokalem Kalendertag, ISO-Woche und Monat (Zeitzone des Benutzers, daher unempfindlich gegen die Zeitumstellung)
+  bleibt die jüngste Sicherung; die jüngste insgesamt bleibt immer. Gelöscht wird nur, was Namensmuster **und** Formatkennung
+  (`{"format":"supertakt-encrypted-archive"`) trägt.
+- **Stand und Einstellungen** liegen in der eigenen Tabelle `backup_setting` (Migration 0032), **nicht** im Archiv: Ein Einspielen
+  ändert weder Zielordner noch Aufbewahrung noch den Stand.
+- **Größe und Dauer:** Das Archiv enthält Bildkopien und aus E-Mails übernommene Dateien samt Bytes (Base64 im JSON, danach
+  verschlüsselt und noch einmal Base64): grob das 1,8-Fache der Rohdaten. Der Dienst baut es im Speicher; bei einem Bestand von
+  einigen hundert MB ist mit mehreren Sekunden und dem Mehrfachen davon an Arbeitsspeicher zu rechnen. Die Sicherung beim Beenden
+  (Menü, Schaltfläche und Fensterkreuz) wartet deshalb höchstens drei Sekunden; bei einem großen Bestand gelingt sie dort nicht, und der Lauf beim nächsten Start holt sie nach.
+
 ## Format `de.supertakt.data-archive`
 
 Die maßgeblichen Angaben stehen in
 [`data-transfer.ts`](../apps/local-api/src/features/data-transfer/data-transfer.ts):
 `DATA_ARCHIVE_VERSION` bestimmt die Schreibfassung, `READABLE_VERSIONS` die lesbaren
-Fassungen und `parseArchive` deren Prüfung und Ergänzungen. Aktuell wird Fassung 10
-geschrieben; Fassungen 1 bis 10 werden gelesen. Unbekannte Fassungen werden abgewiesen.
+Fassungen und `parseArchive` deren Prüfung und Ergänzungen. Aktuell wird Fassung 16
+geschrieben; Fassungen 1 bis 16 werden gelesen. Fassung 16 (REQ-041, A-6.10) erlaubt
+`todo_id: null` in `time_entry` (nicht zugeordnete Zeit und laufender Timer ohne Aufgabe) und in `timer_idle`;
+ältere Archive haben immer ein Todo und werden unverändert gelesen. Fassung 15 (REQ-039) trägt in `tag.color` Palettenschlüssel
+und die Tabelle `tag_color_migration`; ältere Archive werden beim Einlesen nach der Regel in
+`docs/datenmodell.md` 8.4m abgebildet. Unbekannte Fassungen werden abgewiesen.
 Die Erzeugerkennung bleibt aus Kompatibilitätsgründen `Takt`.
 
 ### Historischer Umschlag der Fassung 1

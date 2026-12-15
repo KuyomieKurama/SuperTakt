@@ -49,7 +49,7 @@ import type {
   Todo,
   TodoId,
 } from '@takt/domain';
-import { ok } from '@takt/domain';
+import { NO_DROP_ACTION, ok } from '@takt/domain';
 import type { PoolAxesResolution, PoolPort, UnitOfWork } from '@takt/storage';
 import type { AppContext } from '../../src/context.ts';
 import { clearTodoDone, markTodoDone } from '../../src/features/todos/todos.ts';
@@ -89,6 +89,7 @@ function makePool(fixture: PoolFixture): Pool {
     statusIds: [],
     completion: fixture.completion,
     exportState: 'any',
+    dropAction: NO_DROP_ACTION,
     createdAt: NOW,
     updatedAt: NOW,
   };

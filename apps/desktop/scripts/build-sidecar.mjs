@@ -51,7 +51,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { builtinModules, createRequire } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -116,6 +116,8 @@ const metaFile = join(workDir, 'meta.json');
 const seaConfigFile = join(workDir, 'sea-config.json');
 const blobFile = join(workDir, 'sidecar.blob');
 const binariesDir = join(appDir, 'src-tauri', 'binaries');
+/** Das Addon des Treibers (REQ-026): Tauri liefert `src-tauri/native/` neben der Programmdatei aus. */
+const nativeDir = join(appDir, 'src-tauri', 'native');
 
 /** Die Sicherung aus dem Node-SEA-Verfahren. Fest vorgegeben, kein Wahlwert. */
 const SEA_FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
@@ -262,6 +264,11 @@ for (const entry of outputs[outputKey].imports ?? []) {
     continue;
   }
   if (entry.path.startsWith('node:')) {
+    continue;
+  }
+  // REQ-026: Der verschlüsselnde Treiber schreibt seine Node-Bausteine ohne Präfix (`require('fs')`). Das sind dieselben
+  // eingebauten Module; zugelassen ist nur, was Node selbst als eingebaut meldet — kein Paketname.
+  if (builtinModules.includes(entry.path)) {
     continue;
   }
   stray.push(entry.path);
@@ -473,6 +480,40 @@ if (isMac) {
 if (!existsSync(outFile)) {
   fail('Nach dem Einfügen gibt es keine Binärdatei.');
 }
+
+// 5 — Das Addon des verschlüsselnden Treibers (REQ-026, D1)
+//
+// Eine SEA löst `require()` nur für eingebaute Module auf; der Treiber findet sein Addon dort nicht. Es kommt als Datei
+// `native/better_sqlite3.node` neben die Programmdatei (`apps/local-api/src/native-addon.ts` lädt es mit `process.dlopen`).
+// Quelle ist das Prebuild des Pakets — kein Eigenbau, kein `node-gyp`. Fehlt es für dieses Ziel, bricht der Bau ab: eine
+// Binärdatei ohne Addon startet und stirbt erst beim Öffnen der Datenbank (dieselbe Sorte Fehler wie T-053/T-054).
+const PREBUILD_BY_TRIPLE = [
+  [/^x86_64-pc-windows/, 'win32-x64'],
+  [/^aarch64-pc-windows/, 'win32-arm64'],
+  [/^aarch64-apple-darwin/, 'darwin-arm64'],
+  [/^x86_64-apple-darwin/, 'darwin-x64'],
+  [/^aarch64-unknown-linux-musl/, 'linuxmusl-arm64'],
+  [/^x86_64-unknown-linux-musl/, 'linuxmusl-x64'],
+  [/^aarch64-unknown-linux/, 'linux-arm64'],
+  [/^x86_64-unknown-linux/, 'linux-x64'],
+];
+const prebuildName = PREBUILD_BY_TRIPLE.find(([pattern]) => pattern.test(triple))?.[1];
+if (prebuildName === undefined) {
+  fail(`Für das Ziel ${triple} ist kein Prebuild des verschlüsselnden Treibers bekannt.`);
+}
+const driverPackage = createRequire(join(workspacePackageDirectory('@takt/storage'), 'package.json')).resolve(
+  'better-sqlite3-multiple-ciphers/package.json',
+);
+const prebuildFile = join(dirname(driverPackage), 'prebuilds', `${prebuildName}.node`);
+if (!existsSync(prebuildFile)) {
+  fail(`Das Prebuild ${prebuildName}.node fehlt in ${relative(repoRoot, dirname(driverPackage))}/prebuilds.`);
+}
+rmSync(nativeDir, { recursive: true, force: true });
+mkdirSync(nativeDir, { recursive: true });
+copyFileSync(prebuildFile, join(nativeDir, 'better_sqlite3.node'));
+process.stdout.write(
+  `      Addon: ${relative(repoRoot, join(nativeDir, 'better_sqlite3.node'))} (${prebuildName}, ${Math.round(statSync(prebuildFile).size / 1024)} KiB)\n`,
+);
 
 const outBytes = statSync(outFile).size;
 process.stdout.write(

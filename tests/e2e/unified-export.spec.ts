@@ -35,7 +35,7 @@ test('one export page exposes booking actions and never previews exported entrie
   await table.getByRole('button', { name: /klappen/ }).click();
   await table.getByRole('button', { name: /Buchungen auf- oder einklappen/ }).click();
   await table.getByRole('button', { name: 'Aktionen für die Buchung Testaufgabe' }).click();
-  for (const name of ['Bearbeiten', 'Verlauf dieser Buchung', 'Nicht abrechnen', 'Exportstatus zurücksetzen']) await expect(page.getByRole('menuitem', { name: new RegExp('^' + name) })).toBeVisible();
+  for (const name of ['Bearbeiten', 'Verlauf dieser Buchung', 'Nicht abrechnen', 'Exportstatus zurücksetzen']) await expect(page.getByRole('menu').getByRole('menuitem', { name: new RegExp('^' + name) })).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('combobox', { name: 'Exportstatus', exact: true }).click();
   await page.getByRole('option', { name: 'Alle', exact: true }).click();
@@ -44,7 +44,7 @@ test('one export page exposes booking actions and never previews exported entrie
   await expect(table.getByRole('button', { name: /Tage auf- oder einklappen/ })).toHaveAttribute('aria-expanded', 'true');
   await table.getByRole('button', { name: /Buchungen auf- oder einklappen/ }).last().click();
   await table.getByRole('button', { name: 'Aktionen für die Buchung Testaufgabe' }).last().click();
-  await expect(page.getByRole('menuitem', { name: /^Bearbeiten/ })).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByRole('menu').getByRole('menuitem', { name: /^Bearbeiten/ })).toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByRole('menuitem', { name: /^Exportstatus zurücksetzen/ })).not.toHaveAttribute('aria-disabled', 'true');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Ab Tag: Kalender öffnen', exact: true }).click();

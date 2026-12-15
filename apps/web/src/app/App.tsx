@@ -1,5 +1,7 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { listTimeEntries } from "../features/bookings/api";
+import { listUnassignedTimeEntries } from "../features/timer/api";
+import { UNASSIGNED_VIEW } from "../features/timer/api";
 import {
   listTodos,
 } from "../features/todos/api";
@@ -11,7 +13,13 @@ import {
 import { Button, Card, EmptyState, InlineMessage, Spinner } from "../shared/ui/Primitives";
 import { ScreenBody } from "../shared/ui/ScreenBody";
 import { DashboardScreen } from "./DashboardScreen";
-import { connect, quitApplication, readShellState, type ConnectionState } from "./connection";
+import { answerQuitRequest, connect, quitApplication, readShellState, requestAbout, requestSettings, subscribeQuitRequests, subscribeShellEvent, unlockService, type ConnectionState } from "./connection";
+import { WindowBar } from "./WindowBar";
+import { editFailureText, windowFailureText, type EditCommand, type WindowFailure } from "./windowBarLogic";
+import { DialogSurface } from "../shared/ui/DialogSurface";
+import { useToasts } from "./ToastContext";
+import { UnlockScreen } from "./UnlockScreen";
+import { RecoveryKeyPrompt } from "../features/settings/RecoveryKeyPrompt";
 import { GlobalSearch } from "./GlobalSearch";
 import { Navigation } from "./Navigation";
 import { PreferencesProvider } from "../features/settings/PreferencesContext";
@@ -35,6 +43,7 @@ const ExportAuditScreen = lazy(() => import("../features/export/ExportAuditScree
 const ExportScreen = lazy(() => import("../features/export/ExportScreen").then(module => ({ default: module.ExportScreen })));
 const SettingsScreen = lazy(() => import("../features/settings/SettingsScreen").then(module => ({ default: module.SettingsScreen })));
 const TemplatesScreen = lazy(() => import("../features/export/TemplatesScreen").then(module => ({ default: module.TemplatesScreen })));
+const UnassignedScreen = lazy(() => import("../features/timer/UnassignedScreen").then(module => ({ default: module.UnassignedScreen })));
 const TimeScreen = lazy(() => import("../features/timer/TimeScreen").then(module => ({ default: module.TimeScreen })));
 const TodoDetailScreen = lazy(() => import("../features/todos/TodoDetailScreen").then(module => ({ default: module.TodoDetailScreen })));
 const TodoListScreen = lazy(() => import("../features/todos/TodoListScreen").then(module => ({ default: module.TodoListScreen })));
@@ -144,6 +153,26 @@ function ConnectedApp({
 
   useEffect(attempt, [attempt]);
 
+  /*
+    Fensterkreuz und Menü „SuperTakt beenden“ melden der Oberfläche das Beenden (REQ-028 A2). Sie geht denselben Weg wie
+    der Knopf: Beenden-Sicherung (zeitlich begrenzt), dann Beenden. Das Abonnement gilt in jedem Zustand — auch im
+    Sperrbild; wo kein Dienst läuft, schließt die Hülle ohnehin sofort. Schweigt die Oberfläche, bremst die Hülle selbst.
+  */
+  useEffect(() => {
+    let unsubscribe: (() => void) | null = null;
+    let disposed = false;
+    void subscribeQuitRequests(() => void answerQuitRequest())
+      .then((off) => {
+        if (disposed) off();
+        else unsubscribe = off;
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
+  }, []);
+
   /**
    * Die Hülle meldet das Ende des Dienstes über ein Ereignis; das Abonnement
    * dafür bräuchte `@tauri-apps/api/event` in `apps/web`, und das ist keine
@@ -163,21 +192,40 @@ function ConnectedApp({
 
   const texts = appTexts();
 
+  /*
+    Das Fenster hat keinen Systemrahmen (REQ-029, `decorations: false`). Die eigene Leiste steht deshalb in jedem
+    Zustand — auch im Sperrbild, das bei verschlüsseltem Bestand der erste Bildschirm ist: Ohne sie gäbe es dort
+    keine Ziehfläche, kein Minimieren und kein Schließen. Einstellungen und „Über“ wirken erst mit der
+    Arbeitsfläche und sind davor gesperrt (mit Grund).
+  */
+  const inFrame = (content: ReactNode) => (
+    <ToastProvider>
+      <div className="shell-frame">
+        <AppWindowBar onSettings={null} onAbout={null} />
+        {content}
+      </div>
+    </ToastProvider>
+  );
+
   if (state.kind === "connecting") {
-    return (
+    return inFrame(
       <div className="boot">
         <Spinner size={22} label={texts.connecting} />
         <p className="boot__text">{texts.connectingText}</p>
-      </div>
+      </div>,
     );
   }
 
   if (state.kind === "no_shell") {
-    return <NoShellNotice />;
+    return inFrame(<NoShellNotice />);
+  }
+
+  if (state.kind === "locked") {
+    return inFrame(<UnlockScreen lock={state.lock} onUnlock={unlockService} onUnlocked={attempt} onQuit={quitApplication} />);
   }
 
   if (state.kind === "failed") {
-    return (
+    return inFrame(
       <div className="boot">
         <Card title={texts.connectFailedTitle}>
           {/* The title names the cause the body explains; they no longer contradict (A-28.5). */}
@@ -191,7 +239,7 @@ function ConnectedApp({
             </Button>
           </div>
         </Card>
-      </div>
+      </div>,
     );
   }
 
@@ -208,6 +256,7 @@ function ConnectedApp({
           */}
           <PreferencesProvider>
             <TimerProvider>
+              <RecoveryKeyPrompt />
               <Workspace
                 route={route}
                 revisit={revisit}
@@ -220,6 +269,16 @@ function ConnectedApp({
       </RefreshProvider>
     </ToastProvider>
   );
+}
+
+/** Die Leiste mit der Rückmeldung über die Toasts der Anwendung. */
+function AppWindowBar({ onSettings, onAbout }: { readonly onSettings: (() => void) | null; readonly onAbout: (() => void) | null }) {
+  const toasts = useToasts();
+  const onWindowFailure = useCallback((failure: WindowFailure) => { toasts.failure(windowFailureText(failure)); }, [toasts]);
+  const onEditFailure = useCallback((command: EditCommand) => {
+    toasts.failure(editFailureText(command, typeof navigator !== "undefined" && /mac/i.test(navigator.platform)));
+  }, [toasts]);
+  return <WindowBar onSettings={onSettings} onAbout={onAbout} onWindowFailure={onWindowFailure} onEditFailure={onEditFailure} />;
 }
 
 function NoShellNotice() {
@@ -257,6 +316,24 @@ function Workspace({
 }) {
   const { version, bump } = useRefresh();
   const updates = useUpdateNotice();
+  const [aboutOpen, setAboutOpen] = useState(false);
+
+  /* Die nativen macOS-Menüpunkte und die eigene Leiste treffen dieselben UI-Ereignisse. */
+  useEffect(() => {
+    let settingsOff: (() => void) | null = null;
+    let aboutOff: (() => void) | null = null;
+    let disposed = false;
+    void subscribeShellEvent("takt://einstellungen-oeffnen", () => { window.location.hash = href("settings"); })
+      .then((off) => { if (disposed) off(); else settingsOff = off; })
+      .catch(() => undefined);
+    void subscribeShellEvent("takt://ueber-oeffnen", () => { setAboutOpen(true); })
+      .then((off) => { if (disposed) off(); else aboutOff = off; })
+      .catch(() => undefined);
+    return () => { disposed = true; settingsOff?.(); aboutOff?.(); };
+  }, []);
+
+  const openSettings = useCallback(() => { void requestSettings().catch(() => { window.location.hash = href("settings"); }); }, []);
+  const openAbout = useCallback(() => { void requestAbout().catch(() => setAboutOpen(true)); }, []);
 
   // Texts formatted while loading (dates, sentences) would stay in the old language; reload them.
   const language = useLanguage();
@@ -276,16 +353,18 @@ function Workspace({
   useDataFreshness(revisit);
 
   const counters = useAsync(async () => {
-    const [todos, entries] = await Promise.all([
+    const [todos, entries, unassigned] = await Promise.all([
       listTodos({ onlyOpen: true }, { limit: 1 }),
       listTimeEntries({ exportStatus: "open" }, { limit: 1 }),
+      listUnassignedTimeEntries(),
     ]);
-    return { openTodos: todos.total, openEntries: entries.total };
+    return { openTodos: todos.total, openEntries: entries.total, unassigned: unassigned.count };
     // Zählt neu, sobald irgendwo etwas geschrieben wurde.
   }, [], [version]);
 
   const openTodoCount = counters.state.status === "ready" ? counters.state.value.openTodos : null;
   const openEntryCount = counters.state.status === "ready" ? counters.state.value.openEntries : null;
+  const unassignedCount = counters.state.status === "ready" ? counters.state.value.unassigned : null;
 
   const texts = appTexts();
   return (
@@ -293,6 +372,8 @@ function Workspace({
       <a className="skip-link" href="#inhalt">
         {texts.skipToContent}
       </a>
+
+      <AppWindowBar onSettings={openSettings} onAbout={openAbout} />
 
       {shell === null ? null : (
         <ShellStatus state={shell} userName={userName} onQuit={quitApplication} />
@@ -330,6 +411,7 @@ function Workspace({
           active={route.name}
           openTodoCount={openTodoCount}
           openEntryCount={openEntryCount}
+          unassignedCount={unassignedCount}
         />
       </aside>
 
@@ -380,6 +462,12 @@ function Workspace({
           </Suspense>
         </ScreenLoadBoundary>
       </main>
+
+      <DialogSurface open={aboutOpen} className="dialog" onDismiss={() => setAboutOpen(false)}>
+        <div className="dialog__head"><h2>Über SuperTakt</h2></div>
+        <div className="dialog__body"><p>SuperTakt — Todos und Zeiterfassung, vollständig lokal.</p></div>
+        <div className="dialog__footer"><Button onClick={() => setAboutOpen(false)}>Schließen</Button></div>
+      </DialogSurface>
     </div>
   );
 }
@@ -395,7 +483,8 @@ function Screen({ route }: { readonly route: Route }) {
     case "board":
       return <BoardScreen />;
     case "time":
-      return <TimeScreen />;
+      // A-6.10: „Nicht zugeordnet“ is a view of the time tracking, not a route of its own.
+      return route.query["ansicht"] === UNASSIGNED_VIEW ? <UnassignedScreen /> : <TimeScreen />;
     case "bookings":
       return <ExportScreen query={{ status: "", von: "", bis: "", ...route.query }} />;
     case "export":

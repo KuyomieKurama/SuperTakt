@@ -72,8 +72,13 @@ test.describe('TP-FRIST-01/02/03/08 — Setzen, Ändern, Entfernen, sichtbar ohn
     await deadlineCard.getByRole('button', { name: 'Frist ändern' }).click();
     const editDialog = page.getByRole('dialog', { name: 'Todo bearbeiten' });
     await expect(editDialog).toBeVisible();
-    await expect(editDialog.getByLabel('Frist')).toHaveValue(later);
-    await editDialog.getByLabel('Frist').fill(overdue);
+    // Das Frist-Feld ist die gemeinsame Datumskomponente (A-27.5/A-27.7): das Textfeld zeigt das Datum in der
+    // Sprache der Oberfläche (A-28.2, DD.MM.YYYY); Kalender- und Uhrzeitknopf tragen ebenfalls „Frist“ im Namen.
+    // Der Locator wählt deshalb das Textfeld über die Rolle, nicht über das Etikett als Teilstring.
+    const dueInput = editDialog.getByRole('textbox', { name: 'Frist', exact: true });
+    await expect(dueInput).toHaveValue(germanDate(later));
+    await dueInput.fill(germanDate(overdue));
+    await dueInput.blur();
     await editDialog.getByRole('button', { name: 'Speichern' }).click();
     await expect(editDialog).toBeHidden();
 
@@ -108,7 +113,10 @@ test.describe('TP-FRIST-01/02/03/08 — Setzen, Ändern, Entfernen, sichtbar ohn
     await expect(deadlineCard.getByRole('button', { name: 'Frist ändern' })).toBeVisible();
     await deadlineCard.getByRole('button', { name: 'Frist ändern' }).click();
     const removeDialog = page.getByRole('dialog', { name: 'Todo bearbeiten' });
-    await removeDialog.getByLabel('Frist').fill('');
+    const removeInput = removeDialog.getByRole('textbox', { name: 'Frist', exact: true });
+    await expect(removeInput).toHaveValue(germanDate(overdue));
+    await removeInput.fill('');
+    await removeInput.blur();
     await removeDialog.getByRole('button', { name: 'Speichern' }).click();
     await expect(removeDialog).toBeHidden();
 

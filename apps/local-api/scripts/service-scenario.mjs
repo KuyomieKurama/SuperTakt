@@ -57,7 +57,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { randomBytes } from 'node:crypto';
 import { compose } from '../src/composition.ts';
+import { DataKeyService } from '../src/access/data-key.ts';
 import { API_BASE_PATH } from '../src/config.ts';
 import { captureTimerRecovery } from '../src/features/timer/timer.ts';
 
@@ -241,6 +243,12 @@ export async function runScenario() {
      * ohnehin nicht.
      */
     appDataDir: directory,
+    // REQ-026: ein Schlüsseldienst mit Schlüsselspeicher-Hülle, damit die Datenschutz-Routen ihre Erfolgsfälle zeigen.
+    dataKeys: new DataKeyService(directory, randomBytes(32), {
+      version: 1,
+      wraps: [{ kind: 'os-keystore', service: 'SuperTakt', account: 'szenario' }],
+      recoveryConfirmed: false,
+    }),
     // Die Protokollzeilen dieses Laufs gehören nicht in die Ausgabe des
     // Nachweispfads; sie sind hier kein Befund, sondern Rauschen.
     logger: { request: () => {}, lifecycle: () => {} },
@@ -441,7 +449,7 @@ export async function runScenario() {
 
     const priority = await record('createPriority', 'POST', '/priorities', '/priorities', { name: 'Dringend', weight: 100 });
     await record('listPriorities', 'GET', '/priorities', '/priorities');
-    await record('updatePriority', 'PUT', '/priorities/{id}', `/priorities/${priority.body.data.id}`, { name: 'Sehr dringend', weight: 200 });
+    await record('updatePriority', 'PUT', '/priorities/{id}', `/priorities/${priority.body.data.id}`, { name: 'Sehr dringend', weight: 200, color: 'teal' });
     await record('deletePriority', 'DELETE', '/priorities/{id}', `/priorities/${priority.body.data.id}`);
 
     // Todos, Vermerk, Erledigt (A-2, A-7)
@@ -525,6 +533,21 @@ export async function runScenario() {
     });
     await record('markTodoDone', 'PUT', '/todos/{todoId}/done', `/todos/${todoId}/done`);
     await record('clearTodoDone', 'DELETE', '/todos/{todoId}/done', `/todos/${todoId}/done`);
+
+    // Ablage auf eine Kanban-Spalte (REQ-038): „Erledigt setzen“ als Ablage-Aktion, danach alles zurück.
+    const dropColumn = await quiet('POST', '/pools', {
+      name: 'Ablage-Probe',
+      placement: 'board',
+      completion: 'done',
+      dropAction: { completion: 'set' },
+    });
+    const dropped = await record('dropTodo', 'POST', '/todos/{todoId}/drop', `/todos/${todoId}/drop`, {
+      poolId: dropColumn.body.data.id,
+    });
+    await record('undoTodoDrop', 'POST', '/todos/{todoId}/drop/undo', `/todos/${todoId}/drop/undo`, {
+      undoToken: dropped.body.data.undoToken,
+    });
+    await quiet('DELETE', `/pools/${dropColumn.body.data.id}`);
     await record('listPoolTodos', 'GET', '/pools/{poolId}/todos', `/pools/${poolId}/todos`);
     await record('searchTodos', 'GET', '/todos', '/todos');
 
@@ -738,6 +761,35 @@ export async function runScenario() {
     await quiet('POST', '/timer/start', { todoId });
     await record('stopTimer', 'POST', '/timer/stop', '/timer/stop', { note: '' });
 
+    // Time without a todo (A-6.10): running assignment, stop without a target, then the split.
+    await record('startTimer', 'POST', '/timer/start', '/timer/start', { todoId: null });
+    tick(120);
+    await record('assignRunningTimer', 'POST', '/timer/assign', '/timer/assign', { todoId });
+    tick(60);
+    await quiet('POST', '/timer/stop', { note: 'Auf der Aufgabe gelaufen' });
+    await quiet('POST', '/timer/start', { todoId: null });
+    tick(600);
+    await quiet('POST', '/timer/stop', { note: '' });
+    await quiet('POST', '/timer/start', { todoId: null });
+    tick(300);
+    await record('stopAndAssignTimer', 'POST', '/timer/stop-and-assign', '/timer/stop-and-assign', {
+      parts: [{ todoId, seconds: 300, note: 'Gleich beim Stoppen' }],
+    });
+    await record('listUnassignedTimeEntries', 'GET', '/time-entries/unassigned', '/time-entries/unassigned');
+    const unassigned = (await call('GET', '/time-entries/unassigned')).body.data.entries[0];
+    await record(
+      'assignUnassignedTimeEntry',
+      'POST',
+      '/time-entries/unassigned/{timeEntryId}/assign',
+      `/time-entries/unassigned/${unassigned.id}/assign`,
+      {
+        parts: [
+          { todoId, seconds: 400, note: 'Erster Teil' },
+          { newTodo: { title: 'Neu beim Zuweisen', callNumber: null }, seconds: 200, note: '' },
+        ],
+      },
+    );
+
     // Die verwaiste Buchung (E-036): Timer aus dem vorherigen Dienstlauf.
     await quiet('POST', '/timer/start', { todoId: secondTodoId });
     tick(600);
@@ -883,9 +935,26 @@ export async function runScenario() {
       callNumber: 'C-4713-2026',
       tagIds: [],
       note: INTERNAL_NOTE,
+      attachments: { sender: 'proof@example.test', items: [{ kind: 'file', displayName: 'bericht.txt', contentBase64: Buffer.from('vertraulicher Anhang').toString('base64') }] },
     });
     const addinTodoId = addinTodo.body?.data?.todo?.id;
     if (addinTodoId !== undefined) {
+      const addinAttachments = await record(
+        'listTodoAttachments',
+        'GET',
+        '/todos/{todoId}/attachments',
+        `/todos/${addinTodoId}/attachments`,
+      );
+      const emailAttachmentId = addinAttachments.body?.data?.items?.find((item) => item.kind === 'file' && item.origin === 'email')?.id;
+      if (emailAttachmentId !== undefined) {
+        await record(
+          'openTodoAttachmentCopy',
+          'POST',
+          '/todos/{todoId}/attachments/{attachmentId}/open-copy',
+          `/todos/${addinTodoId}/attachments/${emailAttachmentId}/open-copy`,
+          {},
+        );
+      }
       // **Hier stand bis T-247 ein Anhang.** PR #16 hatte
       // `POST /addin/todos/{todoId}/attachments` gebaut, und dieser Durchlauf
       // fuhr sie zweimal an: einmal für die 201 und einmal für den zweiten
@@ -1155,6 +1224,20 @@ export async function runScenario() {
     const archive = await record('exportDataArchive', 'GET', '/data-transfer/archive', '/data-transfer/archive');
     await record('importDataArchive', 'POST', '/data-transfer/archive', '/data-transfer/archive', {
       archive: archive.body.data,
+    });
+    // Verschlüsselung im Ruhezustand (REQ-026): Zustand, Wiederherstellungsschlüssel, Passwort.
+    await record('getDataProtection', 'GET', '/data-protection', '/data-protection');
+    await record('showRecoveryKey', 'GET', '/data-protection/recovery-key', '/data-protection/recovery-key');
+    await record('confirmRecoveryKey', 'POST', '/data-protection/recovery-key/confirm', '/data-protection/recovery-key/confirm', {});
+    await record('renewRecoveryKey', 'POST', '/data-protection/recovery-key/renew', '/data-protection/recovery-key/renew', {});
+    await record('setDataPassword', 'PUT', '/data-protection/password', '/data-protection/password', { password: 'Szenario-Passwort-1' });
+    await record('removeDataPassword', 'POST', '/data-protection/password/remove', '/data-protection/password/remove', { password: 'Szenario-Passwort-1' });
+    // Wiederkehrende Sicherungen (REQ-028): Stand, Einstellung, eine Sicherung von Hand, Wiederherstellen.
+    await record('getBackups', 'GET', '/backups', '/backups');
+    await record('updateBackupSettings', 'PUT', '/backups/settings', '/backups/settings', { keepDaily: 5 });
+    const ranBackup = await record('runBackup', 'POST', '/backups/run', '/backups/run', { reason: 'manual' });
+    await record('restoreBackup', 'POST', '/backups/restore', '/backups/restore', {
+      fileName: ranBackup.body?.data?.fileName ?? 'SuperTakt-Sicherung-20000101T000000Z.json',
     });
     await record('importTodoist', 'POST', '/data-transfer/todoist', '/data-transfer/todoist', {
       files: [{

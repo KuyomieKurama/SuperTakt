@@ -175,6 +175,31 @@ trennt das deshalb ausdrücklich:
 Ein Eingabefeld mit `--border-default` sähe moderner aus und wäre nicht barrierefrei. Der
 Unterschied ist gering und gewollt.
 
+### 2.3b Kanban-Schichtung (REQ-045)
+
+Das Board trennt Seite, Spalte und Karte durch **Flächenstufen** statt durch Rahmen. Die Token `--board-page-bg`,
+`--board-column-bg`, `--board-card-bg`, `--board-card-hover-bg` sowie `--board-card-border`,
+`--board-card-border-hover` und `--board-divider` (`packages/ui-tokens/tokens.css`) sind seit REQ-046 in **jedem** Theme
+und Modus aus Theme-Token abgeleitet (`--bg-canvas`, `--bg-surface`, `--text-primary`), ohne festen Farbwert und ohne
+Zeile in einer Theme-Datei. Dunkel: Seite = Canvas, Spalte, Karte und Zeiger mischen stufenweise mehr Textfarbe in den
+Canvas (4 / 8 / 9,5 %); die Obergrenze ist der Kontrast der gedämpften Schrift (4,5:1) in Themes mit schriftnaher Fläche
+(Catppuccin Frappé), deshalb trägt der Rand unter dem Zeiger (24 % Textfarbe statt 8 %) den größeren Teil der
+Hover-Aussage. Hell: Seite = Canvas, Spalte = Mulde (7 % Textfarbe), Karte = 40 % Kartenfläche des Themes in Canvas, Zeiger
+= 5 % Textfarbe auf der Karte. Der Wechsel von Theme oder Modus färbt das Board sofort mit. Die Stufe trägt keine Aussage allein:
+Karte, Rand, Name und Zahl tragen sie. `--border-control` und Eingabegrenzen werden nicht abgeschwächt (SC 1.4.11).
+Der Prioritätsbalken ist ein 4-px-Streifen in `--prio-current`; die Prioritätsfarben bleiben die einzige Zuordnung.
+Gemessen in `pnpm contrast`, Gruppe „Kanban-Schichtung (REQ-045)".
+
+### 2.3a Tag-Farbe (REQ-039)
+
+Tags nutzen die acht Palettenfarben der Priorität (`--prio-*`; am Element `data-tag-color` →
+`--tag-current`). Die Farbe ist ein **Punkt** (8 px, gewählt: 10 px mit Haken) vor dem Namen — nie getönte
+Fläche, farbige Kontur oder farbige Schrift. Der Zähler an Karte und Liste trägt bis zu drei Punkte
+(`aria-hidden`), der Baum der Tag-Verwaltung färbt das Tag-Symbol, das Detailfeld zeigt ein Farbfeld und den
+Farbnamen als Text. Wo es keinen Schlüssel gibt, bleibt der neutrale Punkt. Gemessen in
+`contrast-check.mjs` (Gruppe „Tag-Farbe (REQ-039)“, 48 Paare, 3:1, 27 Theme-Läufe). Begründung:
+`docs/decisions/board.md`.
+
 ### 2.4 Gemessene Kontraste
 
 Die folgenden Werte sind **gemessen, nicht geschätzt**. Das Skript

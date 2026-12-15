@@ -336,7 +336,7 @@ export function DashboardScreen() {
                                 {todo.tagIds.slice(0, 2).map((id) => {
                                   const info = structure.tagInfo(id);
                                   if (info === undefined) return null;
-                                  return <TagChip key={id} label={info.tag.name} size="sm" />;
+                                  return <TagChip key={id} label={info.tag.name} size="sm" color={info.tag.color} />;
                                 })}
                               </span>
                             </li>

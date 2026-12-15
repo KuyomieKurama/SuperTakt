@@ -1,7 +1,14 @@
 /** Asynchrone Ports können Anfragen zwischen zwei `await` verschränken; `unit-of-work.ts` serialisiert deshalb Transaktionen. */
 
 import { chmodSync, statSync } from 'node:fs';
-import { DatabaseSync, type StatementSync } from 'node:sqlite';
+import {
+  guard,
+  openRawDatabase,
+  runnable,
+  type DatabaseKey,
+  type RawDatabase,
+  type RunnableStatement,
+} from './driver.ts';
 
 /** Ein Wert, wie er aus einer Spalte kommt oder in einen Parameter geht. */
 export type SqlValue = string | number | bigint | null | Uint8Array;
@@ -220,28 +227,45 @@ export function foldForSearch(value: string): string {
  * `location` darf `':memory:'` sein; genau das benutzen die Prüfpfade. Der
  * Dienst übergibt den Pfad aus dem Anwendungsdatenverzeichnis (E-018) und
  * niemals einen Wert aus einer Anfrage (B-1.6 Punkt 1).
+ *
+ * **Verschlüsselung (REQ-020, E1).** Mit `encryption` wird die Datei als
+ * SQLCipher v4 geöffnet; der Schlüssel ist die **erste** Anweisung, noch vor
+ * `journal_mode = WAL` — sonst entstünde `-wal` im Klartext. Ein falscher
+ * Schlüssel und eine Klartextdatei enden beide in `SQLITE_NOTADB` („file is
+ * not a database"); beides ist am Fehler nicht zu unterscheiden. Ohne
+ * `encryption` wird eine Datei **unverschlüsselt** geöffnet — das ist der Weg
+ * der Tests und der Übernahme einer alten Klartextdatenbank, nicht des Betriebs
+ * (`apps/local-api/src/main.ts` übergibt den Schlüssel immer).
  */
-export function openConnection(location: string): SqlConnection {
-  const db = new DatabaseSync(location);
-  for (const pragma of CONNECTION_PRAGMAS) {
-    db.exec(pragma);
+export function openConnection(location: string, encryption: DatabaseKey | null = null): SqlConnection {
+  const db = openRawDatabase(location, encryption);
+  try {
+    for (const pragma of CONNECTION_PRAGMAS) {
+      guard(() => db.exec(pragma));
+    }
+    // SQLite's LIKE and lower() fold ASCII only; searches call this instead (E-132 point 2).
+    db.function(SEARCH_FOLD_FUNCTION, { deterministic: true, directOnly: true }, ((value: unknown) =>
+      typeof value === 'string' ? foldForSearch(value) : null) as (...args: never[]) => unknown);
+    // Erst hier und nicht vorher: `journal_mode = WAL` legt `-wal` und `-shm`
+    // überhaupt erst an. Dieser Durchgang holt eine Datei ein, die aus einer
+    // früheren Fassung mit `0644` daliegt. Damit **künftige** Nachbardateien gar
+    // nicht erst zu weit entstehen, setzt der Dienst zusätzlich seine `umask`
+    // (`apps/local-api/src/main.ts`) — SQLite legt `-wal` und `-shm` im Betrieb
+    // wiederholt neu an (B-7.2, S-03 aus T-023).
+    secureDatabaseFiles(location);
+  } catch (error) {
+    try {
+      db.close();
+    } catch {
+      /* Der ursprüngliche Fehler ist der, der zählt. */
+    }
+    throw error;
   }
-  // SQLite's LIKE and lower() fold ASCII only; searches call this instead (E-132 point 2).
-  db.function(SEARCH_FOLD_FUNCTION, { deterministic: true, directOnly: true }, (value) =>
-    typeof value === 'string' ? foldForSearch(value) : null,
-  );
-  // Erst hier und nicht vorher: `journal_mode = WAL` legt `-wal` und `-shm`
-  // überhaupt erst an. Dieser Durchgang holt eine Datei ein, die aus einer
-  // früheren Fassung mit `0644` daliegt. Damit **künftige** Nachbardateien gar
-  // nicht erst zu weit entstehen, setzt der Dienst zusätzlich seine `umask`
-  // (`apps/local-api/src/main.ts`) — SQLite legt `-wal` und `-shm` im Betrieb
-  // wiederholt neu an (B-7.2, S-03 aus T-023).
-  secureDatabaseFiles(location);
   return wrap(db);
 }
 
 /**
- * Hüllt eine `DatabaseSync` in `SqlConnection` und hält vorbereitete
+ * Hüllt eine Treiberverbindung in `SqlConnection` und hält vorbereitete
  * Anweisungen fest.
  *
  * Der Zwischenspeicher ist kein Feinschliff: Ohne ihn übersetzt SQLite jede
@@ -250,13 +274,13 @@ export function openConnection(location: string): SqlConnection {
  * aus. Der Schlüssel ist der SQL-Text selbst — er ist in diesem Paket immer
  * eine Konstante, nie zusammengesetzt aus Eingaben.
  */
-function wrap(db: DatabaseSync): SqlConnection {
-  const cache = new Map<string, StatementSync>();
+function wrap(db: RawDatabase): SqlConnection {
+  const cache = new Map<string, RunnableStatement>();
 
-  const statement = (sql: string): StatementSync => {
+  const statement = (sql: string): RunnableStatement => {
     const cached = cache.get(sql);
     if (cached !== undefined) return cached;
-    const prepared = db.prepare(sql);
+    const prepared = runnable(guard(() => db.prepare(sql)));
     cache.set(sql, prepared);
     return prepared;
   };
@@ -264,10 +288,10 @@ function wrap(db: DatabaseSync): SqlConnection {
   return {
     prepare(sql: string): SqlStatement {
       return {
-        all: (...params) => statement(sql).all(...(params as never[])) as SqlRow[],
-        get: (...params) => statement(sql).get(...(params as never[])) as SqlRow | undefined,
+        all: (...params) => statement(sql).all(...params) as SqlRow[],
+        get: (...params) => statement(sql).get(...params) as SqlRow | undefined,
         run: (...params) => {
-          const result = statement(sql).run(...(params as never[]));
+          const result = statement(sql).run(...params);
           return { changes: Number(result.changes) };
         },
       };
@@ -277,7 +301,7 @@ function wrap(db: DatabaseSync): SqlConnection {
       // Tabellen an und wieder ab). Vorbereitete Anweisungen auf das alte
       // Schema wären danach still falsch, also fallen sie.
       cache.clear();
-      db.exec(sql);
+      guard(() => db.exec(sql));
     },
     close(): void {
       cache.clear();

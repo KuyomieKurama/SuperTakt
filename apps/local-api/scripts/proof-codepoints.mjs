@@ -425,7 +425,7 @@ function wendeAusnahmenAn(funde, ausnahmen) {
  * (sonst ist der Eintrag ein Rest, den niemand mehr braucht) und dass jede so
  * übersprungene Datei wirklich binär ist (sonst wäre die Endung ein Versteck).
  */
-const BINAERE_ENDUNGEN = ['png', 'ico', 'icns'];
+const BINAERE_ENDUNGEN = ['png', 'ico', 'icns', 'rgba'];
 
 function endungVon(pfad) {
   const name = pfad.slice(pfad.lastIndexOf('/') + 1);

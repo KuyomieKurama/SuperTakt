@@ -40,6 +40,7 @@
 
 import type {
   AttachmentBlobPort,
+  BackupFilesPort,
   ClockPort,
   DirectoryInsightPort,
   FilePort,
@@ -50,6 +51,7 @@ import type {
 import type { Result, TaktError, Timestamp, TimeEntryId } from '@takt/domain';
 
 import type { ExportFaultInjection } from './features/export/export.ts';
+import type { DataKeyService } from './access/data-key.ts';
 import type { Logger } from './logger.ts';
 
 /**
@@ -90,6 +92,21 @@ export interface AppContext {
    * einen für den anderen zu halten.
    */
   readonly attachmentBlobs: AttachmentBlobPort;
+  /**
+   * Der Verwalter des Datenschlüssels (REQ-026). Gesetzt im Betrieb; ohne ihn (Prüfpfade ohne Datenordner) liegt alles im
+   * Klartext und die Routen des Datenschutzes antworten mit `conflict`.
+   */
+  readonly dataKeys?: DataKeyService;
+  /**
+   * Wo und wie die wiederkehrenden Sicherungen liegen (REQ-028): der Ordner `Sicherungen` im Datenordner, der
+   * Dateizugriff darauf und die Zeitzone, in der ein „Tag“ zählt. Fehlt er (Prüfpfade ohne Datenordner), gibt es
+   * keine Sicherungen und kein Einspielen wartet auf eine.
+   */
+  readonly backups?: {
+    readonly directory: string;
+    readonly files: BackupFilesPort;
+    readonly timeZone: string;
+  };
   /**
    * Der Windows-Benutzername (E-010, E-042).
    *

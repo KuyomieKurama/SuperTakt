@@ -26,6 +26,7 @@ import {
 import type { Timestamp } from '@takt/domain';
 
 import { integer, secureDatabaseFiles, text, type SqlConnection } from './database.ts';
+import { completeTagColorMigration } from './tag-color-migration.ts';
 
 /** Tabelle des Läufers. Sie ist nicht Teil einer Migration — sie trägt sie. */
 const SCHEMA_MIGRATION = `
@@ -37,6 +38,15 @@ CREATE TABLE IF NOT EXISTS schema_migration (
 );`;
 
 const FILE_PATTERN = /^(\d{4})_([a-z0-9_]+)\.(up|down)\.sql$/;
+
+/**
+ * Anwendungsschritte, die unmittelbar nach dem SQL einer Vorwärtsmigration laufen — **in derselben
+ * Transaktion**: scheitert der Schritt, wird auch das SQL zurückgenommen. Nur dort, wo eine Regel
+ * nicht ein zweites Mal in SQL stehen soll (0035: Abbildung alter Tag-Farben, `packages/domain`).
+ */
+const DATA_STEPS: Readonly<Record<number, (conn: SqlConnection) => void>> = {
+  35: completeTagColorMigration,
+};
 
 /**
  * Anforderung einer Migration, für ihre Dauer ohne Fremdschlüsselprüfung zu
@@ -280,6 +290,7 @@ export function createMigrationRunner(
     conn.exec('BEGIN IMMEDIATE;');
     try {
       conn.exec(sql);
+      if (direction === 'up') DATA_STEPS[migration.version]?.(conn);
       assertNoDanglingReferences(conn, migration, direction);
       if (direction === 'up') {
         conn

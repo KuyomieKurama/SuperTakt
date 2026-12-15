@@ -32,6 +32,30 @@ offen ist, statt eine Null anzuzeigen.
 öffnet sich die globale Suche von jeder Ansicht aus. `Escape` schließt sie wieder. Was sie findet,
 steht weiter unten unter „Suchen und filtern".
 
+## Fenster- und Anwendungsmenü
+
+Die oberste Leiste ist auf allen Systemen in SuperTakt selbst gezeichnet (auch auf macOS, dort
+ohne die farbigen Ampelknöpfe). Links stehen die Menüs **SuperTakt**, **Bearbeiten** und
+**Hilfe** (Logo und Name zeigt nur die Seitenleiste); rechts liegen **Minimieren**, **Maximieren/Wiederherstellen** und **Schließen**.
+Schließen und `Strg+Q` verhalten sich wie das Fensterkreuz früher und führen daher stets den
+geordneten Beenden-Weg der Anwendung aus (Beenden-Sicherung, danach Beenden). Eine Rückfrage zu
+einem laufenden Timer gibt es dabei nicht. Die Leiste
+steht auch auf dem Entsperr- und dem Fehlerbild; dort sind „Einstellungen …“ und „Über SuperTakt“
+gesperrt (mit Begründung), bis SuperTakt gestartet ist.
+
+Mit `Alt` (allein gedrückt und losgelassen) oder `F10` erhält die Menüleiste den Fokus; derselbe
+Tastendruck oder `Escape` gibt ihn an die vorherige Stelle zurück. `←`/`→` wechseln das Menü
+(auch bei geöffnetem Menü), `↑`/`↓` die Einträge, `Pos1`/`Ende` springen im geöffneten Menü,
+`Eingabe` oder Leertaste führt aus und `Escape` schließt das Menü. Die sichtbaren Kürzel gelten
+direkt: `Strg+,` öffnet die Einstellungen, `Strg+Q` beendet; auf macOS sind es `⌘,` und `⌘Q` über
+die dort zusätzlich vorhandene System-Menüleiste.
+
+**Bearbeiten** wirkt auf das Textfeld, in dem man zuletzt war. Gibt es keines, keine Auswahl oder
+ist es schreibgeschützt, sind die betroffenen Einträge gesperrt und nennen den Grund. Die
+Feldkürzel (`Strg+Z`, `Strg+X`, `Strg+C`, `Strg+V`, `Strg+A`) funktionieren im Feld unverändert.
+Kann das Fenster die Zwischenablage nicht lesen, ist „Einfügen“ im Menü gesperrt; `Strg+V` im
+Feld geht weiterhin.
+
 ## Das Dashboard
 
 Das Dashboard gibt einen schnellen Überblick, ohne dass man dafür eine andere Ansicht öffnen muss:
@@ -227,14 +251,75 @@ Bedingungen, die im Abschnitt „Todo-Pools einrichten" beschrieben sind. Was ei
 Pool unterscheidet, ist ausschließlich, wo sie erscheint — nur im Bereich der Pools, nur auf dem
 Board, oder an beiden Stellen zugleich.
 
-**Karten lassen sich nicht mehr per Drag & Drop zwischen Spalten ziehen.** Weil eine Spalte eine
-Regel ist, würde ein Ziehen bedeuten, im Hintergrund heimlich Tags zu setzen oder zu entfernen,
-bis die Karte in die Zielspalte passt — und genau das tut Takt nicht. Eine Karte wechselt die
-Spalte stattdessen von selbst, sobald sich am Todo etwas ändert, das eine Regel abfragt: ein Tag,
-der Status, das Erledigt-Kennzeichen oder der Exportstatus einer seiner Buchungen. Aus demselben
-Grund kann eine Karte auch in mehreren Spalten gleichzeitig stehen, wenn sie auf mehrere Regeln
-zugleich passt — das ist kein Fehler, sondern die unmittelbare Folge davon, dass Spalten Regeln
-sind und keine feste Schublade.
+**Eine Karte wechselt die Spalte von selbst, sobald sich am Todo etwas ändert, das eine Regel
+abfragt:** ein Tag, der Status, das Erledigt-Kennzeichen oder der Exportstatus einer seiner
+Buchungen. Aus demselben Grund kann eine Karte auch in mehreren Spalten gleichzeitig stehen, wenn
+sie auf mehrere Regeln zugleich passt — das ist kein Fehler, sondern die unmittelbare Folge davon,
+dass Spalten Regeln sind und keine feste Schublade.
+
+### Karten ziehen und verschieben
+
+Karten lassen sich mit der Maus auf eine andere Spalte ziehen — **aber nur auf Spalten, bei denen
+Sie eine Ablage-Aktion eingestellt haben.** Eine Spalte ohne Ablage-Aktion ist kein Ablageziel;
+das ist bei allen Spalten so, bis Sie etwas einstellen. Takt setzt von sich aus keine Tags,
+keinen Status und kein Erledigt: Es geschieht nur, was Sie für die Spalte festgelegt haben.
+
+**Ablage-Aktion einstellen.** Im Spaltenmenü „Ablage-Aktion einstellen" (oder im Formular „Regel
+bearbeiten", Abschnitt „Beim Hineinziehen"). Möglich sind, beliebig kombiniert: einen Status
+setzen, Tags hinzufügen, Tags entfernen, „Erledigt" setzen oder aufheben. Der Exportstatus gehört
+nicht dazu. Der Abschnitt gilt für Regeln, die auf dem Board erscheinen; bei Anzeigeort „Pool"
+bleibt eine gespeicherte Aktion erhalten, wird aber nicht angezeigt. Eine Spalte mit Aktion nennt
+sie im Formular „Regel bearbeiten" und beim Ziehen im Ablageband der Spalte („Beim Hineinziehen: …"); im Ruhezustand steht sie nicht mehr unter dem Spaltenkopf. Dort steht nur noch eine Warnzeile, wenn die Regel nichts treffen kann (zum Beispiel ohne Bedingung).
+
+**Während des Ziehens** nennt jede Spalte, ob sie ein Ablageziel ist („Hier ablegen", „Loslassen
+zum Ablegen"), keines ist („Kein Ablageziel") oder die Ausgangsspalte. Das steht als Text da, nicht
+nur als Linienform oder Farbe. Auf einer Spalte ohne Ablage-Aktion oder auf der Ausgangsspalte
+ändert Loslassen nichts. Eine Spalte, die kein Ablageziel ist, meldet das nach dem Loslassen.
+
+**Ohne Ziehen:** Im Kartenmenü gibt es „Verschieben nach …" mit allen Spalten, die eine
+Ablage-Aktion haben. Nichts ist vorgewählt. Das Ergebnis ist dasselbe wie beim Ziehen.
+
+**Was beim Ablegen geschieht.** Takt führt die Ablage als eine Handlung aus. Es prüft vorher, ob
+die Karte danach die Regel der Zielspalte erfüllt. Ist das nicht der Fall, wird **nichts**
+geändert, und die Meldung nennt die fehlende Bedingung. Sonst wird alles zusammen geschrieben. Die
+Meldung nennt, wohin die Karte gewandert ist, woher, und wo sie weiterhin steht, und bietet
+„Rückgängig" an. „Rückgängig" setzt alle durch die Ablage geänderten Felder in einem Schritt
+zurück, gilt nur für die **letzte** Ablage und wird abgelehnt, wenn sich das Todo seitdem geändert
+hat. Steht die Karte schon so da, wie die Aktion es verlangt, meldet Takt „Nichts geändert". „Erledigt" setzen
+oder aufheben läuft wie „Als erledigt markieren" und „Erledigt zurücknehmen", auch für einen
+laufenden Timer.
+
+**Reihenfolge in einer Spalte.** Sie bleibt, wie sie war: nach Priorität oder nach dem
+Änderungsdatum. Karten lassen sich nicht von Hand innerhalb einer Spalte sortieren.
+
+**Ablage-Aktion, die ihre eigene Regel nie erfüllen kann.** Beim Speichern weist das Formular
+darauf hin („Gespeichert. Aber …") — zum Beispiel, wenn die Regel ein Tag verlangt, das die
+Aktion nicht setzt. Speichern ist trotzdem möglich; Karten, die hierher gezogen werden, werden dann
+abgelehnt.
+
+### Prioritätsfarbe
+
+Jede Priorität hat eine Farbe aus einer festen Palette von acht Farben (Blau, Türkis, Grün, Ocker,
+Orange, Rot, Magenta, Purpur). Sie wählen oder ändern sie unter Einstellungen → Prioritäten. Beim
+Anlegen steht „Automatisch" vorgewählt: Takt vergibt dann eine Farbe der Palette, bevorzugt eine
+noch ungenutzte, und speichert sie. Bestehende Prioritäten haben nach dem Update je eine Farbe.
+Auf dem Board zeigt eine Karte mit Priorität links einen Streifen in dieser Farbe; der Name der
+Priorität steht immer als Text an der Karte. Karten ohne Priorität haben keinen Streifen.
+
+### Tag-Farbe
+
+Jedes Tag hat eine Farbe aus derselben Palette wie die Prioritäten (Blau, Türkis, Grün, Ocker, Orange,
+Rot, Magenta, Purpur). Sie steht als kleiner Punkt vor dem Namen des Tags: in der Tag-Eingabe, in der
+Detailansicht, an der Fläche, die sich an Karte und Liste über der Tag-Zahl öffnet, und in der
+Tag-Verwaltung. An Karte und Liste zeigt die Zahl der Tags bis zu drei Punkte in den Farben der ersten
+drei Tags. Der Name des Tags steht immer als Text daneben — die Farbe allein sagt nie, welches Tag es ist.
+
+Wählen oder ändern Sie die Farbe unter Einstellungen → Tags: beim Anlegen („Tag“) steht „Automatisch“
+vorgewählt, bei „Bearbeiten“ wählen Sie eine der acht Farben. Legen Sie ein Tag ohne Farbwahl an — in der
+Tag-Eingabe eines Todos oder über das Outlook-Add-in —, vergibt SuperTakt eine Farbe, bevorzugt eine, die
+bei Ihren Tags noch selten vorkommt, und behält sie. Tags aus der Zeit vor dem Update haben danach je eine
+Farbe; frühere Farbwerte wurden dem Farbton nach der nächsten Palettenfarbe zugeordnet und stehen im
+Dialog „Tag bearbeiten“. Ordner haben keine Farbe.
 
 ### Eine Spalte anlegen, umbenennen oder ändern
 
@@ -276,12 +361,62 @@ Stopp erzeugt eine neue Zeitbuchung mit Startzeit, Endzeit und der daraus berech
 Läuft der Timer kürzer als eine Sekunde, entsteht keine Buchung. Das ist der versehentliche
 Doppelklick auf „Start", nicht geleistete Arbeit, und Takt meldet das auch nicht als Fehler.
 
+### Den Timer oben rechts starten
+
+Läuft kein Timer, zeigt die Leiste oben rechts „Kein Timer läuft.“ und genau einen Knopf: **Timer
+starten**. Ein Klick startet sofort einen Timer ohne Aufgabe — es öffnet sich kein Dialog und
+man wählt nichts aus. Die Leiste zeigt dann die laufende Zeit, „Ohne Aufgabe“, den Knopf
+„Aufgabe zuweisen“ und „Stoppen“.
+
+Wohin die Zeit gehört, entscheidet man später: Mit „Aufgabe zuweisen“ legt man bei laufendem
+Timer ein bestehendes oder neues Todo fest, und der Timer läuft ohne Unterbrechung weiter. Beim
+Stoppen fragt Takt nach dem Ziel; „Später zuweisen“ legt die Zeit unter „Nicht zugeordnet“ in der
+Zeiterfassung ab. Nicht zugeordnete Zeit wird nicht exportiert, bis sie einem Todo zugewiesen ist.
+
+Ist unter „Einstellungen“ → „Timer“ **Leistung beim Stoppen abfragen** eingeschaltet, zeigt der
+Dialog „Zeit zuordnen“ beim Stoppen ein Feld **Leistung** — dasselbe wie beim Stoppen eines Timers
+mit Aufgabe, vorbelegt mit bereits erfasstem Text. Beim Aufteilen gibt es je Teil ein Feld. Das Feld
+darf leer bleiben. Was dort steht, wird mit der Zuweisung gespeichert; bei „Später zuweisen“ bleibt
+es an der nicht zugeordneten Zeit und steht beim späteren Zuweisen wieder da (mehrere Teiltexte
+stehen dann untereinander). Ist die Einstellung ausgeschaltet, erscheint der Dialog ohne dieses
+Feld. Ein Timer, der noch keine volle Sekunde läuft, wird ohne Dialog gestoppt und nichts gebucht.
+
+Die Zeiterfassung selbst erreicht man über „Zeiterfassung“ in der Navigation; manuelle Buchungen
+funktionieren unverändert. Der Start auf einem Todo (Detailansicht, Todo-Liste, Kanban-Karte)
+bleibt, wie er war, und die Leiste zeigt dann das Todo statt „Ohne Aufgabe“.
+
 ### Was passiert, wenn zwei Timer gestartet werden
 
 Es läuft immer höchstens ein Timer gleichzeitig. Startet man einen zweiten, während bereits einer
 läuft, fragt Takt zuerst nach, ob der laufende gestoppt werden soll. Ohne diese Bestätigung ändert
 sich nichts; wird sie erteilt, stoppt der alte Timer und der neue beginnt in einem Zug, ohne dass
 dazwischen ein Moment entsteht, in dem gar kein Timer oder aus Versehen zwei Timer laufen.
+
+### Den laufenden Timer am Symbol in der Taskleiste erkennen
+
+Solange ein Timer läuft, sieht man das auch dann, wenn das Fenster von SuperTakt im Hintergrund oder minimiert ist:
+
+- **Windows:** Auf dem SuperTakt-Symbol in der Taskleiste erscheint unten rechts ein kleiner grüner Kreis mit weißem
+  Wiedergabe-Dreieck. Der weiße Rand sorgt dafür, dass er sich auch von einer dunklen Taskleiste abhebt; das Dreieck
+  sagt es ohne Farbe. Läuft kein Timer, ist das Symbol unverändert.
+- **macOS:** Das Dock-Symbol trägt eine Plakette mit einem Punkt.
+- **Linux:** Es gibt kein Zeichen am Symbol. Der laufende Timer steht weiterhin in der Kopfzeile der Anwendung.
+
+Das Zeichen zeigt nur, **dass** ein Timer läuft — keinen Aufgabentitel und keine Zeit. Es verrät also auch bei einer
+Bildschirmfreigabe nichts. Es folgt jedem Wechsel: Start, Stopp, Wechsel auf ein anderes Todo und ein Timer, der anderswo
+gestartet wurde (zum Beispiel aus Outlook). Was Sie in SuperTakt selbst tun, zeigt das Zeichen ohne Verzögerung, sobald
+der Dienst geantwortet hat; bei einem Wechsel auf ein anderes Todo bleibt es stehen, es blinkt nicht. Ein Timer, der
+in einem anderen Fenster oder in Outlook gestartet oder beendet wurde, erscheint bei reagierendem Dienst typischerweise nach
+höchstens fünf Sekunden (der lokale Dienst meldet Änderungen nicht von selbst, SuperTakt fragt deshalb für das Zeichen alle
+zwei Sekunden kurz nach, gerechnet ab dem Start der letzten Abfrage, und wartet auf eine Antwort höchstens zwei Sekunden;
+danach wird die Anfrage abgebrochen, und eine spät eintreffende Antwort ändert das Zeichen nicht). Das ist ein Zielwert,
+keine Zusage: Wie schnell das Betriebssystem SuperTakt Rechenzeit gibt und wie schnell die Verbindung zum lokalen
+Dienst antwortet, kann SuperTakt nicht beeinflussen. Ist der lokale Dienst
+nicht erreichbar, bleibt das Zeichen zunächst stehen; nach drei Fehlversuchen in Folge (je nach Art des Ausfalls etwa sechs bis zwölf Sekunden) wird es
+entfernt und erscheint wieder, sobald der Dienst antwortet. Dabei erscheint keine Fehlermeldung. Ist der Timer wegen
+einer erkannten Abwesenheit angehalten (die Rückfrage dazu steht offen), gilt er nicht als laufend, und das Zeichen
+verschwindet. Kann das Betriebssystem das Zeichen nicht setzen, arbeitet SuperTakt unbeeinträchtigt
+weiter; der Vorfall wird ohne Aufgaben- oder Personendaten im Startprotokoll vermerkt.
 
 ### Was passiert, wenn der Timer auf einem erledigten Todo startet
 
@@ -304,6 +439,34 @@ Satz sagt dazu, in welchem Pool oder welchen Spalten es jetzt erscheint und aus 
 verschwunden ist — oder dass derzeit keine Regel auf das Todo passt. Ein Rückgängig-Knopf an
 derselben Meldung stoppt den gerade gestarteten Timer wieder, verwirft die eben entstandene
 Buchung und setzt das Todo erneut auf erledigt, falls man den Timer aus Versehen gestartet hat.
+
+### Wenn die Rückfrage nach einer Abwesenheit die Zeit nicht bucht
+
+Nach einer erkannten Abwesenheit fragt Takt mit „Willkommen zurück“, worauf die Zeit gehört. Lehnt
+Takt die Zuordnung ab, bleibt der Dialog offen, **nichts** ist halb gebucht, und die Rückfrage steht
+weiter offen. Der Dialog nennt jetzt, was abgelehnt wurde: die Meldung des Dienstes, den
+Fehlercode (zum Beispiel `validation_error`) und, wo es eines gibt, das betroffene Feld
+(„Abschnitt 1: Titel der neuen Aufgabe: …“).
+
+Ein häufiger Grund ist ein **unsichtbares Zeichen im Titel einer neuen Aufgabe**, etwa aus einer
+eingefügten Mail- oder Chatzeile (Steuer- und Richtungszeichen, auch ein Tabulator mitten im Titel).
+Das Titelfeld weist so einen Titel jetzt schon beim Anlegen ab („Der Titel enthält unsichtbare …“);
+tippen Sie den Titel dann einfach neu.
+
+**Diagnose kopieren.** Im Fehlerfall legt „Diagnose kopieren“ einen Textblock in die Zwischenablage:
+App-Version, Zeitpunkt, Fehlercode, Meldung, Details, die Phase (Start, Rückkehr, Sekunden, Zahl
+früherer Phasen), je Abschnitt die Art (bestehend, neu, Pause) mit den Sekunden, die Summe und ob
+der Timer weiterlaufen sollte. Der Block enthält **keine** Titel, Vermerke, Leistungen oder
+Call-Nummern; Sie können ihn bedenkenlos weitergeben.
+
+**Protokoll des Dienstes.** Der lokale Dienst schreibt zu jeder abgelehnten Zuordnung dieselben
+inhaltsfreien Angaben als Zeile „Inaktivitäts-Zuordnung abgelehnt“ (`idle_resolve_rejected code=…
+periods=… phase=… sum=… sections=… fresh=… existing=… resume=…`, dazu je betroffenem Feld eine Zeile
+`idle_resolve_field`). Der Dienst kennt heute **keine eigene Protokolldatei**: Die Zeilen gehen an
+seine Fehlerausgabe, die die Hülle mit dem Vorsatz `[dienst]` an ihre eigene Fehlerausgabe weiterreicht.
+Auf Windows sieht man sie nur, wenn Takt aus einer Eingabeaufforderung gestartet wird. Die
+dauerhafte Datei `startup.log` im Datenverzeichnis hält bewusst nur fest, **dass** der Dienst etwas
+ausgegeben hat, nicht was.
 
 ### Zeitbuchungen ansehen und filtern
 
@@ -447,10 +610,12 @@ egal welche Vorlage man anlegt.
 
 ### Den Exportordner festlegen
 
-In den Einstellungen legt man fest, in welchen Ordner Takt seine Exportdateien schreibt. Vorgabe
-ist ein Ordner unterhalb des Anwendungsdatenverzeichnisses (`%LOCALAPPDATA%\Takt\` unter Windows,
-`~/.local/share/takt/` sonst), ausdrücklich nicht Desktop oder Dokumente, weil beide unter OneDrive
-umgeleitet sein können. Diese Vorgabe lässt sich jederzeit ändern.
+In den Einstellungen legt man fest, in welchen Ordner Takt seine Exportdateien schreibt. Eine
+Vorgabe gibt es nicht: Solange kein Ordner gewählt ist, bricht ein Export mit dem Hinweis „Es ist kein
+Exportordner eingestellt“ ab. Takt warnt bei der Wahl vor Orten, die unter OneDrive umgeleitet oder
+synchronisiert sein können (zum Beispiel Desktop oder Dokumente). Die Wahl lässt sich jederzeit ändern.
+Nicht zu verwechseln mit dem Datenordner von Takt (Windows: `%LOCALAPPDATA%\SuperTakt\Daten\`,
+sonst `~/.local/share/supertakt/`): Dort liegt die Datenbank, nicht der Export.
 
 **Warum Takt vor manchen Orten warnt.** Vor jedem Export prüft Takt den eingestellten Ordner
 erneut: ob er existiert, ob er tatsächlich ein Ordner ist und ob hineingeschrieben werden darf.
@@ -590,9 +755,103 @@ Hinweis: „Zu Call … gibt es noch kein Todo."
 
 Unter „Einstellungen" liegen alle dauerhaften Konfigurationen an einer Stelle: Standard-Tags,
 Pools, Exportvorlagen, der Exportordner und der Zugang für das Outlook-Add-in. Zusätzlich zeigt der
-Bereich „Dieser Arbeitsplatz", unter welchem Windows-Benutzernamen künftige Exporte abgerechnet
-werden und wo Takt seine Datenbank auf diesem Rechner ablegt. Beide Werte kommen unmittelbar vom
-Dienst und lassen sich hier nur ansehen, nicht ändern.
+Bereich „Arbeitsplatz", unter welchem Windows-Benutzernamen künftige Exporte abgerechnet werden. Der
+Bereich „Daten" fasst alles zusammen, was Ihren Bestand betrifft, und zwar in dieser Reihenfolge:
+Verschlüsselung der Daten, Datenordner (hier steht, wo SuperTakt seine Datenbank auf diesem Rechner
+ablegt), Automatische Sicherungen, SuperTakt-Datensicherung (Archiv herunterladen und
+wiederherstellen) sowie die Importe aus Todoist und Super Productivity. Abrechnungsname und Datenordner
+kommen unmittelbar vom Dienst und lassen sich nur ansehen, nicht ändern. Jede dieser Karten hat
+höchstens eine Hauptaktion, und zwar im Kartenkopf rechts („Jetzt sichern", „Sicherung herunterladen",
+„Wiederherstellungsschlüssel anzeigen", sobald er fällig ist); folgenreiche Aktionen wie das
+Wiederherstellen stehen darunter als gewöhnliche Knöpfe und verlangen weiterhin Bestätigung.
+
+## Verschlüsselung Ihrer Daten
+
+SuperTakt speichert Datenbank, Sicherungen, Anhänge und Zugangsdaten **nur verschlüsselt** auf Ihrem Rechner. Unter Windows
+schützt das Windows-Konto den Schlüssel; zusätzlich können Sie unter „Einstellungen → Daten → Verschlüsselung der Daten“ ein
+**Passwort** setzen (mindestens 8 Zeichen). Mit Passwort fragt SuperTakt beim Start danach.
+
+**Wiederherstellungsschlüssel.** Beim ersten Start nach dem Einrichten oder der Umstellung zeigt SuperTakt einen
+Wiederherstellungsschlüssel. Schreiben Sie ihn auf oder drucken Sie ihn und bewahren Sie ihn **getrennt vom Rechner** auf. Er
+öffnet Ihre Daten, wenn das Passwort vergessen ist oder das Windows-Konto gewechselt wurde, und er öffnet Datensicherungen auf einem
+anderen Rechner (Feld „Wiederherstellungsschlüssel“ bei „Sicherung wiederherstellen“). Erst nach dem Haken „Ich habe den
+Schlüssel abgelegt“ gilt er als bestätigt. **Gehen Passwort, Windows-Konto und dieser Schlüssel verloren, sind die Daten nicht mehr
+lesbar** — niemand kann sie wiederherstellen.
+
+**Was Verschlüsselung nicht leistet.** Beim Umstellen alter Daten überschreibt SuperTakt die Klartext-Reste nach bestem Bemühen.
+Auf SSDs und durch Schattenkopien kann Klartext trotzdem übrig bleiben. Schalten Sie deshalb **BitLocker** für das Laufwerk ein.
+Exportdateien für die Abrechnung bleiben unverschlüsselt. Wenn Sie eine aus Outlook übernommene Dateianlage öffnen,
+erstellt SuperTakt eine lesbare temporäre Kopie, damit Ihre Standardanwendung sie öffnen kann; sie wird beim Beenden und
+beim nächsten Start entfernt. Der Datenordner heißt jetzt `SuperTakt` (früher `Takt`); der alte Ordner
+wird nach erfolgreicher Übernahme entfernt. Gelingt die Übernahme nicht, bleibt der alte Ordner unverändert und SuperTakt meldet das.
+
+Mehr dazu: [verschluesselung.md](verschluesselung.md).
+
+## Automatische Sicherungen
+
+SuperTakt legt von sich aus **verschlüsselte Sicherungen** an, damit Ihre Daten nicht auf einmal verschwinden. Eine Sicherung ist
+dasselbe verschlüsselte Archiv wie „Sicherung herunterladen“ (siehe unten) — keine Kopie der laufenden Datenbankdatei.
+
+**Wann gesichert wird.** Beim ersten Start jedes Kalendertags (war SuperTakt an einem Tag nicht geöffnet, wird beim nächsten Start
+nachgeholt), beim Beenden — über „SuperTakt beenden“, das Menü oder das Kreuz im Fenster; alle drei gehen denselben Weg (SuperTakt wartet dafür
+höchstens drei Sekunden und lässt das Beenden nie hängen; antwortet die Oberfläche nicht, beendet die Anwendung nach wenigen
+Sekunden von selbst), vor jedem Einspielen einer Sicherung oder einer Archivdatei und vor jedem Fremdimport, vor der Übernahme Ihrer
+Daten aus dem alten Ordner „Takt“ (den alten Ordner entfernt SuperTakt erst, wenn diese Sicherung gelang; scheitert sie, bleibt er
+stehen und der nächste Start versucht es wieder), und von Hand mit „Jetzt sichern“. Dateien werden nie überschrieben: Entsteht in
+derselben Sekunde eine zweite Sicherung, bekommt sie den Namen der nächsten Sekunde.
+
+**Wo sie liegen.** Im Unterordner `Sicherungen` Ihres Datenordners, unter Windows
+`%LOCALAPPDATA%\SuperTakt\Daten\Sicherungen`. Jede Datei heißt `SuperTakt-Sicherung-<Datum>T<Uhrzeit>Z.json` (Zeit in UTC, alphabetisch
+= zeitlich sortiert). SuperTakt benennt bestehende Sicherungen nie um und verändert sie nie; es legt nur neue an und löscht alte nach der
+Aufbewahrung.
+
+**Geprüft.** Jede Sicherung wird atomar geschrieben (erst eine temporäre Datei, dann umbenannt) und danach erneut geöffnet,
+entschlüsselt und gelesen; die Zeilenzahlen müssen mit dem Bestand übereinstimmen. Nur dann zählt sie als gelungen. Unter
+„Einstellungen → Daten → Automatische Sicherungen“ steht der Zeitpunkt der **letzten geprüften Sicherung** je Ort. Eine deutliche
+Warnung erscheint, wenn die letzte Sicherung fehlschlug, nie eine gelang oder länger als die eingestellte Frist (Vorgabe 3 Tage) keine
+gelang. Fehlermeldungen nennen weder Pfade noch Schlüssel.
+
+**Aufbewahrung.** Vorgabe: 7 tägliche, 4 wöchentliche, 12 monatliche Sicherungen (je Tag, Woche und Monat bleibt die jüngste); alle drei
+Zahlen und die Warnfrist sind einstellbar. Die jüngste Sicherung wird nie gelöscht, und SuperTakt löscht nur Dateien, die an Namen
+**und** Inhalt eindeutig von ihm stammen — nie eine fremde Datei im Ordner.
+
+### Zusätzlicher Ordner (USB-Stick, Netzfreigabe, Cloud-Ordner)
+
+Unter „Zusätzlicher Ordner“ wählen Sie einen beliebigen Ordner, zum Beispiel `D:\Sicherung` oder `\\Server\Freigabe\SuperTakt`. Jede
+geprüfte Sicherung wird dorthin kopiert und dort noch einmal geprüft (Größe und Prüfsumme); dort gilt dieselbe Aufbewahrung, ebenfalls nur
+für eigene Dateien. Weil die Sicherungen verschlüsselt sind, ist auch ein Cloud-Ordner möglich. Ist der Ordner nicht erreichbar (USB-Stick
+abgezogen, kein Netz), erscheint eine Warnung; die Sicherung im Datenordner entsteht trotzdem, und die Kopie wird beim nächsten Lauf
+nachgeholt.
+
+### Wiederherstellen
+
+Unter „Vorhandene Sicherungen“ wählen Sie eine Sicherung und „Wiederherstellen“. SuperTakt sichert vorher den **aktuellen Stand** und
+ersetzt dann den gesamten Bestand durch die gewählte Sicherung. Gelingt die Sicherung davor nicht, ändert SuperTakt nichts und sagt es;
+diese Sicherung lässt sich nicht abschalten, auch nicht beim Wiederherstellen aus einer gewählten Datei. Eine Sicherung von einem anderen Rechner
+oder Konto öffnet sich nur mit dem **Wiederherstellungsschlüssel** (siehe „Verschlüsselung Ihrer Daten“). Eine Datei aus einem anderen
+Ordner spielen Sie über „Sicherung wiederherstellen“ im Abschnitt darunter ein.
+
+### Außer Haus sichern mit einem externen Werkzeug
+
+Eine Sicherung auf demselben Rechner schützt nicht vor Diebstahl, Brand oder einem defekten Laufwerk. Sichern Sie deshalb den Ordner
+`Sicherungen` zusätzlich mit einem Werkzeug Ihrer Wahl **versioniert außer Haus**, zum Beispiel mit der Windows-Sicherung
+(„Dateiversionsverlauf“ / Sichern und Wiederherstellen), [Kopia](https://kopia.io) oder [restic](https://restic.net):
+
+1. Als **Quelle** nur den Ordner `%LOCALAPPDATA%\SuperTakt\Daten\Sicherungen` angeben.
+2. Als **Ziel** ein Laufwerk oder einen Dienst außerhalb des Hauses/Büros wählen; das Werkzeug verschlüsselt zusätzlich (restic und
+   Kopia tun das von sich aus). Die Dateien in `Sicherungen` sind schon verschlüsselt.
+3. Täglich oder bei jeder Anmeldung ausführen. Weil SuperTakt Dateien dort nur **hinzufügt oder nach der Aufbewahrung löscht** und nie
+   umbenennt oder ändert, arbeiten inkrementelle und versionierte Werkzeuge ohne Besonderheiten.
+4. Die Wiederherstellung üben: Eine Sicherung zurückholen und mit „Sicherung wiederherstellen“ einspielen.
+
+**Warnung: nicht `takt.db` oder `takt.db-wal` direkt sichern.** Solange SuperTakt läuft, steht der aktuelle Stand zum Teil in der
+Datei `takt.db-wal`; ein Werkzeug, das nur `takt.db` kopiert oder die drei Dateien zu verschiedenen Zeitpunkten liest, erzeugt eine
+Kopie, die sich nicht öffnen lässt oder Daten verliert. Die Archive im Ordner `Sicherungen` sind dagegen in sich geschlossen und
+konsistent, auch während SuperTakt läuft.
+
+**Ohne Windows-Konto nur mit dem Wiederherstellungsschlüssel.** Die Daten sind an Ihr Windows-Konto gebunden. Auf einem neuen Rechner,
+nach Neuinstallation oder unter einem anderen Konto lässt sich eine Sicherung **nur mit dem Wiederherstellungsschlüssel** öffnen.
+Bewahren Sie ihn getrennt vom Rechner auf; ohne ihn sind auch die besten Sicherungen unlesbar.
 
 ## Daten sichern, wiederherstellen und importieren
 
@@ -602,10 +861,11 @@ Unter „Einstellungen → Daten“ liegen drei voneinander getrennte Wege:
   fachlichen Bestand einschließlich Vermerken, Bildkopien, Zeitbuchungen, Regeln,
   Exporteinstellungen und Protokollen. Die Datei trägt die Formatkennung
   `de.supertakt.data-archive` und eine Schemafassung, damit spätere Takt-Fassungen sie eindeutig
-  erkennen können. Zugangstoken werden nicht mitgesichert.
+  erkennen können. Die Datei ist verschlüsselt (JSON-Umschlag mit verschlüsseltem Inhalt); Zugangstoken werden nicht mitgesichert.
 - **Sicherung wiederherstellen** ersetzt den aktuellen Bestand vollständig. Takt verlangt vorher
   eine ausdrückliche Bestätigung. Für eine Migration oder Wiederherstellung sollte deshalb zuerst
-  eine aktuelle Sicherung heruntergeladen werden.
+  eine aktuelle Sicherung heruntergeladen werden. Seit REQ-028 legt SuperTakt vor jedem Einspielen (auch vor Todoist- und Super-Productivity-Importen)
+  selbst eine Sicherung des aktuellen Stands an; scheitert sie, ändert sich nichts.
 - **Todoist** und **Super Productivity** ergänzen den vorhandenen Bestand. Jeder Import bekommt
   einen eigenen Ordner; Projekte werden als Pools und Projekt-Tags abgebildet, Bereiche, Labels
   und Prioritäten als getrennt gruppierte Tags. Eine Unteraufgabenbeziehung oder andere Metadaten,

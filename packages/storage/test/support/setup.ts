@@ -83,12 +83,14 @@ export interface TestDatabase {
 export function openTestDatabase(options?: {
   readonly ids?: IdSource;
   readonly timeZone?: string;
+  readonly random?: () => number;
 }): TestDatabase {
   const conn = openMigratedConnection();
   const ids = options?.ids ?? fakeIds();
   const unitOptions = {
     ids,
     ...(options?.timeZone === undefined ? {} : { timeZone: options.timeZone }),
+    ...(options?.random === undefined ? {} : { random: options.random }),
   };
   const unit = createUnitOfWork(conn, unitOptions);
   const transactions = createTransactionPort(conn, unitOptions);

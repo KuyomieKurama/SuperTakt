@@ -5,7 +5,10 @@ import { useCallback, useState } from "react";
 import {
   deleteAttachment,
   listAttachments,
+  openAttachmentCopy,
 } from "./api";
+import { errorMessage } from "../../api/client";
+import { foreignTextFrom } from "../../lib/foreign";
 import type {
   ForeignText,
   Id,
@@ -204,7 +207,30 @@ export function Attachments({ todoId, todoTitle, mails = [], version = 0 }: Atta
     if (attachment === null) return;
     setOpening(true);
     setDialogRefusal(null);
-    void openAttachmentFile(attachment.target).then((result) => {
+    /*
+      REQ-026: Eine aus einer E-Mail übernommene Datei liegt verschlüsselt im Datenordner; eine andere Anwendung kann sie
+      so nicht lesen. Der Dienst legt eine lesbare Kopie an und nennt ihren Pfad; geöffnet wird sie wie jede Datei über den
+      Befehl der Hülle, der **auch diesen Pfad** bei jedem Aufruf prüft. Ein eingetragener Pfad geht unverändert direkt.
+    */
+    const opened =
+      attachment.origin === "email"
+        ? openAttachmentCopy(todoId, attachment.id).then(
+            (copy) => {
+              const path = foreignTextFrom(copy.path);
+              return path === null ? null : openAttachmentFile(path);
+            },
+            (cause: unknown) => errorMessage(cause),
+          )
+        : openAttachmentFile(attachment.target);
+    void opened.then((outcome) => {
+      if (outcome === null || typeof outcome === "string") {
+        setOpening(false);
+        const problem = outcome ?? labels().client.unknownError;
+        setDialogRefusal(problem);
+        noteFailure(attachment.id, problem);
+        return;
+      }
+      const result = outcome;
       setOpening(false);
       const problem = refusalText(result);
       if (problem === null) {
@@ -219,7 +245,7 @@ export function Attachments({ todoId, todoTitle, mails = [], version = 0 }: Atta
       setDialogRefusal(problem);
       noteFailure(attachment.id, problem);
     });
-  }, [pendingOpen, noteFailure]);
+  }, [pendingOpen, noteFailure, todoId]);
 
   const remove = useCallback(() => {
     const attachment = pendingRemove;

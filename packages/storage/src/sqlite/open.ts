@@ -9,6 +9,7 @@ import { migrationFailure } from '../migration.ts';
 import type { Timestamp } from '@takt/domain';
 
 import { openConnection, type SqlConnection } from './database.ts';
+import type { DatabaseKey } from './driver.ts';
 import { createMigrationRunner, loadMigrations, migrationsFromFiles } from './migration-runner.ts';
 import { EMBEDDED_MIGRATION_FILES } from './migrations.embedded.ts';
 import { createTransactionPort } from './unit-of-work.ts';
@@ -28,6 +29,11 @@ export interface OpenOptions {
    * In der ausgelieferten Binärdatei gäbe es keines, das er meinen könnte.
    */
   readonly migrationsDirectory?: string;
+  /**
+   * Datenschlüssel (REQ-026). Bei einer Datei gesetzt: SQLCipher v4. Ohne Angabe wird die Datei im Klartext geöffnet —
+   * das ist der Weg der Tests; der Dienst gibt immer einen Schlüssel an.
+   */
+  readonly encryption?: DatabaseKey;
 }
 
 export interface OpenedDatabase {
@@ -153,7 +159,7 @@ function describeDrift(
 }
 
 export function openDatabase(options: OpenOptions): OpenedDatabase {
-  const connection = openConnection(options.location);
+  const connection = openConnection(options.location, options.encryption ?? null);
   const ids = options.ids ?? createIdSource();
 
   const migrations = createMigrationRunner(

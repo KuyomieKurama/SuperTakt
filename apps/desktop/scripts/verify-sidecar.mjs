@@ -22,6 +22,16 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/** Ein Schlüssel je Lauf des Prüfskripts: Neustarts auf demselben Ordner brauchen denselben Schlüssel. */
+const DATA_KEY_HEX = randomBytes(32).toString('hex');
+
+/** REQ-026: dritte und vierte Zeile des Starts — Datenschlüssel und Text der neuen Schlüsseldatei (Prüfstand, kein Schlüsselspeicher). */
+function startupKeyLines() {
+  const keys = JSON.stringify({ version: 1, wraps: [{ kind: 'os-keystore', service: 'SuperTakt', account: 'test' }], recovery: { confirmed: false } });
+  return `${DATA_KEY_HEX}\n${keys}\n`;
+}
+
+
 const here = dirname(fileURLToPath(import.meta.url));
 const appDir = resolve(here, '..');
 const repoRoot = resolve(appDir, '../..');
@@ -45,12 +55,12 @@ const TASKPANE_MARK = `takt-nachweis-${randomBytes(8).toString('hex')}`;
  *
  * `apps/local-api/src/access/paths.ts` kennt zwei Regeln und nicht eine:
  *
- *   win32   `%LOCALAPPDATA%\Takt`   — `XDG_DATA_HOME` wird dort **nicht** gelesen
- *   sonst   `$XDG_DATA_HOME/takt`
+ *   win32   `%LOCALAPPDATA%\SuperTakt`   — `XDG_DATA_HOME` wird dort **nicht** gelesen
+ *   sonst   `$XDG_DATA_HOME/supertakt`
  *
  * Dieser Lauf setzte bis T-075 nur `XDG_DATA_HOME`. Unter Linux und macOS ist
  * das richtig; unter Windows lief er damit gegen das **echte**
- * `%LOCALAPPDATA%\Takt` des angemeldeten Kontos. Zwei Schäden auf einmal: Der
+ * `%LOCALAPPDATA%\SuperTakt` des angemeldeten Kontos. Zwei Schäden auf einmal: Der
  * Nachweis hätte die Datenbank des Benutzers angefasst, und die Prüfung „die
  * Datenbankdatei liegt im Anwendungsdatenverzeichnis" hätte im Wegwerfordner
  * nichts gefunden und wäre rot geworden — nicht, weil der Dienst falsch liegt,
@@ -62,8 +72,8 @@ const TASKPANE_MARK = `takt-nachweis-${randomBytes(8).toString('hex')}`;
  */
 const APP_DATA = Object.freeze(
   process.platform === 'win32'
-    ? { variable: 'LOCALAPPDATA', folder: 'Takt' }
-    : { variable: 'XDG_DATA_HOME', folder: 'takt' },
+    ? { variable: 'LOCALAPPDATA', folder: join('SuperTakt', 'Daten') } // REQ-027: Daten im Unterordner des Programmordners
+    : { variable: 'XDG_DATA_HOME', folder: 'supertakt' },
 );
 
 let passed = 0;
@@ -136,6 +146,11 @@ function buildInstallation(root, binary) {
   }
   chmodSync(installed, 0o755);
 
+  // REQ-026: das Addon des Treibers liegt im Paket neben der Programmdatei (`native/better_sqlite3.node`).
+  const nativeDir = join(installDir, 'native');
+  mkdirSync(nativeDir, { recursive: true });
+  copyFileSync(join(dirname(binary), '..', 'native', 'better_sqlite3.node'), join(nativeDir, 'better_sqlite3.node'));
+
   const taskpaneDir = join(installDir, 'taskpane');
   // Exercise the production build/staging path, including both command entries.
   stageTaskpane({ target: taskpaneDir });
@@ -179,7 +194,7 @@ function startSidecar(binary, cwd, dataDir, secret, osUser = 'pruefer') {
     output += chunk;
   });
   if (secret !== null) {
-    child.stdin.write(osUser === null ? `${secret}\n` : `${secret}\n${osUser}\n`);
+    child.stdin.write(osUser === null ? `${secret}\n` : `${secret}\n${osUser}\n${startupKeyLines()}`);
   }
   return {
     child,
@@ -414,6 +429,21 @@ try {
       'Die Datenbankdatei liegt im Anwendungsdatenverzeichnis',
       existsSync(join(preparedDir, 'takt.db')),
       preparedDir,
+    );
+    // REQ-026 (E1): Auf dem Datenträger steht keine lesbare SQLite-Datei. Eine unverschlüsselte Datei beginnt mit
+    // `SQLite format 3\0`; die verschlüsselte beginnt mit Salz (Zufall), und der Statusname aus Migration 0002 steht nirgends im Klartext.
+    const dbBytes = readFileSync(join(preparedDir, 'takt.db'));
+    check(
+      'Die Datenbankdatei ist verschlüsselt (kein SQLite-Kopf, kein Klartext der vorbelegten Spalten)',
+      dbBytes.length > 0 &&
+        !dbBytes.subarray(0, 16).equals(Buffer.from('SQLite format 3\0', 'latin1')) &&
+        !dbBytes.includes(Buffer.from('CREATE TABLE', 'latin1')),
+      `${dbBytes.length} Byte, Kopf ${dbBytes.subarray(0, 4).toString('hex')}`,
+    );
+    check(
+      'Das Addon des Treibers wurde neben der Programmdatei geladen (native/better_sqlite3.node im Installationsbild)',
+      existsSync(join(dirname(installed), 'native', 'better_sqlite3.node')),
+      dirname(installed),
     );
 
     // 14 bis 17 — Der zweite Port: der Aufgabenbereich (E-046)
