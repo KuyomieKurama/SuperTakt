@@ -34,7 +34,8 @@ export function parseIdleDuration(value: string): number | null {
 
 export function IdleRecovery({ session, changed, running, resumeAfter = false }: { readonly session: IdleSession; readonly changed: () => void; readonly running: boolean; readonly resumeAfter?: boolean }) {
   const [open, setOpen] = useState(true);
-  const [mode, setMode] = useState<Mode>('break');
+  // No preselection (REQ-055 P1): nothing is booked until the user says what the time was.
+  const [mode, setMode] = useState<Mode | null>(null);
   const [rows, setRows] = useState<Row[]>([{ key: 0, todoId: session.todoId ?? '', title: session.todoTitle, duration: '', note: session.note, newTodo: null, ...emptyQuickFields }]);
   const sequence = useRef(1);
   const mutation = useMutation();
@@ -79,7 +80,7 @@ export function IdleRecovery({ session, changed, running, resumeAfter = false }:
   // The task select of each section, only to give it the focus after "Als Ziel anlegen" (A2).
   const selects = useRef(new Map<number, HTMLInputElement>());
   const submit = (resume: boolean) => {
-    if (submitting.current || session.returnedAt === null) return;
+    if (submitting.current || session.returnedAt === null || mode === null) return;
     let allocations: IdleAllocation[];
     // A valid form that nobody took over with "Als Ziel anlegen" is not booked silently and not answered with the general text (A4).
     const unconfirmed = mode === 'break' ? [] : (mode === 'task' ? rows.slice(0, 1) : rows).filter(unconfirmedNewTodo);
@@ -120,6 +121,9 @@ export function IdleRecovery({ session, changed, running, resumeAfter = false }:
   };
 
   const text = timerTexts();
+  // The missing return has its own explanation in the summary; the refusal is only about the missing choice.
+  const choiceMissing = mode === null && session.returnedAt !== null;
+  const worked = mode === 'task' || mode === 'split';
   const copyDiagnosis = () => {
     if (failure === null) return;
     void readInstalledVersion()
@@ -136,9 +140,9 @@ export function IdleRecovery({ session, changed, running, resumeAfter = false }:
       }}>{session.returnedAt === null ? text.imBack : text.assignTime}</Button>
       <span role="alert">{!open && mutation.error !== null ? <ServiceText text={mutation.error} fromService={mutation.errorFromService} /> : null}</span>
     </aside>}
-    <FormDialog open={open} submitDisabled={session.returnedAt === null} title={text.welcomeBack} description={text.idleDialogDescription} wide={mode === 'split'} footerClassName="idle-dialog__footer"
-      submitLabel={mode === 'break' ? text.takeAsPause : text.bookTime}
-      {...(mode === 'break' ? {} : { secondarySubmitLabel: text.bookTimeAndStop, onSecondarySubmit: () => submit(false) })}
+    <FormDialog open={open} submitDisabled={session.returnedAt === null || mode === null} {...(choiceMissing ? { submitRefusal: text.chooseFirst } : {})} title={text.welcomeBack} description={text.idleDialogDescription} wide={mode === 'split'} footerClassName="idle-dialog__footer"
+      submitLabel={mode === null ? text.assignTime : mode === 'break' ? text.takeAsPause : text.bookTime}
+      {...(worked ? { secondarySubmitLabel: text.bookTimeAndStop, onSecondarySubmit: () => submit(false) } : {})}
       cancelLabel={text.later} busy={mutation.busy}
       error={validation ?? (failure === null ? mutation.error : null)} errorFromService={validation === null && mutation.errorFromService}
       onSubmit={() => submit(true)} onCancel={() => { dismissed.current = session.id; setOpen(false); }}>
@@ -156,7 +160,8 @@ export function IdleRecovery({ session, changed, running, resumeAfter = false }:
             <Icon name={item.icon} size={20} /><span>{item.label}</span>
           </label>)}
       </fieldset>
-      {mode === 'break' ? <p className="idle-summary__hint">{text.notBooked}</p> : <>
+      {mode === 'break' ? <p className="idle-summary__hint">{text.notBooked}</p> : null}
+      {worked ? <>
         {(mode === 'task' ? rows.slice(0, 1) : rows).map((row, index) => <fieldset className="idle-allocation" key={row.key} disabled={mutation.busy}>
           {mode === 'split' ? <legend>{text.section(index + 1)}</legend> : null}
           <div className="idle-allocation__fields">
@@ -177,7 +182,7 @@ export function IdleRecovery({ session, changed, running, resumeAfter = false }:
           <Button variant="ghost" iconStart="plus" disabled={mutation.busy || rows.length >= 50} onClick={() => setRows(items => [...items, { key: sequence.current++, todoId: '', title: text.pauseNotBooked, duration: '', note: '', newTodo: null, ...emptyQuickFields }])}>{text.addSection}</Button>
           <span role="status">{remaining === 0 ? text.allDistributed : remaining > 0 ? text.left(formatStopwatch(remaining)) : text.tooMuch(formatStopwatch(-remaining))}</span>
         </div> : null}
-      </>}
+      </> : null}
       <p className="idle-continuing"><Icon name={running ? "play" : "pause"} size={14} />{running ? text.timerKeepsRunning : resumeAfter ? text.timerResumesAfter : text.timerStopped}</p>
       {failure === null ? null : <div ref={failureBox}><IdleFailureMessage failure={failure.failure} copy={copyDiagnosis} copied={copied} /></div>}
     </FormDialog>
