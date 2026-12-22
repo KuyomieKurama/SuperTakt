@@ -212,6 +212,7 @@ export function TodoFormDialog({
        */
       const freshTags: Tag[] = [];
       for (const name of newTagNames) {
+        // `color: null`: der Dienst wählt beim Anlegen eine Zufallsfarbe der Palette (REQ-039, T2).
         freshTags.push(await createTag({ name, folderId: null, color: null }));
       }
 

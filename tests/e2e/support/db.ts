@@ -38,13 +38,15 @@
  * Kopie dort und nicht ein Import.
  */
 
-import { DatabaseSync } from "node:sqlite";
+// REQ-026: Die Datenbank liegt verschlüsselt; direkter Zugriff braucht denselben Treiber und Schlüssel wie der Dienst.
+import { DatabaseSync } from "../../../packages/storage/src/sqlite/driver.ts";
 import { join } from "node:path";
 
-import { E2E_DATA_DIR } from "./session";
+import { E2E_DATA_DIR, E2E_DATA_KEY_HEX } from "./session";
 import { appDataDirIn } from "./app-data-isolation";
 
 const DB_PATH = join(appDataDirIn(E2E_DATA_DIR), "takt.db");
+const DB_KEY = Buffer.from(E2E_DATA_KEY_HEX, "hex");
 
 /**
  * Überschreibt den Titel eines vorhandenen Todos unmittelbar in der
@@ -58,7 +60,7 @@ const DB_PATH = join(appDataDirIn(E2E_DATA_DIR), "takt.db");
  * Zeichenklassenprüfung.
  */
 export function overwriteTodoTitleDirectly(todoId: string, title: string): void {
-  const db = new DatabaseSync(DB_PATH);
+  const db = new DatabaseSync(DB_PATH, { key: DB_KEY });
   try {
     db.exec("PRAGMA busy_timeout = 5000;");
     const result = db.prepare("UPDATE todo SET title = ? WHERE id = ?").run(title, todoId);
@@ -86,7 +88,7 @@ export function overwriteTodoTitleDirectly(todoId: string, title: string): void 
  * hier lässt absichtlich genau die Waise zurück, die A-A-18 entfernen soll.
  */
 export function deleteAttachmentRowDirectly(attachmentId: string): void {
-  const db = new DatabaseSync(DB_PATH);
+  const db = new DatabaseSync(DB_PATH, { key: DB_KEY });
   try {
     db.exec("PRAGMA busy_timeout = 5000;");
     const result = db.prepare("DELETE FROM todo_attachment WHERE id = ?").run(attachmentId);
@@ -141,7 +143,7 @@ export function deleteAttachmentRowDirectly(attachmentId: string): void {
  * Migration.
  */
 export function overwriteAttachmentTargetDirectly(attachmentId: string, target: string): void {
-  const db = new DatabaseSync(DB_PATH);
+  const db = new DatabaseSync(DB_PATH, { key: DB_KEY });
   try {
     db.exec("PRAGMA busy_timeout = 5000;");
     const result = db.prepare("UPDATE todo_attachment SET target = ? WHERE id = ?").run(target, attachmentId);
@@ -149,6 +151,43 @@ export function overwriteAttachmentTargetDirectly(attachmentId: string, target: 
       throw new Error(
         `Konnte das Ziel nicht setzen: Anhang „${attachmentId}" wurde nicht gefunden (changes=${String(result.changes)}).`,
       );
+    }
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * REQ-049 — lässt den laufenden Timer **vor** `hoursAgo` Stunden begonnen haben (A-28.6: über 24 Stunden fragt jeder
+ * Stopp nach dem Ende). Nur die Spalte `started_at` des einen offenen Eintrags, an der Tür vorbei: Die Tür startet
+ * immer „jetzt“, und 25 Stunden warten kann kein Test.
+ */
+export function backdateRunningTimerDirectly(hoursAgo: number): void {
+  const db = new DatabaseSync(DB_PATH, { key: DB_KEY });
+  try {
+    db.exec("PRAGMA busy_timeout = 5000;");
+    // Spaltenform `YYYY-MM-DDTHH:MM:SSZ` (CHECK-Bedingung): ohne Millisekunden.
+    const startedAt = new Date(Date.now() - hoursAgo * 3_600_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const result = db.prepare("UPDATE time_entry SET started_at = ? WHERE ended_at IS NULL").run(startedAt);
+    if (Number(result.changes) !== 1) {
+      throw new Error(`Konnte den Timerbeginn nicht verschieben: erwartet ein laufender Timer, changes=${String(result.changes)}.`);
+    }
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * REQ-049 — setzt den Text des einen offenen Eintrags (der „bestehende Text“ eines laufenden Timers ohne Aufgabe,
+ * z. B. aus der Leerlauferkennung). Die Tür kennt dafür keinen Weg: `POST /timer/start` nimmt keinen Text.
+ */
+export function setRunningTimerNoteDirectly(note: string): void {
+  const db = new DatabaseSync(DB_PATH, { key: DB_KEY });
+  try {
+    db.exec("PRAGMA busy_timeout = 5000;");
+    const result = db.prepare("UPDATE time_entry SET note = ? WHERE ended_at IS NULL").run(note);
+    if (Number(result.changes) !== 1) {
+      throw new Error(`Konnte den Text des Timers nicht setzen: erwartet ein laufender Timer, changes=${String(result.changes)}.`);
     }
   } finally {
     db.close();

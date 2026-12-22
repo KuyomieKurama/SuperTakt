@@ -3,6 +3,8 @@
  * Rust-Befehle und Antworttypen müssen mit dieser Schnittstelle übereinstimmen. */
 
 import { invoke } from '@tauri-apps/api/core';
+import { emit, listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { parseIdleActivity, type IdleActivity } from './idleActivity';
 export type { IdleActivity, IdlePeriod } from './idleActivity';
 
@@ -131,7 +133,30 @@ export interface ShellState {
    */
   readonly problems: readonly string[];
   readonly serviceExit: ServiceExit | null;
+  /**
+   * Der Dienst läuft noch nicht, weil der Datenbestand eine Eingabe braucht (REQ-026): ein Passwort, einen
+   * Wiederherstellungsschlüssel oder — ohne Schlüsselspeicher des Systems — ein neu gewähltes Passwort.
+   * Fehlt das Feld oder ist es `null`, wartet nichts auf den Benutzer.
+   */
+  readonly lock?: ShellLock | null;
 }
+
+/** Was die Hülle vom Benutzer braucht, bevor der Dienst startet. Nie ein Pfad, nie eine Eingabe. */
+export interface ShellLock {
+  /** Erster Start ohne Schlüsselspeicher: Der Benutzer **wählt** ein Passwort (`password_new`). */
+  readonly create: boolean;
+  /** Ein Passwort öffnet den Bestand (`password`). */
+  readonly password: boolean;
+  /** Ein Wiederherstellungsschlüssel öffnet den Bestand (`recovery`). */
+  readonly recovery: boolean;
+  /** Der letzte Versuch ist gescheitert (ein Satz); sonst `null`. */
+  readonly error: string | null;
+  /** Kürzeste Länge eines neu gewählten Passworts in Zeichen. */
+  readonly minPasswordChars: number;
+}
+
+/** Die Art der Eingabe für {@link unlock}. */
+export type UnlockKind = 'password' | 'password_new' | 'recovery';
 
 /** Gestalt der Rust-Antworten. Serde liefert `snake_case`. */
 interface RawHandshake {
@@ -159,6 +184,13 @@ interface RawShellState {
   readonly directory: RawDirectoryReport | null;
   readonly problems: readonly string[];
   readonly service_exit: ServiceExit | null;
+  readonly lock?: {
+    readonly create: boolean;
+    readonly password: boolean;
+    readonly recovery: boolean;
+    readonly error: string | null;
+    readonly min_password_chars: number;
+  } | null;
 }
 
 /**
@@ -224,7 +256,34 @@ export async function shellState(): Promise<ShellState> {
           },
     problems: raw.problems,
     serviceExit: raw.service_exit,
+    lock:
+      raw.lock === undefined || raw.lock === null
+        ? null
+        : {
+            create: raw.lock.create,
+            password: raw.lock.password,
+            recovery: raw.lock.recovery,
+            error: raw.lock.error,
+            minPasswordChars: raw.lock.min_password_chars,
+          },
   };
+}
+
+/**
+ * Startet den Dienst mit einer Eingabe des Benutzers (REQ-026, D3/D5).
+ *
+ * Die Eingabe geht nur an die Hülle und von dort über `stdin` an den Dienst — nie in eine Adresse, nie in den
+ * Speicher des Browsers, nie in ein Protokoll. Ob sie stimmt, entscheidet der Dienst: Bei einem Fehlschlag steht in
+ * `shellState().lock.error` ein Satz, und die Hülle wartet auf die nächste Eingabe.
+ */
+export async function unlock(kind: UnlockKind, secret: string): Promise<void> {
+  requireShell();
+  try {
+    await invoke<null>('takt_unlock', { kind, secret });
+  } catch (cause) {
+    // Tauri meldet einen Fehler der Hülle als Zeichenkette (ein deutscher Satz, nie die Eingabe).
+    throw cause instanceof Error ? cause : new Error(String(cause));
+  }
 }
 
 /**
@@ -241,6 +300,72 @@ export async function shellState(): Promise<ShellState> {
 export async function quit(): Promise<void> {
   requireShell();
   await invoke<null>('takt_quit');
+}
+
+/**
+ * Die Hülle fordert das geordnete Beenden an: Fensterkreuz oder Menü „SuperTakt beenden“ (`SHELL_EVENTS.quitRequested`).
+ *
+ * Der Aufrufer bekommt die Anforderung, bestätigt sie **sofort** mit {@link quitAcknowledge} und führt dann seine Schritte
+ * aus (Beenden-Sicherung, zeitlich begrenzt; danach `quit()`). Bestätigt er nicht innerhalb weniger Sekunden, stoppt die Hülle
+ * den Dienst und beendet selbst (`src-tauri/src/quit.rs`). Rückgabe: Funktion zum Abmelden.
+ */
+export async function onQuitRequested(handler: () => void): Promise<() => void> {
+  requireShell();
+  const unlisten = await listen<null>(SHELL_EVENTS.quitRequested, () => handler());
+  return unlisten;
+}
+
+/** Meldet die Einstellungen über denselben Ereignisnamen wie die native macOS-Menüleiste. */
+export async function openSettings(): Promise<void> {
+  requireShell();
+  await emit(SHELL_EVENTS.openSettings);
+}
+
+/** Meldet „Über SuperTakt" über denselben Ereignisnamen wie die native macOS-Menüleiste. */
+export async function openAbout(): Promise<void> {
+  requireShell();
+  await emit(SHELL_EVENTS.openAbout);
+}
+
+/** Meldet ein Anwendungsmenü-Ereignis an die Oberfläche und liefert einen Abmelder zurück. */
+export async function onShellEvent(event: typeof SHELL_EVENTS.openSettings | typeof SHELL_EVENTS.openAbout, handler: () => void): Promise<() => void> {
+  requireShell();
+  return listen<null>(event, () => handler());
+}
+
+/** Die drei explizit freigegebenen Fensteraktionen der eigenen M2-Leiste. */
+export const windowControls = {
+  minimize: async (): Promise<void> => { requireShell(); await getCurrentWindow().minimize(); },
+  toggleMaximize: async (): Promise<void> => { requireShell(); await getCurrentWindow().toggleMaximize(); },
+  close: async (): Promise<void> => { requireShell(); await getCurrentWindow().close(); },
+  isMaximized: async (): Promise<boolean> => { requireShell(); return getCurrentWindow().isMaximized(); },
+  onResized: async (handler: () => void): Promise<() => void> => { requireShell(); return getCurrentWindow().onResized(handler); },
+  onFocusChanged: async (handler: (focused: boolean) => void): Promise<() => void> => { requireShell(); return getCurrentWindow().onFocusChanged((event) => handler(event.payload)); },
+};
+
+/**
+ * Meldet der Hülle, ob ein Timer **läuft** (REQ-034): Unter Windows erscheint dann ein Zeichen am Taskleistensymbol,
+ * unter macOS eine Plakette am Dock-Symbol; ohne laufenden Timer verschwindet es. Unter Linux gibt es kein Zeichen.
+ *
+ * Genau ein Wahrheitswert. Weder Aufgabentitel noch Zeit gehen über diese Grenze, und deshalb kann auch nichts davon
+ * ins Symbol oder ins Protokoll der Hülle geraten (Datenschutz bei Bildschirmfreigabe). „Pausiert“ und „unbekannt“
+ * sind `false`: Das Zeichen sagt nur, was gilt.
+ */
+export async function timerSignal(running: boolean): Promise<void> {
+  requireShell();
+  await invoke<null>('takt_timer_signal', { running });
+}
+
+/** Bestätigt der Hülle, dass die Oberfläche die Beenden-Anforderung führt; danach bremst die Hülle nicht mehr. */
+export async function quitAcknowledge(): Promise<void> {
+  requireShell();
+  await invoke<null>('takt_quit_ack');
+}
+
+/** Bricht das geordnete Beenden ab (etwa weil der Benutzer eine Rückfrage verneint hat). Das nächste Kreuz beginnt von vorn. */
+export async function quitCancel(): Promise<void> {
+  requireShell();
+  await invoke<null>('takt_quit_cancel');
 }
 
 /**

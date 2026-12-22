@@ -3,12 +3,15 @@
 
 mod appdata;
 mod attachment;
+mod datakey;
 mod identity;
 mod idle;
 mod menu;
 mod outlook_certificate;
+mod quit;
 mod release;
 mod sidecar;
+mod taskbar;
 
 use tauri::{Manager, RunEvent, WindowEvent};
 
@@ -57,6 +60,8 @@ struct ShellState {
     directory: Option<DirectoryReport>,
     problems: Vec<String>,
     service_exit: Option<ExitReason>,
+    /// Der Dienst wartet auf eine Eingabe (Passwort, Wiederherstellungsschlüssel); er läuft dann noch nicht.
+    lock: Option<datakey::Lock>,
 }
 
 /// Das Sitzungsgeheimnis und die Anschrift des Dienstes.
@@ -90,7 +95,39 @@ async fn takt_shell_state(app: tauri::AppHandle, startup: tauri::State<'_, Start
         directory: startup.directory.clone(),
         problems: startup.problems.clone(),
         service_exit: app.state::<Service>().exit_reason(),
+        lock: app.state::<Service>().current_lock(),
     })
+}
+
+/// Startet den Dienst mit einer Eingabe des Benutzers: `password`, `password_new` oder `recovery` (REQ-026, D3/D5).
+///
+/// Die Eingabe geht über denselben Weg wie das Startgeheimnis (`stdin` des Dienstes), nie als Argument, und wird
+/// weder protokolliert noch in einem Fehler wiederholt. Scheitert sie, kommt der Wartezustand mit einem Satz zurück
+/// (`takt_shell_state().lock.error`); die Anwendung bleibt dabei nutzbar für einen neuen Versuch.
+#[tauri::command]
+fn takt_unlock(app: tauri::AppHandle, kind: String, secret: String) -> Result<(), String> {
+    let service = app.state::<Service>();
+    let Some(lock) = service.current_lock() else {
+        return Err("SuperTakt wartet auf keine Eingabe.".to_string());
+    };
+    let allowed = match kind.as_str() {
+        "password" => lock.password,
+        "password_new" => lock.create,
+        "recovery" => lock.recovery,
+        _ => false,
+    };
+    if !allowed {
+        return Err("Diese Art der Eingabe ist hier nicht vorgesehen.".to_string());
+    }
+    let lines = datakey::unlock_lines(&kind, &secret)?;
+    drop(secret);
+    service.begin_attempt();
+    let user = identity::current();
+    if let Err(error) = sidecar::start(&app, &user.name, &lines) {
+        service.restore_lock(error.clone());
+        return Err(error);
+    }
+    Ok(())
 }
 
 /// Beendet den Dienst und danach die Anwendung.
@@ -101,6 +138,19 @@ async fn takt_shell_state(app: tauri::AppHandle, startup: tauri::State<'_, Start
 fn takt_quit(app: tauri::AppHandle) {
     app.state::<Service>().stop();
     app.exit(0);
+}
+
+/// Die Oberfläche hat `takt://beenden-angefordert` gesehen und führt das Beenden aus (Beenden-Sicherung, dann `takt_quit`).
+/// Ab jetzt bremst die Hülle nicht mehr (siehe `quit.rs`).
+#[tauri::command]
+fn takt_quit_ack(app: tauri::AppHandle) {
+    app.state::<quit::QuitCoordinator>().acknowledge(std::time::Instant::now());
+}
+
+/// Die Oberfläche bricht das Beenden ab (etwa weil der Benutzer eine Rückfrage verneint). Das nächste Kreuz beginnt von vorn.
+#[tauri::command]
+fn takt_quit_cancel(app: tauri::AppHandle) {
+    app.state::<quit::QuitCoordinator>().cancel();
 }
 
 pub fn run() {
@@ -130,6 +180,8 @@ pub fn run() {
             eprintln!("[start] phase=setup elapsed_ms=0");
             let service = Service::new().map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
             app.manage(service);
+            app.manage(quit::QuitCoordinator::default());
+            app.manage(taskbar::FailureGate::default());
             app.manage(idle::IdleMonitor::start_with_app(app.handle().clone()));
             menu::install(app.handle())?;
             let handle = app.handle().clone();
@@ -188,8 +240,22 @@ pub fn run() {
 
                 // 5 — Sidecar. Ein Fehlschlag beendet Takt nicht: Das Fenster soll
                 // erscheinen und den Grund nennen können.
-                if let Err(error) = sidecar::start(&handle, &os_user.name) {
-                    startup.problems.push(error);
+                //
+                // Zuerst der Datenschlüssel (REQ-026): Schlüsselspeicher oder Eingabe des Benutzers.
+                let key_plan = match startup.directory.as_ref() {
+                    Some(report) => datakey::plan(std::path::Path::new(&report.path)),
+                    None => datakey::Plan::Failed(
+                        "Ohne Datenordner startet SuperTakt den lokalen Dienst nicht.".to_string(),
+                    ),
+                };
+                match key_plan {
+                    datakey::Plan::Ready(lines) => {
+                        if let Err(error) = sidecar::start(&handle, &os_user.name, &lines) {
+                            startup.problems.push(error);
+                        }
+                    }
+                    datakey::Plan::Locked(lock) => handle.state::<Service>().set_lock(lock),
+                    datakey::Plan::Failed(sentence) => handle.state::<Service>().fail(sentence),
                 }
 
                 eprintln!("[start] phase=sidecar_spawned elapsed_ms={}", started.elapsed().as_millis());
@@ -208,8 +274,13 @@ pub fn run() {
             takt_service_handshake,
             takt_os_user,
             takt_shell_state,
+            takt_unlock,
             takt_quit,
+            takt_quit_ack,
+            takt_quit_cancel,
             idle::takt_idle_activity,
+            // Zeichen „Timer läuft“ am Taskleisten-/Dock-Symbol (REQ-034). Ein Wahrheitswert, kein Titel, keine Zeit.
+            taskbar::takt_timer_signal,
             outlook_certificate::takt_outlook_certificate,
             outlook_certificate::takt_trust_outlook_certificate,
             // Versionsprüfung (Abschnitt 18). Beide Befehle stehen in
@@ -226,24 +297,19 @@ pub fn run() {
             attachment::takt_open_attachment_link,
             attachment::takt_open_attachment_file
         ])
-        .on_window_event(|window, event| {
-            // Auch beim harten Schließen — der Benutzer klickt auf das Kreuz,
-            // ohne irgendetwas zu bestätigen.
-            //
-            // **Hier gehört E-036 hin, und hier steht es noch nicht.** Beim
-            // geordneten Beenden soll Takt fragen, ob ein laufender Timer
-            // gestoppt werden soll. Dafür müsste dieser Zweig
-            // `api.prevent_close()` rufen, `takt://beenden-angefordert` senden
-            // und darauf warten, dass die Oberfläche über `takt_quit`
-            // antwortet.
-            //
-            // Solange die Oberfläche darauf nicht hört, wäre das eine
-            // Anwendung, die sich nicht schließen lässt — und das ist der
-            // schlechtere Fehler. Der Umbau ist eine Zeile und gehört in die
-            // Aufgabe, die den Timer in die Oberfläche bringt.
-            if matches!(event, WindowEvent::Destroyed | WindowEvent::CloseRequested { .. }) {
+        .on_window_event(|window, event| match event {
+            // Das Fensterkreuz geht denselben Weg wie das Menü „SuperTakt beenden“ (REQ-028 A2): Die Oberfläche macht die
+            // Beenden-Sicherung und beendet über `takt_quit`. Die Hülle wartet nie unbegrenzt darauf — `quit::begin`.
+            WindowEvent::CloseRequested { api, .. } => {
+                if quit::begin(window.app_handle()) {
+                    api.prevent_close();
+                }
+            }
+            // Zweiter Halt: Das Fenster ist weg, der Dienst darf nicht überleben.
+            WindowEvent::Destroyed => {
                 window.app_handle().state::<Service>().stop();
             }
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("SuperTakt ließ sich nicht aufbauen");

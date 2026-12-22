@@ -144,6 +144,7 @@ export function TodoDetailAside({
                   label={info.tag.name}
                   path={info.path}
                   size="sm"
+                  color={info.tag.color}
                   onToggle={() => navigate("todos", undefined, { tag: id })}
                 />
               );

@@ -21,6 +21,9 @@ src-tauri/gen/
 # `tauri build` es von hier neben die Sidecar-Binärdatei ins Paket nimmt.
 src-tauri/taskpane/
 
+# Das native Addon des verschlüsselnden Treibers (REQ-026), aus `scripts/build-sidecar.mjs` — plattformgebunden, daher nicht im Bestand.
+src-tauri/native/
+
 # Vom Bündelvorgang erzeugte Installationsdateien.
 src-tauri/WixTools*/
 

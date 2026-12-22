@@ -6,6 +6,7 @@ import type {
   Timestamp,
 } from './kernel.ts';
 import { err, ok, taktError } from './kernel.ts';
+import type { PaletteColor } from './priority-color.ts';
 
 // Tag-Ordner (A-4.2, A-4.3, A-4.6) — Tabelle `tag_folder`
 
@@ -58,7 +59,17 @@ export interface Tag {
   /** `null` bedeutet: liegt auf Wurzelebene, in keinem Ordner. */
   readonly folderId: TagFolderId | null;
   readonly name: string;
-  readonly color: string | null;
+  /**
+   * Paletten-Schlüssel (REQ-039, A-27.14). `null` nur, wenn die Datenbank etwas anderes enthält
+   * (Defensivfall: eine Zeile, die an der Anwendung vorbei geschrieben wurde) — der Dienst legt nie
+   * ein farbloses Tag an.
+   */
+  readonly color: PaletteColor | null;
+  /**
+   * Der Farbwert vor der Migration 0035 (z. B. `#E01B24`), solange `color` noch dem Ergebnis der
+   * Abbildung nach Farbton entspricht; sonst `null`. Nur zur Anzeige im Dialog „Tag bearbeiten“.
+   */
+  readonly legacyColor: string | null;
   readonly createdAt: Timestamp;
   readonly updatedAt: Timestamp;
 }

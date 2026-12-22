@@ -74,6 +74,8 @@ export interface RuleChip {
   readonly label: ForeignText;
   /** Ordnerpfad eines Tags, damit „Nord" aus zwei Ordnern unterscheidbar bleibt. */
   readonly path: readonly ForeignText[];
+  /** Nur bei Tags: Paletten-Schlüssel (REQ-039). Ordner und unbekannte Tags haben keine Farbe. */
+  readonly color?: string | null;
   /**
    * Nur bei Ordnern: Zählen auch die Unterordner? `includeSubfolders` steht am
    * Pool und gilt für alle Ordnerterme; am Chip steht es, weil es dort etwas
@@ -157,7 +159,7 @@ export interface RuleDescription {
 export interface RuleLookup {
   readonly tag: (
     id: Id,
-  ) => { readonly name: ForeignText; readonly path: readonly ForeignText[] } | undefined;
+  ) => { readonly name: ForeignText; readonly path: readonly ForeignText[]; readonly color?: string | null } | undefined;
   readonly folder: (id: Id) => readonly ForeignText[] | undefined;
   readonly status: (id: Id) => ForeignText | undefined;
 }
@@ -225,7 +227,7 @@ function chipsOf(
       const info = lookup.tag(term.tagId);
       return info === undefined
         ? { kind: "tag", label: labels().rule.unknownTag, path: [], missing: true }
-        : { kind: "tag", label: info.name, path: info.path };
+        : { kind: "tag", label: info.name, path: info.path, color: info.color ?? null };
     }
     const path = lookup.folder(term.folderId);
     return path === undefined

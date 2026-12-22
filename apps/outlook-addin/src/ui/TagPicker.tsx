@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { isPaletteColor } from '@takt/domain';
 
 import { filterTags, flattenTagTree, indexTags, type FlatTag } from '../tags/tree.ts';
 import {
@@ -286,9 +287,17 @@ function TagRow({
             </span>
           ) : null}
           <span className="tagrow__name">
-            {tag.color !== null ? (
-              <span className="tagrow__dot" style={{ backgroundColor: tag.color }} aria-hidden="true" />
-            ) : null}
+            {/*
+              Tag-Farbe (REQ-039, T5): `color` ist ein Paletten-Schlüssel, kein CSS-Wert — als
+              `background-color` gesetzt, verschwände der Punkt still (`ochre` kennt CSS nicht). Der
+              Schlüssel wählt über `data-tag-color` das Token `--prio-*`; ein unbekannter Wert und `null`
+              zeigen den neutralen Punkt.
+            */}
+            <span
+              className="tagrow__dot"
+              {...(tag.color !== null && isPaletteColor(tag.color) ? { 'data-tag-color': tag.color } : {})}
+              aria-hidden="true"
+            />
             <Foreign value={tag.name} />
           </span>
         </span>

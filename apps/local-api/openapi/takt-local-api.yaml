@@ -169,6 +169,15 @@ tags:
     description: Anwendungseinstellungen, Standard-Tags (A-9, E-011).
   - name: Daten
     description: Vollständige Datensicherung und Migration aus Fremdsystemen (A-20.*).
+  - name: Sicherungen
+    description: |
+      Wiederkehrende, verschlüsselte Sicherungen (REQ-028): Ordner `Sicherungen` im Datenordner, optional ein zweiter
+      frei gewählter Ordner, Aufbewahrung, Status und Wiederherstellen.
+  - name: Datenschutz
+    description: |
+      Verschlüsselung der Daten im Ruhezustand (REQ-026): Zustand, Wiederherstellungsschlüssel, Passwort. Der
+      Datenschlüssel selbst verlässt den Dienst nie; ausgegeben wird allein der Wiederherstellungsschlüssel, und nur
+      solange er neu und unbestätigt ist.
   - name: Versionsprüfung
     description: |
       Die **einzige** Verbindung, die Takt nach außen kennt (A-18, E-064,
@@ -812,6 +821,40 @@ paths:
         '403': { $ref: '#/components/responses/OriginRejected' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /todos/{todoId}/attachments/{attachmentId}/open-copy:
+    parameters:
+      - { $ref: '#/components/parameters/TodoId' }
+      - { $ref: '#/components/parameters/AttachmentId' }
+    post:
+      tags: [Anhänge]
+      operationId: openTodoAttachmentCopy
+      summary: Lesbare Kopie einer übernommenen E-Mail-Datei bereitstellen
+      description: |
+        Die übernommenen E-Mail-Dateien liegen verschlüsselt im Datenordner (REQ-026); eine andere Anwendung kann sie so nicht
+        lesen. Diese Route legt eine **lesbare Kopie** in `open/` des Datenordners an (Ordner `0700`, erzeugter Name) und nennt
+        den Pfad. Die Hülle öffnet ihn danach wie jeden Dateianhang. Der Dienst entfernt alle Kopien beim Beenden und beim
+        nächsten Start. Das ist die bewusste Ausnahme von „nur verschlüsselt auf der Platte“, benannt im Handbuch.
+
+        Nur für Dateianhänge **aus E-Mails**. Ein vom Benutzer eingetragener Pfad und jede andere Art Anhang ist `404`.
+      responses:
+        '200':
+          description: Der Pfad der lesbaren Kopie.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [path]
+                    properties:
+                      path: { type: string }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /todos/{todoId}/note:
     parameters: [{ $ref: '#/components/parameters/TodoId' }]
     get:
@@ -864,6 +907,92 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/OriginRejected' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /todos/{todoId}/drop:
+    parameters: [{ $ref: '#/components/parameters/TodoId' }]
+    post:
+      tags: [Todos]
+      operationId: dropTodo
+      summary: Karte auf eine Kanban-Spalte ablegen (A-5.2, REQ-038)
+      description: |
+        Leitet aus der **Ablage-Aktion** der Zielspalte ab, was sich ändert
+        (Status setzen, Tags hinzufügen und entfernen, Erledigt setzen oder
+        aufheben), prüft **vor dem Schreiben**, ob das Todo danach die Regel der
+        Spalte erfüllt, und schreibt alles in einer Transaktion oder nichts.
+        Erledigt läuft über denselben Weg wie `PUT /todos/{todoId}/done`. Der
+        Exportstatus und die Reihenfolge ändern sich nie.
+
+        Abgelehnt wird mit `422` (`validation_error`), wenn die Spalte keine
+        Ablage-Aktion hat, und mit `409` (`conflict`), wenn das Todo danach die
+        Regel nicht erfüllte. Dann steht je fehlender Bedingung eine Zeile in
+        `details` (`code`, `name`), und nichts wurde geändert.
+
+        Stand das Todo der Aktion schon entsprechend, ist `changed` `false` und
+        `poolMovement` `null`; es wird nichts geschrieben.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TodoDropWrite' }
+      responses:
+        '200':
+          description: Abgelegt (oder unverändert).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/TodoDropResult' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /todos/{todoId}/drop/undo:
+    parameters: [{ $ref: '#/components/parameters/TodoId' }]
+    post:
+      tags: [Todos]
+      operationId: undoTodoDrop
+      summary: Eine Ablage in einem Schritt zurücknehmen (REQ-038, D5)
+      description: |
+        Setzt **alle** Felder zurück, die die Ablage geändert hat: Status, die
+        hinzugefügten und entfernten Tags und das Erledigt-Kennzeichen. Der
+        Aufrufer schickt ausschließlich das opaque `undoToken` aus der Antwort
+        der Ablage; der Dienst bindet es an seinen serverseitigen Snapshot.
+
+        Hat sich das Todo seither geändert, antwortet der Dienst 409 und ändert
+        nichts: ein Zurücknehmen, das fremde Änderungen überschriebe, ist
+        schlimmer als keines. Bei Erfolg stellt der Dienst den vor der Ablage
+        gespeicherten Erledigtzeitpunkt exakt wieder her; ein dabei gestoppter
+        Timer läuft nicht weiter. Das Token wird dabei atomar verbraucht.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TodoDropUndoWrite' }
+      responses:
+        '200':
+          description: Zurückgenommen.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/TodoDropResult' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
@@ -1002,7 +1131,7 @@ paths:
               properties:
                 name: { type: string, minLength: 1, maxLength: 200 }
                 folderId: { oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
-                color: { $ref: '#/components/schemas/Color' }
+                color: { $ref: '#/components/schemas/TagColorInput' }
       responses:
         '201':
           description: Angelegt.
@@ -1040,7 +1169,7 @@ paths:
               properties:
                 name: { type: string, minLength: 1, maxLength: 200 }
                 folderId: { oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
-                color: { $ref: '#/components/schemas/Color' }
+                color: { $ref: '#/components/schemas/TagColorInput' }
       responses:
         '200':
           description: Geändert.
@@ -1964,6 +2093,99 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
 
+  /time-entries/unassigned:
+    get:
+      tags: [Zeitbuchungen]
+      operationId: listUnassignedTimeEntries
+      summary: Die Liste „Nicht zugeordnet" (A-6.10)
+      description: |
+        Abgeschlossene Zeit ohne Aufgabe, neueste zuerst, mit der Anzahl für die
+        Navigation und den Hinweis am Export. Diese Zeit wird nicht exportiert und
+        blockiert den Export der übrigen nicht; sie geht nie verloren und wird nie
+        still gelöscht.
+      responses:
+        '200':
+          description: Die Liste.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [entries, count]
+                    properties:
+                      entries:
+                        type: array
+                        items: { $ref: '#/components/schemas/UnassignedTimeEntry' }
+                      count: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+
+  /time-entries/unassigned/{timeEntryId}/assign:
+    parameters: [{ $ref: '#/components/parameters/TimeEntryId' }]
+    post:
+      tags: [Zeitbuchungen]
+      operationId: assignUnassignedTimeEntry
+      summary: Nicht zugeordnete Zeit zuweisen, auch aufgeteilt (A-6.10)
+      description: |
+        Verteilt die Zeit auf ein oder mehrere Ziele. Die Teile folgen einander
+        lückenlos in der Reihenfolge der Liste, und ihre Summe ist **exakt** die
+        erfasste Dauer — der Dienst prüft das (`422 validation_error`, Feld
+        `parts`), die Oberfläche rechnet nur mit. Jeder Teil wird eine eigene
+        Buchung mit eigener Leistung. Alles oder nichts: Scheitert irgendein
+        Teil, bleibt die Zeit unverändert nicht zugeordnet, und ein dabei
+        angelegtes neues Todo entsteht nicht.
+
+        `404`, wenn es diese nicht zugeordnete Zeit nicht (mehr) gibt oder ein
+        Ziel fehlt.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parts]
+              properties:
+                parts:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    allOf:
+                      - { $ref: '#/components/schemas/AssignmentTargetFields' }
+                      - type: object
+                        required: [seconds]
+                        properties:
+                          seconds: { type: integer, minimum: 1 }
+                          note: { type: string, maxLength: 20000, default: '' }
+      responses:
+        '200':
+          description: Die entstandenen Buchungen in der Reihenfolge der Teile.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [entries]
+                    properties:
+                      entries:
+                        type: array
+                        items: { $ref: '#/components/schemas/TimeEntry' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
   /time-entries/{timeEntryId}:
     parameters: [{ $ref: '#/components/parameters/TimeEntryId' }]
     get:
@@ -2211,7 +2433,14 @@ paths:
               type: object
               required: [todoId]
               properties:
-                todoId: { $ref: '#/components/schemas/Id' }
+                todoId:
+                  oneOf:
+                    - { $ref: '#/components/schemas/Id' }
+                    - { type: 'null' }
+                  description: |
+                    `null` startet einen Timer **ohne Aufgabe** (A-6.10). Das Feld
+                    bleibt Pflicht, damit es nie versehentlich fehlt. A-6.8 gilt
+                    unverändert: Läuft schon ein Timer, kommt die Rückfrage.
                 stopRunning:
                   type: boolean
                   default: false
@@ -2250,7 +2479,8 @@ paths:
                           Der Titel des Todos, auf dem der laufende Timer sitzt
                           — damit die Rückfrage ihn nennen kann, ohne ein
                           zweites Mal zu fragen. Leer, wenn das Todo
-                          zwischenzeitlich gelöscht wurde.
+                          zwischenzeitlich gelöscht wurde, und bei einem Timer
+                          ohne Aufgabe (A-6.10).
               examples:
                 laeuftBereits:
                   value:
@@ -2280,6 +2510,7 @@ paths:
                       stopped:
                         oneOf:
                           - { $ref: '#/components/schemas/TimeEntry' }
+                          - { $ref: '#/components/schemas/UnassignedTimeEntry' }
                           - { type: 'null' }
                         description: |
                           Die Buchung, die aus dem verdrängten Timer entstanden
@@ -2444,7 +2675,13 @@ paths:
                         required: [kind, entry, poolMovement]
                         properties:
                           kind: { type: string, const: recorded }
-                          entry: { $ref: '#/components/schemas/TimeEntry' }
+                          entry:
+                            oneOf:
+                              - { $ref: '#/components/schemas/TimeEntry' }
+                              - { $ref: '#/components/schemas/UnassignedTimeEntry' }
+                            description: |
+                              Ohne Todo (`UnassignedTimeEntry`), wenn der Timer keines hatte: Die Zeit
+                              steht dann unter „Nicht zugeordnet" (A-6.10).
                           poolMovement:
                             oneOf:
                               - { $ref: '#/components/schemas/PoolMovement' }
@@ -2520,6 +2757,123 @@ paths:
 
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+  /timer/assign:
+    post:
+      tags: [Timer]
+      operationId: assignRunningTimer
+      summary: Laufenden Timer ohne Aufgabe zuweisen (A-6.10)
+      description: |
+        Der Timer läuft ohne Unterbrechung und ohne Zeitverlust als normaler Timer
+        des Ziels weiter: Start, Leistung und Lebenszeichen bleiben unberührt.
+        War das Ziel erledigt, wird es wieder aktiv (A-2.5), wie beim Start;
+        `poolMovement` sagt, was das durch die Pools bewegt (E-058).
+
+        `409 timer_not_running`: Es läuft keiner. `409 conflict`: Der laufende Timer
+        hat schon eine Aufgabe (zum Beispiel in einem zweiten Fenster zugewiesen)
+        oder wartet auf die Zuordnung inaktiver Zeit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssignmentTargetFields' }
+      responses:
+        '200':
+          description: Zugewiesen, der Timer läuft weiter.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [running, todoTitle, doneCleared, poolMovement]
+                    properties:
+                      running: { $ref: '#/components/schemas/RunningTimeEntry' }
+                      todoTitle: { type: string }
+                      doneCleared: { type: boolean }
+                      poolMovement:
+                        oneOf:
+                          - { $ref: '#/components/schemas/PoolMovement' }
+                          - { type: 'null' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /timer/stop-and-assign:
+    post:
+      tags: [Timer]
+      operationId: stopAndAssignTimer
+      summary: Timer ohne Aufgabe stoppen und die Zeit verteilen (A-6.10)
+      description: |
+        Der Zuweisungsdialog fragt, **während der Timer weiterläuft**. Erst dieser Aufruf beendet ihn — in
+        einer Transaktion mit der Verteilung. `endedAt` ist der Zeitpunkt des Stopp-Klicks, nicht der
+        Bestätigung. Scheitert irgendetwas (Summe, Ziel), läuft der Timer unverändert weiter und es
+        entsteht weder eine Buchung noch ein Todo.
+
+        „Später zuweisen" ist weiter `POST /timer/stop`: Die Zeit steht dann unter „Nicht zugeordnet".
+        Unter einer Sekunde entsteht nichts zuzuweisen (`kind: discarded`).
+
+        `409 timer_not_running`: Es läuft keiner. `409 conflict`: Der laufende Timer hat schon eine Aufgabe.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [parts]
+              properties:
+                endedAt: { $ref: '#/components/schemas/Timestamp' }
+                parts:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    allOf:
+                      - { $ref: '#/components/schemas/AssignmentTargetFields' }
+                      - type: object
+                        required: [seconds]
+                        properties:
+                          seconds: { type: integer, minimum: 1 }
+                          note: { type: string, maxLength: 20000, default: '' }
+      responses:
+        '200':
+          description: Gestoppt und verteilt — oder unter einer Sekunde verworfen.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    oneOf:
+                      - type: object
+                        required: [kind, entries]
+                        properties:
+                          kind: { type: string, enum: [assigned] }
+                          entries:
+                            type: array
+                            items: { $ref: '#/components/schemas/TimeEntry' }
+                      - type: object
+                        required: [kind, reason]
+                        properties:
+                          kind: { type: string, enum: [discarded] }
+                          reason: { type: string, enum: [timer_too_short] }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
   /timer/heartbeat:
     post:
       tags: [Timer]
@@ -2850,8 +3204,13 @@ paths:
                   items:
                     type: object
                     additionalProperties: false
+                    description: |
+                      Ein Abschnitt (A-24.4, REQ-051): **genau eines** von `todoId` (vorhandenes
+                      Todo; `null` ist eine Pause) und `newTodo`. Ein neues Todo entsteht in
+                      derselben Transaktion wie die Buchung und erhält die Standard-Tags (A-9.5);
+                      scheitert die Zuordnung, bleibt auch das Todo weg. Wiederholtes Auflösen
+                      legt kein zweites Todo an.
                     required:
-                      - todoId
                       - seconds
                       - note
                     properties:
@@ -2859,6 +3218,14 @@ paths:
                         oneOf:
                           - $ref: '#/components/schemas/Id'
                           - type: 'null'
+                      newTodo:
+                        type: object
+                        additionalProperties: false
+                        required: [title]
+                        properties:
+                          title: { type: string, minLength: 1 }
+                          callNumber:
+                            oneOf: [{ type: string, maxLength: 64 }, { type: 'null' }]
                       seconds:
                         type: integer
                         minimum: 1
@@ -2950,7 +3317,10 @@ paths:
                         required: [kind, entry, poolMovement]
                         properties:
                           kind: { type: string, const: recorded }
-                          entry: { $ref: '#/components/schemas/TimeEntry' }
+                          entry:
+                            oneOf:
+                              - { $ref: '#/components/schemas/TimeEntry' }
+                              - { $ref: '#/components/schemas/UnassignedTimeEntry' }
                           poolMovement:
                             oneOf:
                               - { $ref: '#/components/schemas/PoolMovement' }
@@ -4365,6 +4735,156 @@ paths:
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
   # ---------------------------------------------------------------------------
+  /data-protection:
+    get:
+      tags: [Datenschutz]
+      operationId: getDataProtection
+      summary: Zustand der Verschlüsselung im Ruhezustand
+      responses:
+        '200':
+          description: Zustand. Nie ein Schlüssel.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/DataProtectionStatus' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+
+  /data-protection/recovery-key:
+    get:
+      tags: [Datenschutz]
+      operationId: showRecoveryKey
+      summary: Den neuen Wiederherstellungsschlüssel anzeigen
+      description: |
+        Legt ihn an, wenn es noch keinen gibt, und gibt ihn aus, solange er nicht bestätigt ist. Nach der
+        Bestätigung wird er nicht noch einmal angezeigt (`409`); ein neuer lässt sich erzeugen.
+      responses:
+        '200':
+          description: Der Schlüssel zum Ablegen.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/RecoveryKeyShown' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /data-protection/recovery-key/renew:
+    post:
+      tags: [Datenschutz]
+      operationId: renewRecoveryKey
+      summary: Einen neuen Wiederherstellungsschlüssel erzeugen
+      description: Der bisherige Schlüssel ist danach ungültig. Der neue muss abgelegt und bestätigt werden.
+      responses:
+        '200':
+          description: Der neue Schlüssel.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/RecoveryKeyShown' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /data-protection/recovery-key/confirm:
+    post:
+      tags: [Datenschutz]
+      operationId: confirmRecoveryKey
+      summary: Bestätigen, dass der Wiederherstellungsschlüssel abgelegt ist
+      responses:
+        '200':
+          description: Zustand nach der Bestätigung.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/DataProtectionStatus' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /data-protection/password:
+    put:
+      tags: [Datenschutz]
+      operationId: setDataPassword
+      summary: Ein Passwort zusätzlich zum Schlüsselspeicher setzen
+      description: Mindestens 8 Zeichen. Ersetzt ein vorhandenes Passwort.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, minLength: 1, maxLength: 256 }
+      responses:
+        '200':
+          description: Zustand.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/DataProtectionStatus' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /data-protection/password/remove:
+    post:
+      tags: [Datenschutz]
+      operationId: removeDataPassword
+      summary: Das Passwort wieder entfernen
+      description: Nur mit dem aktuellen Passwort, und nur wo es einen Schlüsselspeicher gibt (sonst bleibt es Pflicht, `409`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, minLength: 1, maxLength: 256 }
+      responses:
+        '200':
+          description: Zustand.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/DataProtectionStatus' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  # ---------------------------------------------------------------------------
   /data-transfer/archive:
     get:
       tags: [Daten]
@@ -4381,14 +4901,19 @@ paths:
         `warnings` — mit beiden Zahlen.
       responses:
         '200':
-          description: Vollständiges Archiv.
+          description: |
+            Vollständiges Archiv. Mit eingerichteter Verschlüsselung (jeder Betrieb mit Datenordner) als
+            `EncryptedDataArchive`: Die Datei trägt nur die Hülle, nie den Klartext (REQ-026, D6).
           content:
             application/json:
               schema:
                 type: object
                 required: [data]
                 properties:
-                  data: { $ref: '#/components/schemas/DataArchive' }
+                  data:
+                    oneOf:
+                      - { $ref: '#/components/schemas/DataArchive' }
+                      - { $ref: '#/components/schemas/EncryptedDataArchive' }
         '400': { $ref: '#/components/responses/TokenInUrl' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/OriginRejected' }
@@ -4431,7 +4956,15 @@ paths:
               type: object
               required: [archive]
               properties:
-                archive: {}
+                archive:
+                  description: Ein `DataArchive` (Klartext, Fassungen 1 bis 13) oder ein `EncryptedDataArchive`.
+                recoveryKey:
+                  type: string
+                  maxLength: 512
+                  description: |
+                    Nur für eine verschlüsselte Sicherung aus einem **anderen** Datenbestand: der
+                    Wiederherstellungsschlüssel dieses Bestands. Wird für diesen einen Vorgang benutzt und nicht abgelegt.
+              additionalProperties: false
       responses:
         '200':
           description: Bestand wiederhergestellt.
@@ -4445,6 +4978,7 @@ paths:
         '400': { $ref: '#/components/responses/TokenInUrl' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/OriginRejected' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
@@ -4472,6 +5006,9 @@ paths:
                     properties:
                       name: { type: string, minLength: 1, maxLength: 260 }
                       content: { type: string, maxLength: 16777216 }
+                skipSafetyBackup:
+                  type: boolean
+                  description: Ohne die vorherige Sicherung des aktuellen Stands einspielen (nur nach ausdrücklicher Rückfrage beim Benutzer).
       responses:
         '200':
           description: Aufgaben und Strukturen ergänzt.
@@ -4485,6 +5022,7 @@ paths:
         '400': { $ref: '#/components/responses/TokenInUrl' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/OriginRejected' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
@@ -4505,6 +5043,9 @@ paths:
                 backup: {}
                 excludeTransferred: { type: boolean, default: true }
                 callPattern: { type: string, maxLength: 512 }
+                skipSafetyBackup:
+                  type: boolean
+                  description: Ohne die vorherige Sicherung des aktuellen Stands einspielen (nur nach ausdrücklicher Rückfrage beim Benutzer).
       responses:
         '200':
           description: Aufgaben und Strukturen ergänzt.
@@ -4518,6 +5059,146 @@ paths:
         '400': { $ref: '#/components/responses/TokenInUrl' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/OriginRejected' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /backups:
+    get:
+      tags: [Sicherungen]
+      operationId: getBackups
+      summary: Einstellungen, Stand und Liste der wiederkehrenden Sicherungen
+      description: |
+        Liest nur. Der Stand (`localVerifiedAt`, `extraVerifiedAt`) nennt die letzte **geprüfte** Sicherung je Ort;
+        `warnings` sagt, was die Oberfläche deutlich zeigen soll. Meldungen enthalten nie einen Pfad (Q1).
+      responses:
+        '200':
+          description: Status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/BackupStatus' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+
+  /backups/settings:
+    put:
+      tags: [Sicherungen]
+      operationId: updateBackupSettings
+      summary: Aufbewahrung, Warnfrist und zusätzlichen Ordner einstellen
+      description: |
+        Nur die genannten Felder ändern sich. `extraDirectory` ist ein vollständiger Pfad (Laufwerk oder UNC) und nie der
+        Ordner `Sicherungen` im Datenordner; `null` oder leer schaltet den zweiten Ort ab.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                keepDaily: { type: integer, minimum: 1, maximum: 365 }
+                keepWeekly: { type: integer, minimum: 0, maximum: 520 }
+                keepMonthly: { type: integer, minimum: 0, maximum: 240 }
+                warnAfterDays: { type: integer, minimum: 1, maximum: 365 }
+                extraDirectory: { type: [string, 'null'], maxLength: 4096 }
+      responses:
+        '200':
+          description: Neuer Status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/BackupStatus' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /backups/run:
+    post:
+      tags: [Sicherungen]
+      operationId: runBackup
+      summary: Jetzt sichern (von Hand oder beim Beenden)
+      description: |
+        Schreibt eine verschlüsselte Sicherung, prüft sie und bedient den zweiten Ort. Mit `reason: exit` entfällt sie,
+        wenn in den letzten 10 Minuten eine gelang (`fileName` ist dann `null`). Die Anwendung wartet beim Beenden
+        höchstens wenige Sekunden darauf.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, enum: [manual, exit] }
+      responses:
+        '200':
+          description: Gelungen. `extra` sagt, wie es am zweiten Ort ausging.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [fileName, extra]
+                    properties:
+                      fileName: { type: [string, 'null'] }
+                      extra: { type: string, enum: [not-configured, ok, failed] }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /backups/restore:
+    post:
+      tags: [Sicherungen]
+      operationId: restoreBackup
+      summary: Eine Sicherung aus dem Ordner „Sicherungen“ einspielen
+      description: |
+        Sichert zuerst den aktuellen Stand und ersetzt dann den Bestand durch die gewählte Sicherung (wie
+        `importDataArchive`). Die Sicherung davor ist Pflicht und nicht abschaltbar; scheitert sie, antwortet der Dienst
+        mit `409` und ändert nichts. Ein Feld `skipSafetyBackup` wird mit `422` abgewiesen. Eine Sicherung aus fremdem
+        Bestand verlangt `recoveryKey`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fileName]
+              properties:
+                fileName: { type: string, minLength: 1, maxLength: 260 }
+                recoveryKey: { type: string, maxLength: 512 }
+              additionalProperties: false
+      responses:
+        '200':
+          description: Bestand wiederhergestellt.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/DataImportSummary' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
@@ -4549,7 +5230,7 @@ components:
           Fundbarkeit: Geheimnissuchen und die Schwärzung in der
           Protokollausgabe erkennen daran ein Takt-Geheimnis.
         * **Auf der Platte liegt nur der SHA-256-Abdruck**, in einer eigenen
-          Datei im lokalen Anwendungsdatenverzeichnis (`%LOCALAPPDATA%\Takt\`
+          Datei im lokalen Anwendungsdatenverzeichnis (`%LOCALAPPDATA%\SuperTakt\Daten\`
           beziehungsweise `~/.local/share/takt/`, E-018), Verzeichnis `0700`,
           Datei `0600`. Nicht in der Datenbank, nicht im Roaming-Profil, nicht
           im Repository. Wer die Datei liest, hält einen Abdruck in der Hand.
@@ -4881,6 +5562,60 @@ components:
             Anzeigename aus der E-Mail (A-A-78).
         base64: { type: string, description: Dateibytes in Base64-Kodierung — höchstens 25 MiB dekodiert. }
 
+    EncryptedDataArchive:
+      type: object
+      required: [format, version, sealed]
+      properties:
+        format: { type: string, const: supertakt-encrypted-archive }
+        version: { type: integer, const: 1 }
+        sealed:
+          type: string
+          description: Base64 der Hülle (`TAKTENC`, AES-256-GCM, an den Datenschlüssel gebunden).
+
+    BackupStatus:
+      type: object
+      required: [available, keepDaily, keepWeekly, keepMonthly, warnAfterDays, extraDirectory, localVerifiedAt, localError, extraVerifiedAt, extraError, warnings, backups]
+      properties:
+        available: { type: boolean, description: 'false in Prüfpfaden ohne Datenordner.' }
+        keepDaily: { type: integer }
+        keepWeekly: { type: integer }
+        keepMonthly: { type: integer }
+        warnAfterDays: { type: integer }
+        extraDirectory: { type: [string, 'null'] }
+        localVerifiedAt: { type: [string, 'null'], description: 'Zeitpunkt der letzten geprüften Sicherung im Ordner Sicherungen.' }
+        localError: { type: [string, 'null'], description: 'Satz zum letzten Fehlschlag, ohne Pfad.' }
+        extraVerifiedAt: { type: [string, 'null'] }
+        extraError: { type: [string, 'null'] }
+        warnings:
+          type: array
+          items: { type: string, enum: [never, local-failed, local-overdue, extra-failed] }
+        backups:
+          type: array
+          items:
+            type: object
+            required: [name, takenAt, bytes]
+            properties:
+              name: { type: string }
+              takenAt: { type: string }
+              bytes: { type: integer }
+
+    DataProtectionStatus:
+      type: object
+      required: [encrypted, passwordSet, keystoreAvailable, recoveryPresent, recoveryConfirmed, recoveryPending]
+      properties:
+        encrypted: { type: boolean }
+        passwordSet: { type: boolean }
+        keystoreAvailable: { type: boolean }
+        recoveryPresent: { type: boolean }
+        recoveryConfirmed: { type: boolean }
+        recoveryPending: { type: boolean }
+
+    RecoveryKeyShown:
+      type: object
+      required: [recoveryKey]
+      properties:
+        recoveryKey: { type: string, description: 'Zum Aufschreiben, in Vierergruppen. Nicht protokollieren.' }
+
     DataArchive:
       type: object
       required: [format, schemaVersion, createdAt, generator, data, warnings]
@@ -4888,9 +5623,12 @@ components:
         format: { type: string, const: de.supertakt.data-archive }
         schemaVersion:
           type: integer
-          const: 13
+          const: 16
           description: |
-            Always written as version 12; versions 1 to 12 are read. Version 6 is
+            Version 16 (REQ-041, A-6.10) allows `todo_id: null` in `time_entry`
+            and `timer_idle` (time without a todo); versions 1 to 16 are read.
+            Always written as the current version; the lines below describe
+            the versions up to 12. Version 6 is
             the first with `data.files`; version 11 adds `version_check_enabled`
             and `ui_language`; version 12 adds `motion_intensity` to `app_setting`
             (older archives use subtle motion).
@@ -5125,13 +5863,139 @@ components:
 
     TodoPriority:
       type: object
-      required: [id, name, weight, createdAt, updatedAt]
+      required: [id, name, weight, color, createdAt, updatedAt]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string, minLength: 1, maxLength: 120 }
         weight: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+        color: { $ref: '#/components/schemas/PriorityColor' }
         createdAt: { $ref: '#/components/schemas/Timestamp' }
         updatedAt: { $ref: '#/components/schemas/Timestamp' }
+    TagColorInput:
+      description: |
+        Farbe eines Tags beim Anlegen oder Ändern (REQ-039, T5). Ein Schlüssel der Palette wird so gespeichert.
+        Fehlt die Angabe oder ist sie `null`, wählt der Dienst beim **Anlegen** zufällig eine Farbe (bevorzugt eine
+        der bei Tags am seltensten vergebenen) und ändert beim **Ändern** nichts. Jeder andere Text (ein älterer
+        Client schickt `#rrggbb`) wird **nicht abgewiesen**, sondern dem Farbton nach auf einen Schlüssel
+        abgebildet (`docs/datenmodell.md`, „Tag-Farbe“); Farbloses und Unlesbares bekommt — beim Anlegen wie beim
+        Ändern — eine zufällige, am seltensten vergebene Farbe der Palette. Nichts wird verworfen.
+      anyOf:
+        - { $ref: '#/components/schemas/PriorityColor' }
+        - { type: string, maxLength: 64 }
+        - { type: 'null' }
+    PriorityColor:
+      type: string
+      enum: [blue, teal, green, ochre, orange, red, magenta, purple]
+      description: |
+        Schlüssel einer festen Farbpalette (REQ-038, P1/P2; auch die Tag-Farbe, REQ-039). Gespeichert wird der
+        Schlüssel, nie ein Farbwert: Die Oberfläche löst ihn je Modus und Theme
+        über die Token `--prio-*` auf, damit die Farbe in hell und dunkel lesbar
+        bleibt.
+    DropAction:
+      type: object
+      description: |
+        Was beim Hineinziehen einer Karte in diese Spalte geschieht (REQ-038, D1).
+        Ohne jede Wirkung (`statusId` `null`, beide Tag-Listen leer, `completion`
+        `keep`) ist die Spalte kein Ablageziel.
+      required: [statusId, addTagIds, removeTagIds, completion]
+      properties:
+        statusId:
+          oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+          description: Genau ein Status, der gesetzt wird, oder `null` (Status bleibt).
+        addTagIds:
+          type: array
+          maxItems: 200
+          items: { $ref: '#/components/schemas/Id' }
+        removeTagIds:
+          type: array
+          maxItems: 200
+          items: { $ref: '#/components/schemas/Id' }
+        completion:
+          type: string
+          enum: [keep, set, clear]
+          description: Erledigt unverändert lassen, setzen oder aufheben.
+    DropActionWrite:
+      type: object
+      additionalProperties: false
+      description: Jedes Feld weglassbar; was fehlt, ist neutral. Dasselbe Tag in beiden Listen ist ein Widerspruch (422).
+      properties:
+        statusId:
+          oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+          default: null
+        addTagIds:
+          type: array
+          maxItems: 200
+          default: []
+          items: { $ref: '#/components/schemas/Id' }
+        removeTagIds:
+          type: array
+          maxItems: 200
+          default: []
+          items: { $ref: '#/components/schemas/Id' }
+        completion:
+          type: string
+          enum: [keep, set, clear]
+          default: keep
+    DropFault:
+      type: object
+      description: |
+        Ein Befund zu D8: Die Ablage-Aktion kann die eigene Spaltenregel absehbar
+        nicht erfüllen. Nur Hinweis, nie Sperre — Speichern bleibt möglich.
+      required: [code]
+      properties:
+        code:
+          type: string
+          enum: [requiredTagNotSet, statusExcluded, excludedTagAdded, completionContradiction]
+        tagIds: { type: array, items: { $ref: '#/components/schemas/Id' } }
+        mode: { type: string, enum: [any, all] }
+        statusId: { $ref: '#/components/schemas/Id' }
+        wants: { type: string, enum: [done, open] }
+    TodoDropWrite:
+      type: object
+      additionalProperties: false
+      required: [poolId]
+      properties:
+        poolId: { $ref: '#/components/schemas/Id' }
+    DropChanges:
+      type: object
+      required: [status, addedTagIds, removedTagIds, done]
+      properties:
+        status:
+          oneOf:
+            - type: object
+              required: [from, to]
+              properties:
+                from: { $ref: '#/components/schemas/Id' }
+                to: { $ref: '#/components/schemas/Id' }
+            - { type: 'null' }
+        addedTagIds: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/Id' } }
+        removedTagIds: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/Id' } }
+        done:
+          oneOf: [{ type: string, enum: [set, clear] }, { type: 'null' }]
+    TodoDropUndoWrite:
+      type: object
+      additionalProperties: false
+      required: [undoToken]
+      properties:
+        undoToken:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Opaque Referenz auf den serverseitig gespeicherten Snapshot dieser Ablage.
+    TodoDropResult:
+      type: object
+      required: [todo, undoToken, changed, changes, poolMovement]
+      properties:
+        todo: { $ref: '#/components/schemas/Todo' }
+        undoToken:
+          oneOf: [{ type: string }, { type: 'null' }]
+          description: Opaque Referenz für genau dieses erfolgreiche Ablegen; `null`, wenn keine Änderung stattfand oder das Undo abgeschlossen ist.
+        changed: { type: boolean }
+        changes: { $ref: '#/components/schemas/DropChanges' }
+        poolMovement:
+          oneOf:
+            - { $ref: '#/components/schemas/PoolMovement' }
+            - { type: 'null' }
     PriorityWrite:
       type: object
       additionalProperties: false
@@ -5139,6 +6003,12 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 120 }
         weight: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+        color:
+          allOf: [{ $ref: '#/components/schemas/PriorityColor' }]
+          description: |
+            Freiwillig. Beim Anlegen ohne Farbe wählt der Dienst eine zufällige der
+            Palette (ungenutzte zuerst) und speichert sie; beim Ändern ohne Farbe
+            bleibt die Farbe (REQ-038, P2).
     Todo:
       type: object
       description: |
@@ -5485,7 +6355,7 @@ components:
                 geprüft am **zerlegten** Schema und nicht an einem Präfix der
                 Rohfassung (A-A-2). Zusätzlich: Wirt vorhanden und nicht leer,
                 **keine** Zugangsdaten im Wirtsteil
-                (`https://evil.example@gutartig.example/` liest sich wie ein
+                (`https://***@gutartig.example/` liest sich wie ein
                 anderer Wirt, als es ansteuert), keine Steuer- und
                 Richtungszeichen, kein `U+200B` und kein `U+FEFF` (A-A-14 — der
                 Zerleger entfernt sie stillschweigend und läßt damit Anzeige
@@ -5609,14 +6479,24 @@ components:
 
     Tag:
       type: object
-      required: [id, folderId, name, color, createdAt, updatedAt]
+      required: [id, folderId, name, color, legacyColor, createdAt, updatedAt]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         folderId:
           oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
           description: '`null` bedeutet Wurzelebene.'
         name: { type: string, minLength: 1, maxLength: 200 }
-        color: { $ref: '#/components/schemas/Color' }
+        color:
+          description: |
+            Schlüssel der Palette (REQ-039) — nach dem Update eines Bestands **nie** `null` und nie ein
+            Hexwert. Die Oberfläche löst ihn über die Token `--prio-*` auf. Die Ausnahme ist ein Tag, dessen
+            Zeile an der Anwendung vorbei geschrieben wurde: dann `null`.
+          oneOf: [{ $ref: '#/components/schemas/PriorityColor' }, { type: 'null' }]
+        legacyColor:
+          description: |
+            Der Farbwert vor der Migration 0035 (z. B. `#E01B24`), solange `color` noch dem Ergebnis der
+            Abbildung nach Farbton entspricht; sonst `null`. Nur zur Anzeige im Dialog „Tag bearbeiten“.
+          oneOf: [{ type: string, maxLength: 64 }, { type: 'null' }]
         createdAt: { $ref: '#/components/schemas/Timestamp' }
         updatedAt: { $ref: '#/components/schemas/Timestamp' }
 
@@ -5743,7 +6623,7 @@ components:
         **Was der Aufrufer nicht selbst ausrechnen kann**, ist die Auflösung
         der Ordner. Sie steht in `PoolWithResolution`, und die Antworten, die
         eine Regel anzeigen, liefern genau diese Gestalt.
-      required: [id, name, matchMode, includeSubfolders, placement, position, rule, excludedTags, statusIds, completion, exportState, createdAt, updatedAt]
+      required: [id, name, matchMode, includeSubfolders, placement, position, rule, excludedTags, statusIds, completion, exportState, dropAction, createdAt, updatedAt]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         name: { type: string, minLength: 1, maxLength: 200 }
@@ -5763,6 +6643,7 @@ components:
           description: |
             Bei Termen der Art `folder` zählen auch die Tags der Unterordner,
             beliebig tief. Gilt für **beide** Taglisten.
+        dropAction: { $ref: '#/components/schemas/DropAction' }
         placement: { $ref: '#/components/schemas/PoolPlacement' }
         position:
           type: integer
@@ -6114,8 +6995,12 @@ components:
       allOf:
         - $ref: '#/components/schemas/Pool'
         - type: object
-          required: [requiredTags, resolved]
+          required: [requiredTags, resolved, dropFaults]
           properties:
+            dropFaults:
+              type: array
+              items: { $ref: '#/components/schemas/DropFault' }
+              description: Befunde zu D8 (REQ-038). Leer, wenn die Ablage-Aktion ihre Regel erfüllen kann oder fehlt.
             requiredTags:
               type: array
               items: { $ref: '#/components/schemas/PoolRuleTerm' }
@@ -6192,6 +7077,9 @@ components:
         exportState:
           allOf: [{ $ref: '#/components/schemas/PoolExportFilter' }]
           default: any
+        dropAction:
+          allOf: [{ $ref: '#/components/schemas/DropActionWrite' }]
+          description: Ablage-Aktion (REQ-038). Fehlt sie, ist die Spalte kein Ablageziel.
 
     PoolUpdate:
       type: object
@@ -6235,6 +7123,9 @@ components:
           items: { $ref: '#/components/schemas/Id' }
         completion: { $ref: '#/components/schemas/PoolCompletionFilter' }
         exportState: { $ref: '#/components/schemas/PoolExportFilter' }
+        dropAction:
+          allOf: [{ $ref: '#/components/schemas/DropActionWrite' }]
+          description: Ablage-Aktion (REQ-038). Fehlt sie, bleibt sie, wie sie ist.
 
     Board:
       type: object
@@ -6248,7 +7139,7 @@ components:
         columns:
           type: array
           items: { $ref: '#/components/schemas/BoardColumn' }
-          description: In der Reihenfolge von `position`. Leer heißt: keine Spalte eingerichtet.
+          description: 'In der Reihenfolge von `position`. Leer heißt: keine Spalte eingerichtet.'
         appearances:
           type: array
           items: { $ref: '#/components/schemas/BoardAppearance' }
@@ -6443,7 +7334,13 @@ components:
       required: [id, todoId, startedAt, note, source]
       properties:
         id: { $ref: '#/components/schemas/Id' }
-        todoId: { $ref: '#/components/schemas/Id' }
+        todoId:
+          oneOf:
+            - { $ref: '#/components/schemas/Id' }
+            - { type: 'null' }
+          description: |
+            `null`: der Timer läuft ohne Aufgabe (A-6.10). Er bekommt sein Todo
+            später über `POST /timer/assign` oder beim Stoppen.
         startedAt: { $ref: '#/components/schemas/Timestamp' }
         note:
           type: string
@@ -6451,6 +7348,43 @@ components:
             Die Leistung (A-7.3), soweit beim Start schon bekannt. In aller
             Regel leer; sie entsteht beim Stoppen.
         source: { type: string, const: timer }
+
+    UnassignedTimeEntry:
+      type: object
+      description: |
+        Abgeschlossene Zeit **ohne Aufgabe** (A-6.10, „Nicht zugeordnet"). Eigener
+        Typ statt einer `TimeEntry` mit leerem `todoId`: Sie hat keinen
+        Exportstatus und wird nie exportiert. Zuweisen geht über
+        `POST /time-entries/unassigned/{timeEntryId}/assign`.
+      required: [id, todoId, startedAt, endedAt, durationSeconds, note, source, createdAt, updatedAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        todoId: { type: 'null' }
+        startedAt: { $ref: '#/components/schemas/Timestamp' }
+        endedAt: { $ref: '#/components/schemas/Timestamp' }
+        durationSeconds: { type: integer, minimum: 1 }
+        note: { type: string, description: 'Die Leistung, falls beim Stoppen eine erfasst wurde.' }
+        source: { type: string, enum: [timer, manual] }
+        createdAt: { $ref: '#/components/schemas/Timestamp' }
+        updatedAt: { $ref: '#/components/schemas/Timestamp' }
+
+    AssignmentTargetFields:
+      type: object
+      description: |
+        Ein Ziel (A-6.10, Z6): **genau eines** von `todoId` und `newTodo`. Ein neues
+        Todo entsteht in derselben Transaktion wie die Zuweisung — scheitert sie,
+        bleibt auch das Todo weg. Titel und optionale Call-Nummer genügen; die
+        übrigen Felder bleiben für später.
+      properties:
+        todoId: { $ref: '#/components/schemas/Id' }
+        newTodo:
+          type: object
+          additionalProperties: false
+          required: [title]
+          properties:
+            title: { type: string, minLength: 1 }
+            callNumber:
+              oneOf: [{ type: string, maxLength: 64 }, { type: 'null' }]
 
     RunningTimerView:
       type: object
@@ -7466,14 +8400,16 @@ components:
             required: [id, todoId, startedAt, returnedAt, note]
             properties:
               id: { $ref: '#/components/schemas/Id' }
-              todoId: { $ref: '#/components/schemas/Id' }
+              todoId:
+                oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
               startedAt: { $ref: '#/components/schemas/Timestamp' }
               returnedAt: { $ref: '#/components/schemas/Timestamp' }
               note: { type: string }
         id:
           $ref: '#/components/schemas/Id'
         todoId:
-          $ref: '#/components/schemas/Id'
+          oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
+          description: '`null`: der Timer läuft ohne Aufgabe (A-6.10).'
         todoTitle:
           type: string
         note:

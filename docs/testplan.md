@@ -1131,7 +1131,7 @@ Laufs aktiven Rundungsmodus. Die beiden Läufe aus Schritt 1 und 3 unterscheiden
 diesem Feld; ein späterer Wechsel des Einstellungswerts ändert die bereits protokollierten
 früheren Läufe nicht rückwirkend.
 
-### TP-EXPORT-10 — Ablageorte unter dem lokalen Datenverzeichnis, nicht unter Roaming (E-018)
+### TP-EXPORT-10 — Datenbank unter dem lokalen Datenverzeichnis, nicht unter Roaming; kein Vorgabe-Exportordner (E-018)
 **Anforderungen:** E-018, R-13
 **Ebene:** End-to-End
 **Vorbedingung:** Frische Installation ohne bestehende Konfiguration. Testumgebung mit
@@ -1142,12 +1142,16 @@ Pfad-Konstante, was die eigentliche Zusicherung (wo das Betriebssystem tatsächl
 nicht abdeckt.
 **Schritte:**
 1. Anwendung/Sidecar erstmalig starten, tatsächlichen Pfad der erzeugten SQLite-Datei ermitteln.
-2. Vorgabewert des Exportordners in den Einstellungen (S-09) ablesen, ohne ihn manuell gesetzt zu
-   haben.
-**Erwartetes Ergebnis:** Die SQLite-Datei liegt unter `%LOCALAPPDATA%\Takt\` (Windows) bzw.
-`~/.local/share/takt/` (Linux), nicht unter `%APPDATA%` oder einem vergleichbaren
-Roaming-Pfad. Die Vorgabe des Exportordners liegt ebenfalls dort, nicht unter Desktop oder
-Dokumente (beide potenziell OneDrive-umgeleitet).
+2. Exportordner in den Einstellungen (S-09) ablesen, ohne ihn manuell gesetzt zu haben
+   (`app_setting.export_directory` ist nach der Anlage `NULL`, Migration 0002).
+3. Ohne gewählten Exportordner einen Export auslösen.
+**Erwartetes Ergebnis:** Die SQLite-Datei liegt unter `%LOCALAPPDATA%\SuperTakt\Daten\` (Windows) bzw.
+`~/.local/share/supertakt/` (Linux), nicht unter `%APPDATA%` oder einem vergleichbaren
+Roaming-Pfad. Einen Vorgabe-Exportordner gibt es nicht: Das Feld ist leer (`not_set`), SuperTakt
+setzt weder einen Ordner unter dem Datenverzeichnis noch unter Desktop oder Dokumente (beide
+potenziell OneDrive-umgeleitet). Der Export in Schritt 3 bricht mit „Es ist kein Exportordner
+eingestellt" (`export_directory_missing`) ab und schreibt keine Datei; die Ordnerwahl bleibt dem
+Nutzer überlassen.
 
 ---
 
@@ -1857,7 +1861,7 @@ kein Dialog ausgelöst.
   offene Frage mehr, sondern eine getroffene Festlegung, die hier nur deshalb erwähnt wird, weil
   sie auf den ersten Blick wie eine Lücke aussehen könnte.
 - **Nicht ausführbar ohne laufende Anwendung, ausdrücklich benannt statt stillschweigend
-  angenommen:** `TP-EXPORT-10` (Ablageorte unter `%LOCALAPPDATA%`/`~/.local/share/takt/`) braucht
+  angenommen:** `TP-EXPORT-10` (Ort der Datenbank unter `%LOCALAPPDATA%\SuperTakt\Daten\`/`~/.local/share/supertakt/` und leerer Exportordner) braucht
   einen tatsächlich laufenden Tauri-Prozess bzw. Sidecar aus T-008; ein reiner Unit-Mock auf eine
   Pfad-Konstante würde nicht prüfen, wo das Betriebssystem tatsächlich schreibt. `TP-ADDIN-13`
   (Token in `localStorage`, nicht in `roamingSettings`) braucht mindestens ein Testdouble für
@@ -5388,11 +5392,11 @@ nachbilden — dieselbe Grenze wie beim Bedrohungsmodell zu diesem Befund).
 
 | ID | Vorbedingung | Schritt | Erwartung |
 |---|---|---|---|
-| TP-A28-36 | Dienst meldet `file_permissions_wide` beim Start | Einstellungen → Arbeitsplatz öffnen | Warnung erscheint **innerhalb** des Fakts „Der Bestand liegt in", direkt unter dem Pfad — nicht als eigene Kachel, kein Pfad und kein Dateiname im Warntext selbst (AK-6.1, AK-6.3) |
+| TP-A28-36 | Dienst meldet `file_permissions_wide` beim Start | Einstellungen → Daten → Karte „Datenordner“ ansehen (seit REQ-032 nicht mehr unter „Arbeitsplatz“) | Warnung erscheint **innerhalb** des Fakts „Der Bestand liegt in", direkt unter dem Pfad — nicht als eigene Kachel, kein Pfad und kein Dateiname im Warntext selbst (AK-6.1, AK-6.3) |
 | TP-A28-37 | wie oben | Liste „Sicherheitsmeldungen" ansehen | Der Befund erscheint dort **nicht** mehr als eigene Zeile — genau eine Stelle zeigt ihn (AK-6.2) |
-| TP-A28-38 | Dienst meldet den Befund **nicht** | Einstellungen → Arbeitsplatz öffnen | Keine Warnung, kein leerer Platzhalter (A-28.8 wörtlich) |
+| TP-A28-38 | Dienst meldet den Befund **nicht** | Einstellungen → Daten → Karte „Datenordner“ ansehen (seit REQ-032 nicht mehr unter „Arbeitsplatz“) | Keine Warnung, kein leerer Platzhalter (A-28.8 wörtlich) |
 | TP-A28-39 | Windows-ACL-Lage, nicht meßbar (`main.ts` liefert keinen Befund, weil er dort nicht ermittelbar ist) | wie oben | Ebenfalls keine Warnung — „nicht meßbar" ist kein Befund, keine Behauptung ins Leere (Zustandstabelle §6.3) |
-| TP-A28-40 | Sicherheitsmeldungen lassen sich nicht laden (Dienstfehler) | Einstellungen → Arbeitsplatz öffnen | Der Fakt-Block zeigt weder Warnung noch Behauptung; die Karte „Sicherheitsmeldungen" zeigt ihren bestehenden Fehler mit Wiederholen-Knopf (§6.3 letzte Zeile) |
+| TP-A28-40 | Sicherheitsmeldungen lassen sich nicht laden (Dienstfehler) | Einstellungen → Daten → Karte „Datenordner“ ansehen (seit REQ-032 nicht mehr unter „Arbeitsplatz“) | Der Fakt-Block zeigt weder Warnung noch Behauptung; die Karte „Sicherheitsmeldungen" zeigt ihren bestehenden Fehler mit Wiederholen-Knopf (§6.3 letzte Zeile) |
 
 ### 36.7 C-22 — Globale Suche mit Herkunft, keine Textausschnitte (T-393, K-1 bis K-17)
 
@@ -5456,3 +5460,34 @@ den Vite-Entwicklungsserver. Stirbt einer der beiden mitten im Lauf, gilt
 der betroffene Fall nach der Regel aus `CLAUDE.md` („Dienst stirbt im Lauf") als **nicht
 gelaufen** — weder rot noch grün —, und der Ausführungsbericht muss das ausdrücklich benennen,
 nicht stillschweigend als Fehlschlag zählen.
+
+## 37. Wiederkehrende, verschlüsselte Sicherungen (REQ-028)
+
+**Ebene:** Vitest (Dienst, Speicher), Nachweispfad `proof:openapi`/`proof:callers`/`proof:migrations`; die Fälle mit echtem Windows
+(UNC, Laufwerksbuchstabe, USB) sind **nur von Hand** prüfbar und hier mit „Hand“ gekennzeichnet.
+
+| ID | Anforderung | Prüfung | Beleg |
+|---|---|---|---|
+| TP-BAK-01 | A1, A3, A4 | Sicherung ist eine `supertakt-encrypted-archive`-Datei mit sortierbarem Namen im Ordner `Sicherungen`; kein Klartext | `apps/local-api/test/usecases/backup.test.ts` „legt eine verschlüsselte, geprüfte Archivdatei …“ |
+| TP-BAK-02 | A4, Q4 | Abbruch mitten im Schreiben: nur `.tmp`, zählt nicht, nächster Lauf räumt auf, fremde `.tmp` bleibt | `backup.test.ts` „Abbruch mitten im Schreiben …“, `packages/storage/test/backup-files.test.ts` |
+| TP-BAK-03 | A4, Q4 | Volle Platte (ENOSPC): Fehlschlag, Satz ohne Pfad, vorhandene Sicherungen bleiben, danach gelingt der Lauf | `backup.test.ts` „volle Platte …“ |
+| TP-BAK-04 | A4 | Nicht prüfbare Datei wird verworfen und zählt nicht | `backup.test.ts` „… nicht prüfen lässt …“ |
+| TP-BAK-05 | A5, Q4 | Aufbewahrung: je Tag/Woche/Monat die jüngste; Monatsgrenze; Jahreswechsel (ISO-Woche); Zeitumstellung Herbst (25 h) und Frühjahr (23 h) | `backup-retention.test.ts` |
+| TP-BAK-06 | A5, C2 | Nur eigene Dateien (Name + Formatkennung) werden gelöscht; die jüngste nie; Bestehendes bleibt unverändert | `backup.test.ts` „löscht nur eigene Dateien …“ |
+| TP-BAK-07 | A2 | Erster Lauf des Kalendertags in der Zeitzone des Benutzers, Nachholen nach Ausfall, Wartezeit nach Fehlschlag | `backup.test.ts` „Auslöser“ |
+| TP-BAK-08 | A2 | Beenden: Sicherung höchstens 3 s (`QUIT_BACKUP_MAX_MS` < `QUIT_GRACE_MS`); entfällt, wenn vor <10 min eine gelang | `apps/web/test/backup-quit.test.ts`, `backup.test.ts` „beim Beenden …“ |
+| TP-BAK-18 | A2 | Fensterkreuz und Menü gehen einen Weg: Oberfläche bestätigt, sichert (begrenzt), beendet; Sicherung gescheitert/hängend hält nicht auf; Beenden gescheitert → Anforderung zurückgenommen; doppelte Anforderung läuft einmal | `apps/web/test/quit-request.test.ts` |
+| TP-BAK-19 | A2 | Hülle: ohne Dienst sofort schließen; unbestätigt → Notbremse nach 3 s; bestätigt → zweites Kreuz erst nach 10 s Machtwort; Abbruch setzt zurück; Menü nutzt `quit::begin` | `cargo test --lib` `quit::tests::*` |
+| TP-BAK-20 | A2 | Datenumzug Takt → SuperTakt\Daten: alter Ordner erst nach geprüfter Sicherung entfernt; Sicherung scheitert → alter Ordner bleibt | `backup.test.ts` „Datenumzug …“, `data-protection-at-rest.test.ts` „REQ-028 …“, `data-folder.test.ts` „finishDataFolderMigration …“ |
+| TP-BAK-23 | A2 | Datenumzug: nach Schreiben und Schema-Änderung im neuen Ordner startet SuperTakt weiter (zwei Neustarts, alter Ordner erhalten), der Abschluss entfernt den alten Ordner nur bei unverändertem Inhalt (`record.source`); nie `migration_not_verified` durch bloße Arbeit | `data-folder.test.ts` „REQ-028: Arbeit im neuen Ordner …“, „… alte Ordner verändert …“, „… auf Lesbarkeit geprüft …“; `data-protection-at-rest.test.ts` „REQ-028: nach Arbeit und Schema-Änderung …“ |
+| TP-BAK-21 | A3, C2 | Zwei Läufe in derselben Sekunde: zwei Namen; vorhandene Datei (auch am zweiten Ort) nie überschrieben; leerer Platzhalter zählt nicht | `backup.test.ts` „Eindeutige Namen …“, `backup-files.test.ts` „Namen vergeben …“ |
+| TP-BAK-22 | A7 | Vorab-Sicherung beim Wiederherstellen nicht abschaltbar: `skipSafetyBackup` → 422; Sicherung scheitert → 409, nichts verändert; ohne Datenschlüssel keine Wiederherstellung | `backup.test.ts` „Wiederherstellen“ |
+| TP-BAK-09 | A6, B3 | Warnung: nie / fehlgeschlagen / überfällig / zweiter Ort; Meldungen ohne Pfad | `backup.test.ts` „Status und Warnung“, „Keine Geheimnisse …“ |
+| TP-BAK-10 | A7 | Wiederherstellen aus Liste; vorher Sicherung des aktuellen Stands; scheitert sie, bleibt alles unverändert (nicht abschaltbar); fremder Bestand verlangt den Wiederherstellungsschlüssel; Pfad-Namen abgewiesen | `backup.test.ts` „Wiederherstellen“ |
+| TP-BAK-11 | B1–B3 | Zusätzlicher Ort: Kopie + Prüfung, Aufbewahrung nur eigener Dateien, nicht erreichbar → Warnung + Nachholen, verfälschte Kopie verworfen, Pfadformen `D:\…`, `\\server\freigabe\…`, `E:/…`, relative und eigener Ordner abgewiesen | `backup.test.ts` „Zusätzliches Ziel“ |
+| TP-BAK-12 | Q3 | Der Ordner `Sicherungen` bleibt bei Datenumzug und weiterem Lauf unangetastet | `packages/storage/test/data-folder.test.ts` „REQ-028 Q3 …“ |
+| TP-BAK-13 | Einstellungen | Migration 0032: Vorgaben 7/4/12/3, Wertebereiche, Stand setzen/löschen | `packages/storage/test/backup-files.test.ts` |
+| TP-BAK-14 | A2 | Vor jedem Import (Archiv, Todoist, Super Productivity) eine Sicherung; Durchlauf in `service-scenario.mjs` deckt alle neuen Operationen ab | `proof:openapi`, `proof:callers` |
+| TP-BAK-15 (Hand) | B1, Q4 | Echter USB-Stick/UNC-Freigabe: Ordner wählen, Sicherung kopiert; Stick abziehen → Warnung, lokale Sicherung läuft; wieder einstecken → nächster Lauf holt nach | nicht automatisiert |
+| TP-BAK-16 (Hand) | C1 | Mit Kopia oder restic den Ordner `Sicherungen` sichern, zurückholen, in SuperTakt einspielen | nicht automatisiert |
+| TP-BAK-17 (Hand) | A2 | Beenden mit großem Bestand: „Takt beenden“ bleibt innerhalb der Frist von 5 s; nächster Start holt die Sicherung nach | nicht automatisiert |

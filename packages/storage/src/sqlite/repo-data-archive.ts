@@ -21,10 +21,13 @@ interface TableDefinition {
 }
 
 const TABLES: Readonly<Record<DataArchiveTable, TableDefinition>> = Object.freeze({
-  todo_priority: { columns: ['id', 'name', 'weight', 'created_at', 'updated_at'], orderBy: 'weight DESC, id' },
+  todo_priority: { columns: ['id', 'name', 'weight', 'color', 'created_at', 'updated_at'], orderBy: 'weight DESC, id' },
   todo_status: { columns: ['id', 'name', 'position', 'is_default', 'color', 'created_at', 'updated_at'], orderBy: 'position, id' },
   tag_folder: { columns: ['id', 'parent_id', 'name', 'created_at', 'updated_at'], orderBy: 'created_at, id' },
   tag: { columns: ['id', 'folder_id', 'name', 'color', 'created_at', 'updated_at', 'name_key'], orderBy: 'created_at, id' },
+  // REQ-039, Fassung 15: Protokoll der Tag-Farb-Migration (alter Wert, Grund, neuer Schlüssel). Ältere Archive führen es nicht;
+  // beim Einlesen wird es aus der Abbildungsregel erzeugt.
+  tag_color_migration: { columns: ['tag_id', 'old_value', 'reason', 'new_color', 'distributed'], orderBy: 'tag_id' },
   todo: { columns: ['id', 'title', 'call_number', 'status_id', 'completed_at', 'created_at', 'updated_at', 'due_date', 'due_time', 'estimate_minutes', 'no_export', 'no_evidence', 'priority_id'], orderBy: 'created_at, id' },
   todo_mail: { columns: ['todo_id', 'identity', 'metadata', 'received_at', 'created_at'], orderBy: 'todo_id, identity' },
   addin_mail_receipt: { columns: ['request_key', 'fingerprint', 'todo_id', 'response'], orderBy: 'request_key' },
@@ -50,6 +53,9 @@ const TABLES: Readonly<Record<DataArchiveTable, TableDefinition>> = Object.freez
   todo_attachment: { columns: ['id', 'todo_id', 'kind', 'title', 'target', 'position', 'created_at', 'origin', 'origin_sender', 'display_name', 'rebuilt'], orderBy: 'todo_id, position, id' },
   pool: { columns: ['id', 'name', 'match_mode', 'include_subfolders', 'position', 'created_at', 'updated_at', 'placement', 'completion', 'export_state'], orderBy: 'position, id' },
   pool_rule: { columns: ['pool_id', 'role', 'tag_id', 'folder_id', 'status_id'], orderBy: 'pool_id, role, tag_id, folder_id, status_id' },
+  // REQ-038, Fassung 14: Ablage-Aktion je Spalte. Ältere Archive führen beide Tabellen nicht (= keine Aktion).
+  pool_drop_action: { columns: ['pool_id', 'status_id', 'completion'], orderBy: 'pool_id' },
+  pool_drop_tag: { columns: ['pool_id', 'role', 'tag_id'], orderBy: 'pool_id, role, tag_id' },
   default_tag: { columns: ['tag_id', 'position', 'created_at'], orderBy: 'position, tag_id' },
   export_template: { columns: ['id', 'name', 'is_builtin', 'definition', 'created_at', 'updated_at'], orderBy: 'created_at, id' },
   export_run: { columns: ['id', 'template_id', 'template_snapshot', 'file_path', 'file_sha256', 'byte_size', 'entry_count', 'total_quarters', 'rounding_mode', 'windows_user', 'created_at'], orderBy: 'created_at, id' },
@@ -94,8 +100,8 @@ const TABLES: Readonly<Record<DataArchiveTable, TableDefinition>> = Object.freez
 });
 
 const INSERT_ORDER: readonly DataArchiveTable[] = [
-  'todo_status', 'todo_priority', 'tag_folder', 'tag', 'todo_attachment_kind', 'todo', 'todo_note', 'todo_mail', 'addin_mail_receipt',
-  'todo_tag', 'time_entry', 'timer_heartbeat', 'timer_idle', 'todo_attachment', 'pool', 'pool_rule',
+  'todo_status', 'todo_priority', 'tag_folder', 'tag', 'tag_color_migration', 'todo_attachment_kind', 'todo', 'todo_note', 'todo_mail', 'addin_mail_receipt',
+  'todo_tag', 'time_entry', 'timer_heartbeat', 'timer_idle', 'todo_attachment', 'pool', 'pool_rule', 'pool_drop_action', 'pool_drop_tag',
   'default_tag', 'export_template', 'export_run', 'export_run_group',
   'export_run_entry', 'export_audit', 'app_setting',
 ];

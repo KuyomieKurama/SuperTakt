@@ -58,9 +58,10 @@
  * Stelle. Neu ist hier allein, **wer fragt**.
  */
 
-import { err, exceedsMaximumDuration, exceedsMaximumSeconds, isExactTimestamp, ok, planIdlePeriods, taktError, witnessedIdleEnd, type IdleAllocation, type Result, type TaktError, type TimeEntryId, type Timestamp } from '@takt/domain';
+import { err, exceedsMaximumDuration, exceedsMaximumSeconds, isExactTimestamp, ok, planIdlePeriods, taktError, witnessedIdleEnd, type IdleAllocation, type Result, type TaktError, type TimeEntryId, type Timestamp, type TodoId } from '@takt/domain';
 import type { IdleSession, UnitOfWork } from '@takt/storage';
 import { now, type AppContext, type UseCaseResult } from '../../context.ts';
+import { checkTargets, resolveTarget } from './assignment.ts';
 import { bookingEndOf, foundAtServiceStart } from './timer.ts';
 
 export interface IdleView extends IdleSession { readonly todoTitle: string }
@@ -68,6 +69,7 @@ export interface IdleView extends IdleSession { readonly todoTitle: string }
 async function view(unit: UnitOfWork): Promise<IdleView | null> {
   const pending = await unit.idle.pending();
   if (pending === null) return null;
+  if (pending.todoId === null) return { ...pending, todoTitle: '' };
   const todo = await unit.todos.load(pending.todoId);
   return { ...pending, todoTitle: todo?.title ?? 'Nicht mehr vorhandene Aufgabe' };
 }
@@ -199,8 +201,23 @@ export function returnFromIdle(context: AppContext, id: TimeEntryId, returnedAt?
 }
 
 export interface IdleResolution { recordedSeconds: number; breakSeconds: number; resumed: boolean; alreadyResolved: boolean }
-export function resolveIdle(context: AppContext, input: { id: TimeEntryId; allocations: readonly IdleAllocation[]; resume: boolean }): Promise<UseCaseResult<IdleResolution>> {
+/**
+ * One section of the allocation (A-24.4): a todo, a pause (`todoId: null`) or a **new** todo that is created
+ * together with the booking (REQ-051). Title and call number are checked exactly as in `assignment.ts`.
+ */
+export type IdleAllocationRequest =
+  | IdleAllocation
+  | { readonly newTodo: { readonly title: string; readonly callNumber: string | null }; readonly seconds: number; readonly note: string };
+
+/** Marks a new todo while the periods are planned; one section may span several idle periods but is one todo. */
+const NEW_TODO_PREFIX = 'new-todo:';
+export function resolveIdle(context: AppContext, input: { id: TimeEntryId; allocations: readonly IdleAllocationRequest[]; resume: boolean }): Promise<UseCaseResult<IdleResolution>> {
   const timestamp = now(context);
+  // Pure, before the transaction: an unusable call number opens nothing (as in `assignment.ts`).
+  const checked = checkTargets(input.allocations.flatMap(part => 'newTodo' in part ? [{ newTodo: part.newTodo }] : []));
+  if (!checked.ok) return Promise.resolve(err(checked.error));
+  const sections: readonly IdleAllocation[] = input.allocations.map((part, index) =>
+    'newTodo' in part ? { todoId: `${NEW_TODO_PREFIX}${String(index)}` as TodoId, seconds: part.seconds, note: part.note } : part);
   return transaction<IdleResolution>(context, async unit => {
     const pending = await unit.idle.pending();
     if (pending === null) return ok({ recordedSeconds: 0, breakSeconds: 0, resumed: false, alreadyResolved: true });
@@ -210,10 +227,10 @@ export function resolveIdle(context: AppContext, input: { id: TimeEntryId; alloc
     if (running === null || running.id !== pending.id) {
       return err(taktError('conflict', 'Der angehaltene Timer wurde inzwischen geändert. Bitte erneut prüfen.'));
     }
-    const planned = planIdlePeriods([...(pending.previousPeriods ?? []), pending], input.allocations);
+    const planned = planIdlePeriods([...(pending.previousPeriods ?? []), pending], sections);
     if (!planned.ok) return planned;
     // A-28.6, E-124 point 3: every worked section is a booking of at most 24 hours.
-    const tooLong = input.allocations.flatMap((part, index) =>
+    const tooLong = sections.flatMap((part, index) =>
       part.todoId !== null && exceedsMaximumSeconds(part.seconds)
         ? [{ field: `allocations.${index}.seconds`, code: 'time_entry_too_long', message: 'Ein Abschnitt dauert höchstens 24 Stunden.' }]
         : []);
@@ -222,7 +239,7 @@ export function resolveIdle(context: AppContext, input: { id: TimeEntryId; alloc
     }
     // Check every target before the first mutation; later errors still roll back.
     for (const part of planned.value) {
-      if (part.todoId !== null && await unit.todos.load(part.todoId) === null) return err(taktError('not_found', 'Eine ausgewählte Aufgabe gibt es nicht mehr.'));
+      if (part.todoId !== null && !part.todoId.startsWith(NEW_TODO_PREFIX) && await unit.todos.load(part.todoId) === null) return err(taktError('not_found', 'Eine ausgewählte Aufgabe gibt es nicht mehr.'));
     }
     // The timer row reserves the single-timer slot while the dialog is open.
     // Only this explicit resolve action turns its active portion into a booking.
@@ -235,9 +252,18 @@ export function resolveIdle(context: AppContext, input: { id: TimeEntryId; alloc
     requireSuccess(await unit.timer.stop('', pending.returnedAt));
     let recordedSeconds = 0;
     let breakSeconds = 0;
+    // A new todo is created at its first period, in this transaction: any throw below takes it back (A-24.5).
+    const created = new Map<string, TodoId>();
     for (const part of planned.value) {
       if (part.todoId === null) { breakSeconds += part.seconds; continue; }
-      requireSuccess(await unit.timeEntries.create({ todoId: part.todoId, startedAt: part.startedAt, endedAt: part.endedAt, note: part.note }, timestamp));
+      let todoId: TodoId = part.todoId;
+      if (part.todoId.startsWith(NEW_TODO_PREFIX)) {
+        const request = input.allocations[Number(part.todoId.slice(NEW_TODO_PREFIX.length))];
+        if (request === undefined || !('newTodo' in request)) throw new IdleWriteFailure(taktError('validation_error', 'Die Zuordnung ist ungültig.'));
+        todoId = created.get(part.todoId) ?? await resolveTarget(unit, { newTodo: request.newTodo }, timestamp);
+        created.set(part.todoId, todoId);
+      }
+      requireSuccess(await unit.timeEntries.create({ todoId, startedAt: part.startedAt, endedAt: part.endedAt, note: part.note }, timestamp));
       recordedSeconds += part.seconds;
     }
     await unit.idle.clear(pending.id);

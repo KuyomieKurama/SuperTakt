@@ -99,6 +99,19 @@ if (!existsSync(stagingDir) || !statSync(stagingDir).isDirectory() || !existsSyn
   process.exit(1);
 }
 
+// Vor dem Bau: liegt das Addon des verschlüsselnden Treibers bereit? (REQ-026)
+//
+// Ohne `native/better_sqlite3.node` neben der Programmdatei startet der Dienst nicht — und das Paket sieht vollständig aus.
+const nativeAddon = join(tauriDir, 'native', 'better_sqlite3.node');
+if (!existsSync(nativeAddon) || statSync(nativeAddon).size === 0) {
+  fail(
+    `Das Addon des verschlüsselnden Treibers liegt nicht bereit.\n\n` +
+      `Erwartet: ${relative(process.cwd(), nativeAddon)}\n\n` +
+      `Erzeugen mit:\n` +
+      `  pnpm --filter @takt/desktop sidecar\n`,
+  );
+}
+
 // Vor dem Bau: liegt die Lizenzbeilage bereit? (T-068, T-075)
 //
 // Dieselbe Sorte Prüfung wie beim Aufgabenbereich und aus demselben Grund: Das

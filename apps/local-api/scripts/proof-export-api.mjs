@@ -39,6 +39,16 @@ import { request } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { isolatedAppDataEnv } from './proof-appdata.mjs';
 
+/** Ein Schlüssel je Lauf des Prüfskripts: Neustarts auf demselben Ordner brauchen denselben Schlüssel. */
+const DATA_KEY_HEX = randomBytes(32).toString('hex');
+
+/** REQ-026: dritte und vierte Zeile des Starts — Datenschlüssel und Text der neuen Schlüsseldatei (Prüfstand, kein Schlüsselspeicher). */
+function startupKeyLines() {
+  const keys = JSON.stringify({ version: 1, wraps: [{ kind: 'os-keystore', service: 'SuperTakt', account: 'test' }], recovery: { confirmed: false } });
+  return `${DATA_KEY_HEX}\n${keys}\n`;
+}
+
+
 /**
  * Die Liste des Motors — **eingebunden, nicht abgeschrieben**.
  *
@@ -173,7 +183,7 @@ child.stdout.on('data', (chunk) => {
 });
 
 // Zwei Zeilen über denselben Kanal: Startgeheimnis, dann Benutzername (E-042).
-child.stdin.write(`${secret}\nt.beispiel\n`);
+child.stdin.write(`${secret}\nt.beispiel\n${startupKeyLines()}`);
 
 async function waitForService() {
   for (let attempt = 0; attempt < 100; attempt += 1) {

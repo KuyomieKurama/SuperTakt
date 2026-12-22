@@ -76,7 +76,8 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto';
-import { chmod, mkdir, open, readdir, rename, rm } from 'node:fs/promises';
+import { rmSync } from 'node:fs';
+import { chmod, mkdir, open, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 
 import {
@@ -93,6 +94,7 @@ import type {
   ImageRemoval,
 } from '@takt/storage';
 
+import type { DataProtector } from '@takt/storage';
 import type { Logger } from '../logger.ts';
 import { DIR_MODE, FILE_MODE } from './paths.ts';
 
@@ -214,6 +216,12 @@ const EXTENSION_BY_MEDIA_TYPE: Readonly<Record<string, string>> = Object.freeze(
 /** Blockgröße beim Lesen. 64 KiB ist die Größe, bei der Node ohnehin liest. */
 const READ_CHUNK_BYTES = 64 * 1024;
 
+/**
+ * Zuschlag des Formats der verschlüsselten Dateien (Kopf + je 64-KiB-Block 16 Byte Tag) auf die Größengrenzen beim Lesen:
+ * Gezählt werden die Bytes auf der Platte, begrenzt wird der Inhalt. 1 MiB deckt beide Grenzen reichlich.
+ */
+const SEALED_OVERHEAD_BYTES = 1024 * 1024;
+
 type CopyResult =
   | { readonly ok: true; readonly name: string; readonly mediaType: string; readonly bytes: number }
   | { readonly ok: false; readonly reason: ImageBlobFailure };
@@ -240,10 +248,30 @@ type ReadResult =
  * `logger` ist der einzige Empfänger für Fehlschläge, die kein Aufrufer
  * auswerten kann — siehe den Dateikopf.
  */
+/** Ordner der lesbaren Kopien zum Öffnen (REQ-026); wird bei Start und Ende geleert. */
+export const OPEN_COPY_DIRECTORY = 'open';
+
 export function createAttachmentBlobPort(
   appDataDir: string | null,
   logger: Logger,
+  /**
+   * Der Halter des Datenschlüssels (REQ-026 D12). Gesetzt: Bildkopien und E-Mail-Dateien liegen nur verschlüsselt
+   * auf der Platte (Zweck `image` / `email-file`). Ohne Angabe (Prüfpfade ohne Datenordner, Tests) wird im Klartext
+   * geschrieben — `main.ts` gibt immer einen an.
+   */
+  protector: DataProtector | null = null,
 ): AttachmentBlobPort {
+  const sealFor = (purpose: 'image' | 'email-file', data: Uint8Array): Uint8Array =>
+    protector === null ? data : protector.seal(purpose, data);
+  /** Entschlüsselt; `null`, wenn die Datei nicht im Format der verschlüsselten Dateien steht oder nicht zum Schlüssel passt. */
+  const unsealFor = (purpose: 'image' | 'email-file', stored: Buffer): Buffer | null => {
+    if (protector === null) return stored;
+    try {
+      return protector.open(purpose, stored);
+    } catch {
+      return null;
+    }
+  };
   const directory = appDataDir === null ? null : attachmentDirectory(appDataDir);
 
   /**
@@ -452,7 +480,7 @@ export function createAttachmentBlobPort(
       try {
         const out = await open(temporary, 'w', FILE_MODE);
         try {
-          await out.writeFile(data);
+          await out.writeFile(sealFor('image', data));
         } finally {
           await out.close();
         }
@@ -493,7 +521,7 @@ export function createAttachmentBlobPort(
           // Anwendungsdatenverzeichnis, aber jeder Prozeß im Benutzerkonto
           // kann sie ersetzen (VG-3). Eine Kopie, die über Nacht auf 2 GiB
           // gewachsen ist, wird nicht in den Arbeitsspeicher gelesen.
-          if (total > MAX_ATTACHMENT_IMAGE_BYTES) return { ok: false, reason: 'too_large' };
+          if (total > MAX_ATTACHMENT_IMAGE_BYTES + SEALED_OVERHEAD_BYTES) return { ok: false, reason: 'too_large' };
           blocks.push(block.subarray(0, bytesRead));
         }
       } catch {
@@ -504,7 +532,8 @@ export function createAttachmentBlobPort(
 
       if (total === 0) return { ok: false, reason: 'empty' };
 
-      const data = Buffer.concat(blocks, total);
+      const data = unsealFor('image', Buffer.concat(blocks, total));
+      if (data === null) return { ok: false, reason: 'unreadable' };
       /*
        * Die Kopfsignatur wird **erneut** gemessen, und die Endung des Namens
        * wird dabei nicht gefragt.
@@ -541,7 +570,7 @@ export function createAttachmentBlobPort(
       try {
         const out = await open(temporary, 'w', FILE_MODE);
         try {
-          await out.write(data);
+          await out.writeFile(sealFor('image', data));
         } finally {
           await out.close();
         }
@@ -707,7 +736,7 @@ export function createAttachmentBlobPort(
       try {
         const out = await open(full, 'wx', FILE_MODE);
         try {
-          await out.writeFile(data);
+          await out.writeFile(sealFor('email-file', data));
         } finally {
           await out.close();
         }
@@ -826,7 +855,7 @@ export function createAttachmentBlobPort(
            * Nacht auf 2 GiB gewachsene Datei wird nicht in den Arbeitsspeicher
            * gelesen und erst recht nicht base64-kodiert.
            */
-          if (total > MAX_EMAIL_ATTACHMENT_BYTES) return { ok: false, reason: 'too_large' };
+          if (total > MAX_EMAIL_ATTACHMENT_BYTES + SEALED_OVERHEAD_BYTES) return { ok: false, reason: 'too_large' };
           blocks.push(block.subarray(0, bytesRead));
         }
       } catch {
@@ -836,7 +865,35 @@ export function createAttachmentBlobPort(
       }
 
       if (total === 0) return { ok: false, reason: 'empty' };
-      return { ok: true, name, data: Buffer.concat(blocks, total) };
+      const data = unsealFor('email-file', Buffer.concat(blocks, total));
+      if (data === null) return { ok: false, reason: 'unreadable' };
+      return { ok: true, name, data };
+    },
+
+    async exportEmailFileForOpening(target: string) {
+      if (appDataDir === null) return { ok: false as const, reason: 'unknown_name' as const };
+      const read = await this.readEmailFile(target);
+      if (!read.ok) return { ok: false as const, reason: read.reason };
+      const folder = join(appDataDir, OPEN_COPY_DIRECTORY, randomUUID().replaceAll('-', ''));
+      const full = join(folder, read.name);
+      try {
+        await mkdir(folder, { recursive: true, mode: DIR_MODE });
+        if (process.platform !== 'win32') await chmod(folder, DIR_MODE);
+        await writeFile(full, read.data, { mode: FILE_MODE, flag: 'wx' });
+        return { ok: true as const, path: full };
+      } catch {
+        await rm(folder, { recursive: true, force: true }).catch(() => undefined);
+        return { ok: false as const, reason: 'write_failed' as const };
+      }
+    },
+
+    clearOpenCopies(): void {
+      if (appDataDir === null) return;
+      try {
+        rmSync(join(appDataDir, OPEN_COPY_DIRECTORY), { recursive: true, force: true });
+      } catch {
+        // Eine Datei, die eine Anwendung noch hält (Windows), bleibt bis zum nächsten Start; kein Grund, den Dienst zu stören.
+      }
     },
 
     async restoreEmailFile(name: string, data: Uint8Array) {
@@ -869,7 +926,7 @@ export function createAttachmentBlobPort(
       try {
         const out = await open(temporary, 'w', FILE_MODE);
         try {
-          await out.write(data);
+          await out.writeFile(sealFor('email-file', data));
         } finally {
           await out.close();
         }

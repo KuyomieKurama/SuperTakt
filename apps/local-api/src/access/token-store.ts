@@ -28,6 +28,8 @@
 import { constants as fsConstants } from 'node:fs';
 import { chmod, mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+
+import type { DataProtector } from '@takt/storage';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 
@@ -70,7 +72,7 @@ export interface TokenStorePort {
   inspectPermissions(): Promise<PermissionReport>;
 }
 
-export function createFileTokenStore(filePath: string): TokenStorePort {
+export function createFileTokenStore(filePath: string, protector: DataProtector | null = null): TokenStorePort {
   const dir = dirname(filePath);
 
   async function ensureDir(): Promise<void> {
@@ -86,7 +88,9 @@ export function createFileTokenStore(filePath: string): TokenStorePort {
     async read(): Promise<TokenReadResult> {
       let raw: string;
       try {
-        raw = await readFile(filePath, 'utf8');
+        // REQ-026 D12: Ohne lesbaren Umschlag (Klartext aus früherer Fassung, falscher Schlüssel) gilt die Datei als unlesbar.
+        const bytes = await readFile(filePath);
+        raw = protector === null ? bytes.toString('utf8') : protector.open('secret', bytes).toString('utf8');
       } catch (error) {
         if (isNotFound(error)) {
           return { status: 'absent' };
@@ -115,13 +119,14 @@ export function createFileTokenStore(filePath: string): TokenStorePort {
     async write(record: TokenRecord): Promise<void> {
       await ensureDir();
       const temporary = join(dir, `.addin-token.${randomBytes(6).toString('hex')}.tmp`);
-      const payload = `${JSON.stringify(record, null, 2)}\n`;
+      const text = `${JSON.stringify(record, null, 2)}\n`;
+      const payload = protector === null ? Buffer.from(text, 'utf8') : protector.seal('secret', Buffer.from(text, 'utf8'));
 
       // `wx`: Fehler statt Überschreiben. Ein vorhandener Eintrag wird nicht
       // verfolgt — auch keine symbolische Verknüpfung, die woandershin zeigt.
       const handle = await open(temporary, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL, FILE_MODE);
       try {
-        await handle.writeFile(payload, 'utf8');
+        await handle.writeFile(payload);
         if (process.platform !== 'win32') {
           await handle.chmod(FILE_MODE);
         }

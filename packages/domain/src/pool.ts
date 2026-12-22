@@ -1,6 +1,7 @@
 /** Ordner müssen vor der Regelauswertung aufgelöst sein. Die SQL-Mitgliederabfrage muss dieselben Regeln anwenden. */
 
 import type { PoolId, StatusId, TagFolderId, TagId, Timestamp } from './kernel.ts';
+import type { PoolDropAction } from './pool-drop.ts';
 
 // Pools (A-3.1 bis A-3.4)
 
@@ -99,6 +100,8 @@ export interface Pool extends PoolRuleAxes {
   readonly completion: PoolCompletionFilter;
   /** Die Exportstatus-Achse (T-076). Siehe {@link PoolExportFilter}. */
   readonly exportState: PoolExportFilter;
+  /** Was beim Hineinziehen einer Karte geschieht (REQ-038, A-5.2). Ohne Wirkung: kein Ablageziel. */
+  readonly dropAction: PoolDropAction;
   readonly createdAt: Timestamp;
   readonly updatedAt: Timestamp;
 }

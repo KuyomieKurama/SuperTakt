@@ -1,4 +1,4 @@
-import { DESIGN_THEMES } from '@takt/domain';
+import { DESIGN_THEMES, NO_DROP_ACTION, isPaletteColor } from '@takt/domain';
 /**
  * Felder ausdrücklich abbilden, damit neue Datenbankspalten nicht unbemerkt in Antworten oder
  * Exportwerte gelangen.
@@ -21,7 +21,9 @@ import type {
   ExportTemplateEnvelope,
   ExportTemplateId,
   CalendarDay,
+  PaletteColor,
   Pool,
+  PoolDropAction,
   PoolId,
   PoolCompletionFilter,
   PoolExportFilter,
@@ -37,6 +39,8 @@ import type {
   TaktFieldError,
   TimeEntry,
   TimeEntryId,
+  TodoId,
+  UnassignedTimeEntry,
   TimeEntrySource,
   Timestamp,
   Todo,
@@ -149,12 +153,18 @@ export function toTodoNote(row: SqlRow): TodoNote {
   };
 }
 
+/** Ein gespeicherter Tag-Farbwert, der kein Paletten-Schlüssel ist, kommt nicht als Farbe heraus (REQ-039). */
+function toPaletteColorOrNull(value: string | null): PaletteColor | null {
+  return isPaletteColor(value) ? value : null;
+}
+
 export function toTag(row: SqlRow): Tag {
   return {
     id: brand<TagId>(text(row, 'id')),
     folderId: mapNullable(textOrNull(row, 'folder_id'), brand<TagFolderId>),
     name: text(row, 'name'),
-    color: textOrNull(row, 'color'),
+    color: toPaletteColorOrNull(textOrNull(row, 'color')),
+    legacyColor: 'legacy_color' in row ? textOrNull(row, 'legacy_color') : null,
     createdAt: asTimestamp(text(row, 'created_at')),
     updatedAt: asTimestamp(text(row, 'updated_at')),
   };
@@ -213,6 +223,7 @@ export function toPoolExportState(value: SqlValue | undefined): PoolExportFilter
 export interface PoolRuleParts {
   readonly excludedTags?: readonly PoolTagTerm[];
   readonly statusIds?: readonly StatusId[];
+  readonly dropAction?: PoolDropAction;
 }
 
 export function toPool(
@@ -232,6 +243,7 @@ export function toPool(
     statusIds: parts.statusIds ?? [],
     completion: toPoolCompletion(row['completion']),
     exportState: toPoolExportState(row['export_state']),
+    dropAction: parts.dropAction ?? NO_DROP_ACTION,
     createdAt: asTimestamp(text(row, 'created_at')),
     updatedAt: asTimestamp(text(row, 'updated_at')),
   };
@@ -385,10 +397,35 @@ export function toTimeEntry(row: SqlRow): TimeEntry {
   };
 }
 
-export function toRunningTimeEntry(row: SqlRow): RunningTimeEntry {
+/** A-6.10: Abgeschlossene Zeit ohne Todo. Wirft bei einer Zeile mit Todo oder ohne Ende — das wäre ein Fehler der Abfrage. */
+export function toUnassignedTimeEntry(row: SqlRow): UnassignedTimeEntry {
+  const endedAt = textOrNull(row, 'ended_at');
+  if (endedAt === null || textOrNull(row, 'todo_id') !== null) {
+    throw new Error('Nur abgeschlossene Zeit ohne Todo ist nicht zugeordnet.');
+  }
   return {
     id: brand<TimeEntryId>(text(row, 'id')),
-    todoId: brand(text(row, 'todo_id')),
+    todoId: null,
+    startedAt: asTimestamp(text(row, 'started_at')),
+    endedAt: asTimestamp(endedAt),
+    durationSeconds: integer(row, 'duration_seconds'),
+    note: text(row, 'note'),
+    source: toSource(text(row, 'source')),
+    createdAt: asTimestamp(text(row, 'created_at')),
+    updatedAt: asTimestamp(text(row, 'updated_at')),
+  };
+}
+
+/** Eine abgeschlossene Buchung, mit oder ohne Todo — für den Timerstopp, der beides liefern kann. */
+export function toTimeEntryOrUnassigned(row: SqlRow): TimeEntry | UnassignedTimeEntry {
+  return textOrNull(row, 'todo_id') === null ? toUnassignedTimeEntry(row) : toTimeEntry(row);
+}
+
+export function toRunningTimeEntry(row: SqlRow): RunningTimeEntry {
+  const todoId = textOrNull(row, 'todo_id');
+  return {
+    id: brand<TimeEntryId>(text(row, 'id')),
+    todoId: todoId === null ? null : brand<TodoId>(todoId),
     startedAt: asTimestamp(text(row, 'started_at')),
     note: text(row, 'note'),
     source: 'timer',

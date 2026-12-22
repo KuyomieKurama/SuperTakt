@@ -56,6 +56,8 @@ export async function createTimerMachine(initial: Timestamp): Promise<TimerMachi
       listEmailFiles: () => unexpected('attachmentBlobs.listEmailFiles'),
       readEmailFile: () => unexpected('attachmentBlobs.readEmailFile'),
       restoreEmailFile: () => unexpected('attachmentBlobs.restoreEmailFile'),
+      exportEmailFileForOpening: () => unexpected('attachmentBlobs.exportEmailFileForOpening'),
+      clearOpenCopies: () => unexpected('attachmentBlobs.clearOpenCopies'),
       emailFilePathOf: () => unexpected('attachmentBlobs.emailFilePathOf'),
       emailFileFolder: () => unexpected('attachmentBlobs.emailFileFolder'),
     },

@@ -580,3 +580,37 @@ export async function readAttachmentImage(
     base64: Buffer.from(read.data).toString('base64'),
   });
 }
+
+const OPEN_COPY_MESSAGE: Readonly<Record<'unknown_name' | 'unreadable' | 'too_large' | 'empty' | 'write_failed', string>> = Object.freeze({
+  unknown_name: 'Diese Datei gehört nicht zu diesem Bestand.',
+  unreadable: 'Diese Datei lässt sich nicht lesen.',
+  too_large: 'Diese Datei ist zu groß.',
+  empty: 'Diese Datei ist leer.',
+  write_failed: 'Die Datei konnte nicht zum Öffnen bereitgestellt werden.',
+});
+
+/**
+ * REQ-026 — eine lesbare Kopie einer übernommenen E-Mail-Datei zum Öffnen in der Standardanwendung.
+ *
+ * Nur für Dateianhänge aus E-Mails (`kind = 'file'`, `origin = 'email'`): Nur deren Bytes liegen verschlüsselt im
+ * Datenordner. Ein vom Benutzer eingetragener Pfad (`origin = 'user'`) zeigt auf eine fremde, unverschlüsselte Datei und
+ * öffnet wie bisher direkt über die Hülle; hierfür gibt es `not_found`.
+ */
+export async function openAttachmentCopy(
+  context: AppContext,
+  todoId: TodoId,
+  attachmentId: AttachmentId,
+): Promise<UseCaseResult<{ readonly path: string }>> {
+  const found = await context.transactions.inTransaction(async (unit) => {
+    const existing = await unit.attachments.load(attachmentId);
+    if (existing === null || existing.todoId !== todoId || existing.kind !== 'file' || existing.origin !== 'email') {
+      return err(taktError('not_found', 'Zu diesem Anhang gibt es keine Datei im Bestand.'));
+    }
+    return ok(existing);
+  });
+  if (!found.ok) return err(found.error);
+
+  const copy = await context.attachmentBlobs.exportEmailFileForOpening(found.value.target);
+  if (!copy.ok) return err(taktError('not_found', OPEN_COPY_MESSAGE[copy.reason]));
+  return ok({ path: copy.path });
+}

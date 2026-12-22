@@ -54,12 +54,13 @@ import type {
 } from "@takt/desktop/shell";
 import { hasForbiddenNameCharacter } from "@takt/domain";
 import type { ForeignText } from "../api/types";
-import type { IdleActivity } from "@takt/desktop/shell";
+import type { IdleActivity, ShellLock, UnlockKind } from "@takt/desktop/shell";
 import type { Connection } from "../api/client";
 import { ServiceNotReadyError, waitForService } from "./serviceStartup";
 import { foreignText, foreignTextFrom } from "../lib/foreign";
 import type { ShellStateSnapshot, UserNameFinding } from "./ShellStatus";
 import { appTexts } from "./texts";
+import { backupBeforeQuit } from "../features/settings/api";
 
 /**
  * Das Ergebnis des Ordnerauswahldialogs, unter dem Namen der Hülle.
@@ -87,6 +88,8 @@ export type ConnectionState =
       readonly userName: UserNameFinding;
     }
   | { readonly kind: "no_shell" }
+  // REQ-026: Der Datenbestand wartet auf ein Passwort oder einen Wiederherstellungsschlüssel (Hülle: `lock`).
+  | { readonly kind: "locked"; readonly lock: ShellLock }
   // `message` comes from the shell or the startup wait (German); null means the UI fallback text.
   // `notReady`: set only when the service did not confirm readiness in time.
   | { readonly kind: "failed"; readonly message: string | null; readonly notReady?: true };
@@ -98,6 +101,14 @@ interface ShellModule {
   shellState(): Promise<ShellStateSnapshot>;
   osUser(): Promise<OsUser>;
   quit(): Promise<void>;
+  openSettings(): Promise<void>;
+  openAbout(): Promise<void>;
+  onShellEvent(event: "takt://einstellungen-oeffnen" | "takt://ueber-oeffnen", handler: () => void): Promise<() => void>;
+  onQuitRequested(handler: () => void): Promise<() => void>;
+  quitAcknowledge(): Promise<void>;
+  quitCancel(): Promise<void>;
+  timerSignal(running: boolean): Promise<void>;
+  unlock(kind: UnlockKind, secret: string): Promise<void>;
   chooseExportDirectory(current: string | null): Promise<ExportDirectoryChoice>;
   installedVersion(): Promise<string>;
   outlookCertificate(): Promise<OutlookCertificateResult>;
@@ -168,6 +179,8 @@ export async function connect(): Promise<ConnectionState> {
       waitForService(handshake, readShellState),
       readUserNameFinding(),
     ]);
+    const lock = shellSnapshot?.lock ?? null;
+    if (lock !== null) return { kind: "locked", lock };
     return { kind: "ready", shell: shellSnapshot, userName };
   } catch (cause) {
     const nativeMessage = foreignTextFrom(cause);
@@ -270,12 +283,92 @@ export async function readShellState(): Promise<ShellStateSnapshot | null> {
  * sie wartet, wartet deshalb mit einer Frist — siehe `useQuitAttempt` in
  * `app/ShellStatus.tsx`.
  */
+/**
+ * Gibt dem Datenbestand eine Eingabe des Benutzers (Passwort, neues Passwort, Wiederherstellungsschlüssel).
+ * Danach ruft die Oberfläche `connect()` erneut: Stimmt die Eingabe, läuft der Dienst; stimmt sie nicht, steht
+ * `lock.error` mit einem Satz.
+ */
+export async function unlockService(kind: UnlockKind, secret: string): Promise<void> {
+  const shell = await loadShell();
+  if (shell === null || !shell.isShellAvailable()) throw new Error(appTexts().noShell.quit);
+  await shell.unlock(kind, secret);
+}
+
+/**
+ * Höchstens so lange wartet das Beenden auf die Sicherung (REQ-028 A2). Die Frist der Oberfläche für „Takt beenden“
+ * beträgt 5 Sekunden (`QUIT_GRACE_MS`); danach käme die Hilfe bei hängendem Beenden. Die Sicherung bekommt davon weniger als
+ * zwei Drittel, damit das Beenden selbst Zeit behält.
+ */
+export const QUIT_BACKUP_MAX_MS = 3_000;
+
 export async function quitApplication(): Promise<void> {
   const shell = await loadShell();
   if (shell === null || !shell.isShellAvailable()) {
     throw new Error(appTexts().noShell.quit);
   }
+  // Ein Fehlschlag oder eine Zeitüberschreitung hält das Beenden nie auf (Q2). Bricht die Frist ab, während der Dienst
+  // noch schreibt, bleibt höchstens eine unfertige `.tmp`-Datei; der nächste Lauf räumt sie weg, und die Sicherung des
+  // Tages holt der nächste Start nach.
+  try {
+    await backupBeforeQuit(AbortSignal.timeout(QUIT_BACKUP_MAX_MS));
+  } catch {
+    // Sicherung nicht gelungen: Der Status in den Einstellungen zeigt es beim nächsten Start.
+  }
   await shell.quit();
+}
+
+/**
+ * Die Hülle fordert das Beenden an — Fensterkreuz oder Menü „SuperTakt beenden“ (REQ-028 A2). Meldet `handler`, sobald das
+ * geschieht; ohne Hülle gibt es nichts zu hören. Rückgabe: Funktion zum Abmelden.
+ */
+export async function subscribeQuitRequests(handler: () => void): Promise<() => void> {
+  const shell = await loadShell();
+  if (shell === null || !shell.isShellAvailable()) return () => undefined;
+  return shell.onQuitRequested(handler);
+}
+
+/** Die eigene Menüleiste sendet dieselben Ereignisse wie die native macOS-Rückfallebene. */
+export async function requestSettings(): Promise<void> {
+  const shell = await loadShell();
+  if (shell === null || !shell.isShellAvailable()) throw new Error(appTexts().noShell.quit);
+  await shell.openSettings();
+}
+
+export async function requestAbout(): Promise<void> {
+  const shell = await loadShell();
+  if (shell === null || !shell.isShellAvailable()) throw new Error(appTexts().noShell.quit);
+  await shell.openAbout();
+}
+
+export async function subscribeShellEvent(event: "takt://einstellungen-oeffnen" | "takt://ueber-oeffnen", handler: () => void): Promise<() => void> {
+  const shell = await loadShell();
+  if (shell === null || !shell.isShellAvailable()) return () => undefined;
+  return shell.onShellEvent(event, handler);
+}
+
+let answeringQuitRequest = false;
+
+/**
+ * Die Antwort auf {@link subscribeQuitRequests}: bestätigen (sofort, sonst bremst die Hülle nach wenigen Sekunden), dann
+ * denselben Weg gehen wie der Knopf „SuperTakt beenden“ — Beenden-Sicherung, zeitlich begrenzt, danach `takt_quit`. Scheitert
+ * das Beenden, wird die Anforderung zurückgenommen, damit das nächste Kreuz von vorn beginnt. Eine zweite Anforderung,
+ * während die erste läuft, wird nicht doppelt ausgeführt.
+ */
+export async function answerQuitRequest(): Promise<void> {
+  if (answeringQuitRequest) return;
+  answeringQuitRequest = true;
+  try {
+    const shell = await loadShell();
+    if (shell === null || !shell.isShellAvailable()) return;
+    try {
+      await shell.quitAcknowledge().catch(() => undefined);
+      await quitApplication();
+    } catch {
+      await shell.quitCancel().catch(() => undefined);
+    }
+  } finally {
+    answeringQuitRequest = false;
+  }
 }
 
 /* Versionsprüfung (Abschnitt 18)                                       */
@@ -426,6 +519,16 @@ export async function readOutlookCertificate(): Promise<OutlookCertificateResult
 export async function readIdleActivity(wake?: { enabled: boolean; thresholdMinutes: number }): Promise<IdleActivity | null> {
   const shell = await loadShell();
   return shell === null || !shell.isShellAvailable() ? null : shell.idleActivity(wake);
+}
+
+/**
+ * REQ-034 — meldet der Hülle, ob ein Timer läuft (Zeichen am Taskleisten-/Dock-Symbol). Ohne Hülle gibt es nichts zu
+ * zeigen und nichts zu werfen; ein Fehler der Hülle geht an den Aufrufer, der ihn schluckt (das Zeichen blockiert nie).
+ */
+export async function sendTimerSignal(running: boolean): Promise<void> {
+  const shell = await loadShell();
+  if (shell === null || !shell.isShellAvailable()) return;
+  await shell.timerSignal(running);
 }
 
 export async function confirmOutlookCertificate(fingerprint: string): Promise<OutlookCertificateResult> {

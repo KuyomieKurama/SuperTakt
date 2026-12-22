@@ -119,7 +119,7 @@
  *     hängen, wie es heißt.
  */
 
-import type { MatchesPoolRule, PoolMovement, StatusId, TagId, Timestamp } from '@takt/domain';
+import type { MatchesPoolRule, Pool, PoolMovement, StatusId, TagId, Timestamp } from '@takt/domain';
 import {
   BOOKING_EFFECT,
   ENTRY_CLOSED_EFFECT,
@@ -344,6 +344,38 @@ export interface PoolMovementUnit {
 }
 
 /**
+ * Die Regel einer Spalte oder eines Pools, aufgelöst für `matchesPool`.
+ *
+ * Beide Tagachsen in **einer** Antwort — samt der Ordner, aus denen kein Tag
+ * geworden ist (E-057). Nur diese Antwort kann sagen, **welcher** genannte
+ * Ordner nichts beigetragen hat; eine flache Tagmenge kann es nicht, und das
+ * ist der ganze Punkt von E-057.
+ *
+ * Ein Ort für diese Auflösung: Die Bewegungsauskunft und die Ablage (REQ-038)
+ * urteilen über dieselbe Regel auf dieselbe Weise.
+ */
+export async function resolvedPoolRule(
+  unit: PoolMovementUnit,
+  pool: Pool,
+): Promise<MatchesPoolRule> {
+  const axes = await unit.pools.resolveAxes(pool.id);
+  return {
+    ruleTagIds: axes.required.tagIds,
+    matchMode: pool.matchMode,
+    excludedTagIds: axes.excluded.tagIds,
+    ruleStatusIds: pool.statusIds,
+    completion: pool.completion,
+    exportState: pool.exportState,
+    unresolvedRequired: tagAxisIsUnresolved({
+      named: pool.rule.length,
+      resolved: axes.required.tagIds.length,
+      emptyTerms: axes.required.emptyFolderIds.length,
+    }),
+  };
+}
+
+
+/**
  * Eine Regel, aufgelöst und mit Namen — bereit, gegen beliebig viele Zustände
  * gehalten zu werden.
  *
@@ -380,46 +412,12 @@ export async function poolMovementNamer(unit: PoolMovementUnit): Promise<PoolMov
   const ordered = [...pools].sort((left, right) => left.position - right.position);
 
   const resolved: readonly ResolvedPoolRule[] = await Promise.all(
-    ordered.map(async (pool): Promise<ResolvedPoolRule> => {
-      // Beide Tagachsen in **einer** Antwort — samt der Ordner, aus denen kein
-      // Tag geworden ist (E-057). Nur diese Antwort kann sagen, **welcher**
-      // genannte Ordner nichts beigetragen hat; eine flache Tagmenge kann es
-      // nicht, und das ist der ganze Punkt von E-057.
-      const axes = await unit.pools.resolveAxes(pool.id);
-
-      return {
-        name: pool.name,
-        rule: {
-          ruleTagIds: axes.required.tagIds,
-          matchMode: pool.matchMode,
-          excludedTagIds: axes.excluded.tagIds,
-          ruleStatusIds: pool.statusIds,
-          completion: pool.completion,
-          exportState: pool.exportState,
-          /*
-           * Die einzige Angabe, die keine Bedingung ist, sondern eine Auskunft
-           * über eine (E-057).
-           *
-           * Gefragt wird **termweise**: `named` zählt die Terme, die der
-           * Benutzer ausgesprochen hat, nicht die Tags, die daraus geworden
-           * sind. Ein leerer Ordner **neben** einem Tagterm bliebe in der
-           * Summe unsichtbar — `ruleTagIds` ist dann gefüllt —, zählt aber in
-           * `emptyFolderIds`.
-           *
-           * Die ausgeschlossene Achse steht absichtlich nicht daneben:
-           * „keiner davon" über nichts schließt nichts aus.
-           */
-          unresolvedRequired: tagAxisIsUnresolved({
-            named: pool.rule.length,
-            resolved: axes.required.tagIds.length,
-            emptyTerms: axes.required.emptyFolderIds.length,
-          }),
-        },
-      };
-    }),
+    ordered.map(async (pool): Promise<ResolvedPoolRule> => ({
+      name: pool.name,
+      rule: await resolvedPoolRule(unit, pool),
+    })),
   );
 
-  /** Eine Regel gegen einen Zustand — die Frage, an genau einer Stelle. */
   const holds = (pool: ResolvedPoolRule, todo: PoolMovementState): boolean =>
     matchesPool({
       ...pool.rule,

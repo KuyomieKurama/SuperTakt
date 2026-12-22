@@ -14,6 +14,15 @@ Vorstand: 2026-09-02, Aufgabe T-067 — Prüfung vor der Veröffentlichung.
 Davor: 2026-09-01, Aufgabe T-023, Welle 8 — Gegenprobe gegen den fertigen Code.
 Erstfassung: 2026-08-31, Aufgabe T-003, Welle 1. Verantwortlich: security-checker.
 
+Hinweis zu Pfadangaben (REQ-027, 2026-12-06): Dieses Dokument ist ein Stand vom 2026-09 und nennt als
+Datenordner unter Windows `%LOCALAPPDATA%\Takt\` (Linux `~/.local/share/takt/`). Seit REQ-025 und
+REQ-027 liegen die Daten unter `%LOCALAPPDATA%\SuperTakt\Daten\` (Linux `~/.local/share/supertakt/`);
+`%LOCALAPPDATA%\SuperTakt\` ist der Programmordner des Installers. Die Bewertung (lokal statt Roaming,
+Rechte auf dem Ordner) gilt unverändert. Die Pfadangaben, Messprotokolle und Befunde im Text sind
+bewusst nicht umgeschrieben: Sie belegen, was an dem jeweiligen Datum gemessen wurde. Eine
+„Voreinstellung“ für den Exportordner (B-5.3) ist im Code nicht umgesetzt (siehe `docs/entwicklerhandbuch.md`,
+Abschnitt „Speicherorte“).
+
 Was T-156 geändert hat: der neue **Abschnitt 21** (die vierundzwanzig Auflagen A-A-1 bis A-A-24
 gegen den gebauten Code, Auflage für Auflage, mit acht eigenen Messungen), die berichtigten
 Fassungen **A-A-5′**, **A-A-15′**, **A-A-20′** und die neuen **A-A-25** bis **A-A-27**, die zwei
@@ -1855,7 +1864,7 @@ Beides ist bei einer lokalen Einbenutzeranwendung ohne Serverzeugen nicht erreic
 | ID | Restrisiko | Warum es bleibt | Umgang |
 |---|---|---|---|
 | RR-1 | Ein lokaler Prozess mit dem Token ist von der echten Oberfläche nicht unterscheidbar | TCP kennt kein Gegenüber. Die Herkunftsprüfung wirkt nur gegen Browser (B-2.9). | Angriffsfläche des Tokens klein halten; Fehlversuche sichtbar machen; Trennung des Oberflächenpfads prüfen (B-2.9 Punkt 3) |
-| RR-2 | Wer die Datei hat, hat die Daten | Keine Verschlüsselung im Ruhezustand; ein Schlüssel läge auf demselben Rechner | Dateirechte, Ablage außerhalb synchronisierter Ordner, Empfehlung Datenträgerverschlüsselung |
+| RR-2 | Wer die Datei hat, hat die Daten | **Seit REQ-026 gemildert, nicht beseitigt.** Datenbank, Sicherungen, Anhänge, Token und privater Schlüssel liegen verschlüsselt (SQLCipher v4, AES-256-GCM); der Schlüssel liegt nur als Hülle (Windows: DPAPI des Benutzerkontos, optional Passwort, Wiederherstellungsschlüssel). Offen: Ein Prozess im selben Benutzerkonto kann DPAPI ebenfalls öffnen (VG-3) und den laufenden Dienst ansprechen; Klartextreste aus der Zeit vor der Umstellung (SSD, Schattenkopien) sind nicht zuverlässig zu tilgen; Exportdateien bleiben unverschlüsselt (RR-3) | Verschlüsselung im Ruhezustand ([verschluesselung.md](verschluesselung.md)), Dateirechte, Ablage außerhalb synchronisierter Ordner, Empfehlung BitLocker |
 | RR-3 | Die Exportdatei ist nach der Übergabe außerhalb jeder Kontrolle | Der Empfänger ist ein Fremdsystem | Handbuch, Hinweis in S-07, Aufräumfunktion |
 | RR-4 | Das Exportprotokoll ist nicht fälschungssicher | Der Benutzer besitzt die SQLite-Datei; Manipulationssicherheit bräuchte einen externen Zeugen, den E-001 verbietet | Spur gegen Unfälle und gelegentlichen Missbrauch; dem Auftraggeber gegenüber ausgesprochen |
 | RR-5 | Zeitangaben sind manipulierbar | Lokale Uhr (B-12.4) | Monotone Messung, Plausibilitätsgrenzen |

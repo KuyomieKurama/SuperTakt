@@ -9,6 +9,7 @@
 
 import type { DueState, DueSortDirection } from './due-date.ts';
 import type { CalendarDay, PoolId, StatusId, TagId, TodoId, Timestamp } from './kernel.ts';
+import type { PriorityColor } from './priority-color.ts';
 
 // Status eines Todos (A-5.3, A-5.4) — Tabelle `todo_status`
 
@@ -27,6 +28,8 @@ export interface TodoPriority {
   readonly id: string;
   readonly name: string;
   readonly weight: number;
+  /** Schlüssel der Palette (`PRIORITY_COLOR_KEYS`), nie ein Hex-Wert (REQ-038). */
+  readonly color: PriorityColor;
   readonly createdAt: Timestamp;
   readonly updatedAt: Timestamp;
 }

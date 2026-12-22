@@ -28,13 +28,19 @@ import { labels } from "../../lib/labels";
 export interface ExportSummaryStripProps {
   readonly summary: ExportSummary;
   readonly className?: string;
+  /**
+   * Je Zustand ein Hinweis beim Überfahren (REQ-045): Beschriftung und Beschreibung aus
+   * `labels().exportState`. Vorgabe aus — Todo-Zeile und Musterseite bleiben unverändert.
+   * Ein natives `title` ist kein Zugang für die Tastatur; der Name der Zahl bleibt der Träger.
+   */
+  readonly hints?: boolean;
 }
 
 /**
  * Zeigt auf engem Raum, wie die Buchungen eines Todos beim Export stehen.
  * Form und Zahl tragen die Aussage, die Farbe verstaerkt sie nur.
  */
-export function ExportSummaryStrip({ summary, className }: ExportSummaryStripProps) {
+export function ExportSummaryStrip({ summary, className, hints = false }: ExportSummaryStripProps) {
   /* Reihenfolge nach Dringlichkeit: was noch Geld bringt zuerst, was
      abgeschlossen ist zuletzt. */
   const order: readonly ExportDisplayState[] = ["open", "reopened", "exported", "not_billed"];
@@ -47,7 +53,13 @@ export function ExportSummaryStrip({ summary, className }: ExportSummaryStripPro
   return (
     <span className={cx("summary-strip", className)}>
       {present.map((state) => (
-        <span key={state} className="summary-strip__item">
+        <span
+          key={state}
+          className="summary-strip__item"
+          {...(hints
+            ? { title: `${labels().exportState[state].label}: ${labels().exportState[state].description}` }
+            : {})}
+        >
           <ExportStatusMarker state={state} labelled={false} />
           <span aria-hidden>{summary[state]}</span>
           <span className="visually-hidden">

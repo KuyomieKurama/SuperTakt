@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { cardShowsStatus } from '../../../src/features/board/Kanban';
 
 const source = (name: string): string =>
   readFileSync(new URL(`../../../src/${name}`, import.meta.url), 'utf8');
@@ -46,12 +47,20 @@ function clippingRules(sheets: readonly string[]): readonly string[] {
   return offenders;
 }
 
-describe('Kanban-Karte: Metazeile unter dem Titel', () => {
-  it('rendert keine Kopfzeile mehr und stellt den Titel vor die Metazeile', () => {
+describe('Kanban-Karte: Kopfzeile, Titel, Metazeile (REQ-045)', () => {
+  it('stellt Kopfzeile (Nummer, Menü) vor den Titel und den Titel vor die Metazeile', () => {
+    const head = KANBAN.indexOf('className="kcard__head"');
+    const title = KANBAN.indexOf('className="kcard__title"');
+    const tags = KANBAN.indexOf('className="kcard__tags"');
+    expect(head).toBeGreaterThan(-1);
+    expect(head).toBeLessThan(title);
+    expect(title).toBeLessThan(tags);
     expect(KANBAN).not.toContain('kcard__top');
-    expect(KANBAN.indexOf('className="kcard__title"')).toBeLessThan(
-      KANBAN.indexOf('className="kcard__tags"'),
-    );
+  });
+
+  it('begrenzt den Titel auf drei Zeilen und nennt ihn voll im Tooltip', () => {
+    expect(declarations(COMPONENTS, '.kcard__open')['-webkit-line-clamp']).toBe('3');
+    expect(KANBAN).toContain('title={foreignText(card.title)}');
   });
 
   it('haelt Call, Zustandsmarke und Frist in der umbrechenden gemeinsamen Metazeile', () => {
@@ -72,5 +81,18 @@ describe('Kanban-Karte: Metazeile unter dem Titel', () => {
       body.replace('flex-wrap: wrap;', 'flex-wrap: nowrap;'),
     );
     expect(declarations(broken, '.kcard__tags')['flex-wrap']).toBe('nowrap');
+  });
+});
+
+describe('Kanban-Karte: Status nur, wo die Spalte ihn nicht nennt (REQ-045, F1)', () => {
+  it('lässt den Status weg bei genau einem Statusfilter und gleichem Namen (ohne Groß-/Kleinschreibung, getrimmt)', () => {
+    expect(cardShowsStatus(1, 'Backlog', 'Backlog')).toBe(false);
+    expect(cardShowsStatus(1, '  backlog ', 'BACKLOG')).toBe(false);
+  });
+
+  it('zeigt den Status bei abweichendem Namen, keinem oder mehreren Statusfiltern', () => {
+    expect(cardShowsStatus(1, 'Offen', 'Backlog')).toBe(true);
+    expect(cardShowsStatus(0, 'Backlog', 'Backlog')).toBe(true);
+    expect(cardShowsStatus(2, 'Backlog', 'Backlog')).toBe(true);
   });
 });

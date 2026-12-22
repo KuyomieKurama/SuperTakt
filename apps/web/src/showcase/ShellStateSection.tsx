@@ -32,7 +32,7 @@ const DEMO_PROBLEMS: readonly string[] = [
  * Satz auf dem Bildschirm.
  */
 const DEMO_SYNC_WARNING =
-  "Der Datenordner von SuperTakt liegt in einem Ordner, der laufend an einen anderen Ort kopiert wird: C:\\Users\\mmueller\\OneDrive - Musterfirma\\AppData\\Local\\Takt";
+  "Der Datenordner von SuperTakt liegt in einem Ordner, der laufend an einen anderen Ort kopiert wird: C:\\Users\\mmueller\\OneDrive - Musterfirma\\AppData\\Local\\SuperTakt\\Daten";
 
 const DEMO_SYNC_DETAIL =
   "Der Pfad trägt den Namen eines Synchronisierungsdienstes. Die Datenbank besteht aus mehreren Dateien, die zusammengehören; werden sie einzeln und zeitversetzt kopiert, wird die Datenbank beschädigt — und die kopierten Daten liegen danach außerhalb dieses Rechners.";
@@ -72,8 +72,8 @@ export function ShellStateSection() {
   const state: ShellStateSnapshot = {
     directory: {
       path: syncFolder
-        ? "C:\\Users\\mmueller\\OneDrive - Musterfirma\\AppData\\Local\\Takt"
-        : "C:\\Users\\mmueller\\AppData\\Local\\Takt",
+        ? "C:\\Users\\mmueller\\OneDrive - Musterfirma\\AppData\\Local\\SuperTakt\\Daten"
+        : "C:\\Users\\mmueller\\AppData\\Local\\SuperTakt\\Daten",
       permissionsApplied: !startupFailed,
       permissionsDetail: startupFailed
         ? "icacls endete mit exit code: 5. Die Zugriffsrechte sind unverändert."

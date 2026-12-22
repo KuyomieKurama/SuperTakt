@@ -136,7 +136,7 @@ function ChipView({
   readonly empty?: boolean;
 }) {
   if (chip.kind === "tag") {
-    return <TagChip size={size} label={chip.label} path={chip.path} />;
+    return <TagChip size={size} label={chip.label} path={chip.path} color={chip.color ?? null} />;
   }
   if (chip.kind === "status") {
     return (

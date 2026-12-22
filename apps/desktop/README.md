@@ -227,7 +227,9 @@ zum selben Ziel und einer davon liefe am Bestätigungsdialog vorbei.
 
 ## Ablageort
 
-`%LOCALAPPDATA%\Takt\` unter Windows, `~/.local/share/takt/` sonst (E-018).
+Datenordner: `%LOCALAPPDATA%\SuperTakt\Daten\` unter Windows, `~/.local/share/supertakt/` sonst
+(E-018, REQ-025, REQ-027). Unter Windows ist `%LOCALAPPDATA%\SuperTakt\` der Programmordner des
+Installers; der Datenordner liegt darin im Unterordner `Daten`.
 Ausdrücklich **nicht** `%APPDATA%` und ausdrücklich **nicht** Tauris
 `app_local_data_dir()` — das liefert `%LOCALAPPDATA%\de.takt.app`, also einen
 anderen Ordner als den, den der Sidecar benutzt.

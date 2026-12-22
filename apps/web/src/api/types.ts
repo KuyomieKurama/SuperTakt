@@ -17,7 +17,7 @@
  * die Oberfläche erzeugt keine davon selbst.
  */
 
-import type { PoolMovement, DesignTheme, Density, ExportStatus, TodoMatchOrigin, UiLanguage } from "@takt/domain";
+import type { PoolMovement, PoolDropCompletion, PriorityColor, DesignTheme, Density, ExportStatus, TodoMatchOrigin, UiLanguage } from "@takt/domain";
 import type {
   PoolCompletionFilter,
   PoolExportFilter,
@@ -44,8 +44,10 @@ export type {
   PoolCompletionFilter,
   PoolExportFilter,
   PoolMatchMode,
+  PoolDropCompletion,
   PoolMovement,
   PoolPlacement,
+  PriorityColor,
   RoundingMode,
   ThemeSetting,
   TimeEntrySource,
@@ -347,7 +349,13 @@ export interface Tag {
   readonly id: Id;
   readonly folderId: Id | null;
   readonly name: ForeignText;
-  readonly color: ColorValue | null;
+  /**
+   * Paletten-Schlüssel (REQ-039, A-27.14); die Farbe selbst steht in `--prio-*`. Nach dem Update nie ein
+   * Hexwert. `null` nur für eine Zeile, die an der Anwendung vorbei geschrieben wurde.
+   */
+  readonly color: PriorityColor | null;
+  /** Der Farbwert vor der Migration 0035, solange `color` noch der Abbildung entspricht; nur zur Anzeige. */
+  readonly legacyColor: ForeignText | null;
   readonly createdAt: Timestamp;
   readonly updatedAt: Timestamp;
 }
@@ -552,8 +560,42 @@ export interface Pool {
    * begründen.
    */
   readonly resolved: PoolResolution;
+  /**
+   * Was beim Hineinziehen einer Karte geschieht (REQ-038, D1). Ohne Wirkung ist die
+   * Spalte kein Ablageziel; Bestand hat nach dem Update keine Aktion.
+   */
+  readonly dropAction: PoolDropAction;
+  /** Befunde des Dienstes, wenn die Aktion die eigene Regel nie erfüllen kann (D8). Nur Hinweis. */
+  readonly dropFaults: readonly DropFault[];
   readonly createdAt: Timestamp;
   readonly updatedAt: Timestamp;
+}
+
+/**
+ * Die Ablage-Aktion einer Spalte (REQ-038, D1) — dieselbe Gestalt wie in der Domäne,
+ * mit einfachen Kennungen: Die Oberfläche kennt keine Markentypen.
+ */
+export interface PoolDropAction {
+  /** Genau ein Status oder `null` (Status bleibt). */
+  readonly statusId: Id | null;
+  readonly addTagIds: readonly Id[];
+  readonly removeTagIds: readonly Id[];
+  readonly completion: PoolDropCompletion;
+}
+
+/** Befund zu D8: Die Aktion kann die eigene Regel absehbar nie erfüllen. Nur Hinweis. */
+export type DropFault =
+  | { readonly code: "requiredTagNotSet"; readonly tagIds: readonly Id[]; readonly mode: PoolMatchMode }
+  | { readonly code: "statusExcluded"; readonly statusId: Id }
+  | { readonly code: "excludedTagAdded"; readonly tagIds: readonly Id[] }
+  | { readonly code: "completionContradiction"; readonly wants: "done" | "open" };
+
+/** Die tatsächlich geänderten Felder einer Ablage (D5) — auch der Rückgängig-Auftrag. */
+export interface DropChanges {
+  readonly status: { readonly from: Id; readonly to: Id } | null;
+  readonly addedTagIds: readonly Id[];
+  readonly removedTagIds: readonly Id[];
+  readonly done: "set" | "clear" | null;
 }
 
 export interface PoolWrite {
@@ -572,6 +614,8 @@ export interface PoolWrite {
   readonly statusIds?: readonly Id[];
   readonly completion?: PoolCompletionFilter;
   readonly exportState?: PoolExportFilter;
+  /** Fehlt sie, bleibt die Aktion, wie sie ist (beim Anlegen: keine). */
+  readonly dropAction?: PoolDropAction;
 }
 
 /**
@@ -621,10 +665,24 @@ export interface TimeEntry {
 /** Eine laufende Buchung: kein Ende, keine Dauer, nie exportierbar. */
 export interface RunningTimeEntry {
   readonly id: Id;
-  readonly todoId: Id;
+  /** `null`: a timer without a todo (A-6.10). */
+  readonly todoId: Id | null;
   readonly startedAt: Timestamp;
   readonly note: ForeignText;
   readonly source: "timer";
+}
+
+/** Closed time without a todo (A-6.10): not exported until it is assigned. */
+export interface UnassignedTimeEntry {
+  readonly id: Id;
+  readonly todoId: null;
+  readonly startedAt: Timestamp;
+  readonly endedAt: Timestamp;
+  readonly durationSeconds: number;
+  readonly note: ForeignText;
+  readonly source: "timer" | "manual";
+  readonly createdAt: Timestamp;
+  readonly updatedAt: Timestamp;
 }
 
 export interface TimeEntryFilter {

@@ -116,6 +116,60 @@
   --border-control: #7e8a9e; /* Eingabefeld, Auswahlliste, Sekundaerknopf */
   --border-strong: #5d6879; /* Bedienelement unter dem Zeiger */
   --border-accent: #2159da;
+
+  /* Palette fuer Prioritaet und Tag (REQ-038, REQ-039; A-27.13, A-27.14): Palettenschluessel, nie Hex in Klassen */
+  --prio-blue: #3061b6;
+  --prio-teal: #196a6a;
+  --prio-green: #227f3e;
+  --prio-ochre: #896e16;
+  --prio-orange: #904e22;
+  --prio-red: #cc4145;
+  --prio-magenta: #cd308c;
+  --prio-purple: #a929dc;
+
+  /* Prioritaetsbalken und Farbwahl (REQ-038) */
+  --prio-bar-width: 4px;
+  --prio-bar-inset-inline: var(--space-1);
+  --prio-bar-inset-block: var(--space-3);
+  --prio-bar-radius: var(--radius-pill);
+  --board-card-padding-inline-start: var(--space-4);
+  /* Kanban-Schichtung (REQ-045, REQ-046): Hell verweist pixelgleich auf die vorhandenen semantischen
+     Theme-Token (REQ-047, unveraendert). Die beiden Dunkelbloecke weiter unten ersetzen Flaechen, Rand und Trennlinie
+     durch Mischungen aus den aktiven Theme-Token (REQ-046 R3): Die Stufen kommen zuerst aus `--bg-surface` und
+     `--bg-canvas` und behalten so den Farbton der Palette (Cybr tiefblau, Dracula/Rainbow violett, Nord eisblau);
+     `--text-primary` und `--border-accent` heben nur so weit an, wie die Mindeststufen (kanban-theme.spec) und die
+     4,5:1 der gedaempften Schrift (`pnpm contrast`, Catppuccin Frappe) verlangen. Der Rand ist ein duenner Akzentrand
+     (18 %), unter dem Zeiger staerker (34 %). Keine festen Board-Farbwerte, keine Theme-Datei. */
+  --board-page-bg: var(--bg-canvas);
+  --board-column-bg: var(--bg-subtle);
+  --board-card-bg: var(--bg-surface);
+  --board-card-hover-bg: var(--bg-surface-alt);
+  --board-card-border: var(--border-subtle);
+  --board-card-border-hover: var(--border-default);
+  --board-divider: var(--border-subtle);
+  /* Exportmarker „Erneut offen“ in der Fusszeile der Karte (REQ-050 V3): Hell unveraendert der Marker selbst; die
+     Dunkelbloecke heben ihn aus dem Theme-Token `--text-primary` an, bis 3:1 gegen die Karte (SC 1.4.11) in jedem Theme stehen. */
+  /* Anteil der Akzentfarbe in Spalte und Karte der dunklen Themes (REQ-050 V5, H4). Ein Theme, dessen Akzent weit vom
+     Farbton seiner Flaechen liegt (Cybr: Akzent 185°, Flaechen 225°), setzt ihn in seiner Theme-Datei kleiner. */
+  --board-accent-tint: 3%;
+  --board-export-reopened: var(--status-reopened-marker);
+  /* Rand der Tag-Pille, solange der Zeiger auf der Karte steht (REQ-050 V5, H3): Hell der ruhige Rand wie bisher. */
+  --board-tag-pill-border-hover: var(--border-subtle);
+  /* Masse des Boards (REQ-045): Spalte 300 bis 340 px, 16 px Abstand, Karte 10 px Radius. */
+  --board-column-width: clamp(18.75rem, 24vw, 21.25rem);
+  --board-column-gap: var(--space-4);
+  --board-card-radius: 0.625rem;
+  --board-card-gap: 0.625rem;
+  --board-card-stack-gap: 6px;
+  --board-control-size: 1.5rem;
+  --drop-band-min-height: 2rem;
+  --color-tile-min-width: 5rem;
+  --color-swatch-size: 1.75rem;
+  --color-swatch-size-sm: 1rem;
+  /* Tag-Farbe (REQ-039): Punkt in Marken, Zaehler, Vorschlagsliste und Add-in; keine Farben, nur Masse */
+  --tag-dot-size: 0.5rem;
+  --tag-dot-size-selected: 0.625rem;
+  --tag-dots-gap: 2px;
   /* 5. Semantisch — Aktion                                             */
 
   --accent-bg: #2159da;
@@ -365,6 +419,7 @@
   --row-padding-x: var(--space-2);
   --card-padding-y: var(--space-1);
   --board-card-padding-y: var(--space-2);
+  --board-card-gap: var(--space-2);
   --list-row-padding-y: var(--space-1);
   --list-row-gap: var(--space-1);
   --dashboard-pick-row-min-height: var(--row-height);
@@ -388,6 +443,14 @@
     --bg-hover: #1f2a3e;
     --bg-active: #27344a;
     --bg-selected: #16294a;
+    --board-column-bg: color-mix(in srgb, var(--text-primary) 3%, color-mix(in srgb, var(--border-accent) var(--board-accent-tint), color-mix(in srgb, var(--bg-surface) 50%, var(--bg-canvas))));
+    --board-card-bg: color-mix(in srgb, var(--text-primary) 7%, color-mix(in srgb, var(--border-accent) var(--board-accent-tint), color-mix(in srgb, var(--bg-surface) 70%, var(--bg-canvas))));
+    --board-card-hover-bg: color-mix(in srgb, var(--text-primary) 3%, var(--board-card-bg));
+    --board-card-border: color-mix(in srgb, var(--border-accent) 18%, color-mix(in srgb, var(--text-primary) 8%, var(--board-card-bg)));
+    --board-card-border-hover: color-mix(in srgb, var(--border-accent) 34%, color-mix(in srgb, var(--text-primary) 8%, var(--board-card-bg)));
+    --board-divider: var(--board-card-border);
+    --board-export-reopened: color-mix(in srgb, var(--status-reopened-marker) 70%, var(--text-primary));
+    --board-tag-pill-border-hover: var(--board-card-border-hover);
     --bg-scrim: rgba(3, 6, 12, 0.68);
     --bg-disabled: #1a2334;
 
@@ -404,6 +467,16 @@
     --border-control: #61779e;
     --border-strong: #8098c0;
     --border-accent: #6091f8;
+
+    /* Prioritaetsfarben (REQ-038, A-27.13): Palettenschluessel, nie Hex in Klassen */
+    --prio-blue: #85b2f1;
+    --prio-teal: #32bdbd;
+    --prio-green: #50d678;
+    --prio-ochre: #e0bc43;
+    --prio-orange: #ee9a5c;
+    --prio-red: #e99a9d;
+    --prio-magenta: #f09acb;
+    --prio-purple: #dfb6ed;
 
     --accent-bg: #6091f8;
     --accent-bg-hover: #93b4fc;
@@ -490,6 +563,14 @@
   --bg-hover: #1f2a3e;
   --bg-active: #27344a;
   --bg-selected: #16294a;
+  --board-column-bg: color-mix(in srgb, var(--text-primary) 3%, color-mix(in srgb, var(--border-accent) var(--board-accent-tint), color-mix(in srgb, var(--bg-surface) 50%, var(--bg-canvas))));
+  --board-card-bg: color-mix(in srgb, var(--text-primary) 7%, color-mix(in srgb, var(--border-accent) var(--board-accent-tint), color-mix(in srgb, var(--bg-surface) 70%, var(--bg-canvas))));
+  --board-card-hover-bg: color-mix(in srgb, var(--text-primary) 3%, var(--board-card-bg));
+  --board-card-border: color-mix(in srgb, var(--border-accent) 18%, color-mix(in srgb, var(--text-primary) 8%, var(--board-card-bg)));
+  --board-card-border-hover: color-mix(in srgb, var(--border-accent) 34%, color-mix(in srgb, var(--text-primary) 8%, var(--board-card-bg)));
+  --board-divider: var(--board-card-border);
+  --board-export-reopened: color-mix(in srgb, var(--status-reopened-marker) 70%, var(--text-primary));
+  --board-tag-pill-border-hover: var(--board-card-border-hover);
   --bg-scrim: rgba(3, 6, 12, 0.68);
   --bg-disabled: #1a2334;
 
@@ -506,6 +587,16 @@
   --border-control: #61779e;
   --border-strong: #8098c0;
   --border-accent: #6091f8;
+
+  /* Prioritaetsfarben (REQ-038, A-27.13): Palettenschluessel, nie Hex in Klassen */
+  --prio-blue: #85b2f1;
+  --prio-teal: #32bdbd;
+  --prio-green: #50d678;
+  --prio-ochre: #e0bc43;
+  --prio-orange: #ee9a5c;
+  --prio-red: #e99a9d;
+  --prio-magenta: #f09acb;
+  --prio-purple: #dfb6ed;
 
   --accent-bg: #6091f8;
   --accent-bg-hover: #93b4fc;
@@ -583,6 +674,16 @@
     --border-default: var(--border-strong);
     --text-muted: var(--text-secondary);
     --focus-ring-width: 3px;
+  }
+  /* Rand und Trennlinie: Hell stehen sie in `:root` (Verweis auf die Theme-Rahmen), Dunkel in den beiden Dunkelbloecken
+     (Mischung aus Akzent, Text und Karte). Diese Regel steht danach und hebt sie im Kontrastmodus an; die Selektorliste
+     entspricht den Dunkelbloecken, damit deren Spezifitaet sie nicht uebersteuert (REQ-045, REQ-046 R3). */
+  :root,
+  :root:not([data-theme="light"]),
+  :root[data-theme="dark"] {
+    --board-card-border: var(--border-default);
+    --board-divider: var(--border-default);
+    --board-card-border-hover: var(--border-strong);
   }
 }
 

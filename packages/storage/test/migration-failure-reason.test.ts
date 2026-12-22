@@ -39,7 +39,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from '../src/sqlite/driver.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { Timestamp } from '@takt/domain';

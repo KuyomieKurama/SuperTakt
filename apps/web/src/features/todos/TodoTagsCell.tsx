@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Popover } from "@ark-ui/react/popover";
 import { Portal } from "@ark-ui/react/portal";
-import type { ForeignText } from "../../api/types";
+import { isPaletteColor } from "@takt/domain";
+import type { ForeignText, PriorityColor } from "../../api/types";
 import { formatCount, plural } from "../../lib/format";
 import { TagChip } from "../../shared/ui/Tag";
 import { todoTexts } from "./texts";
@@ -75,7 +76,12 @@ export interface TodoTagLabel {
   readonly name: ForeignText;
   /** Ordnerpfad ohne den Tag selbst, zum Beispiel ["Kunden", "Nord"]. */
   readonly path: readonly string[];
+  /** Paletten-Schlüssel des Tags (REQ-039); ohne ihn steht an Zähler und Chip der neutrale Punkt. */
+  readonly color?: PriorityColor | string | null;
 }
+
+/** Wie viele Punkte der Zähler höchstens trägt (REQ-039, D4). */
+export const TAG_DOTS_MAX = 3;
 
 export interface TodoTagsCellProps {
   /** `todo.tagIds.length` — nicht die Zahl der aufgelösten Marken. */
@@ -274,6 +280,24 @@ export function TodoTagsCell({ count, tags, open, onOpenChange }: TodoTagsCellPr
         onPointerLeave={(event) => pointerLeave(event.pointerType)}
       >
         <span aria-hidden>{formatCount(count)}</span>
+        {/*
+          Tag-Farbe (REQ-039, D4): die Farben der ersten drei Tags in der Reihenfolge der Fläche, still und
+          nur Zierde. Die Zahl trägt die Auskunft, die Namen stehen in der Fläche. Ohne aufgelöste Tags
+          (Struktur lädt oder Fehler) gibt es keine Punkte — es gibt keine Farbe, die man raten dürfte.
+        */}
+        {tags.length > 0 ? (
+          <span className="todo-tags__dots" aria-hidden>
+            {tags.slice(0, TAG_DOTS_MAX).map((tag, index) => (
+              <span
+                key={index}
+                className="todo-tags__dot"
+                data-tag-color={
+                  tag.color !== undefined && tag.color !== null && isPaletteColor(tag.color) ? tag.color : undefined
+                }
+              />
+            ))}
+          </span>
+        ) : null}
       </Popover.Trigger>
       <Portal>
         <Popover.Positioner className="popover-layer">
@@ -295,7 +319,13 @@ export function TodoTagsCell({ count, tags, open, onOpenChange }: TodoTagsCellPr
                 verlangt genau das — „Nord" aus „Kunden / Nord" muß von „Nord"
                 aus „Standorte / Nord" zu unterscheiden sein.
               */
-              <TagChip key={`${tag.name}-${String(index)}`} label={tag.name} path={tag.path} size="md" />
+              <TagChip
+                key={`${tag.name}-${String(index)}`}
+                label={tag.name}
+                path={tag.path}
+                size="md"
+                color={tag.color ?? null}
+              />
             ))}
           </Popover.Content>
         </Popover.Positioner>

@@ -4,9 +4,12 @@
  */
 
 import type { PoolPort, TagFolderPort, TagPort, Page, Pagination } from '../ports.ts';
+import { randomInt } from 'node:crypto';
 import type {
+  PaletteColor,
   Pool,
   PoolCompletionFilter,
+  PoolDropAction,
   PoolExportFilter,
   PoolId,
   PoolMatchMode,
@@ -22,9 +25,9 @@ import type {
   Todo,
   TodoFilter,
 } from '@takt/domain';
-import { checkFolderMove, err, normalizeName, normalizeTagName, ok, tagNameKey, taktError } from '@takt/domain';
+import { NO_DROP_ACTION, checkFolderMove, err, isDropTarget, isPaletteColor, normalizeName, normalizeTagName, ok, pickPaletteColor, readLegacyTagColor, tagNameKey, taktError } from '@takt/domain';
 
-import { integer, text, placeholders, type SqlConnection } from './database.ts';
+import { integer, text, textOrNull, placeholders, type SqlConnection } from './database.ts';
 import { attemptAtomically } from './atomic.ts';
 import { attempt } from './errors.ts';
 import {
@@ -40,6 +43,13 @@ import {
 import type { IdSource } from './ids.ts';
 
 const TAG_COLUMNS = 'id, folder_id, name, color, created_at, updated_at';
+/**
+ * Lesespalten eines Tags samt `legacy_color`: der alte Farbwert aus dem Protokoll der Migration 0035 —
+ * nur solange `tag.color` noch dem Ergebnis der Abbildung nach Farbton entspricht (REQ-039 F3).
+ */
+const TAG_SELECT = `tag.id, tag.folder_id, tag.name, tag.color, tag.created_at, tag.updated_at,
+  (SELECT m.old_value FROM tag_color_migration m
+    WHERE m.tag_id = tag.id AND m.reason = 'hue' AND m.new_color = tag.color AND m.old_value IS NOT NULL) AS legacy_color`;
 const FOLDER_COLUMNS = 'id, parent_id, name, created_at, updated_at';
 /**
  * Alle Spalten von `pool`, ausgeschrieben — `placement` seit E-054 darunter,
@@ -52,9 +62,32 @@ const FOLDER_COLUMNS = 'id, parent_id, name, created_at, updated_at';
 const POOL_COLUMNS =
   'id, name, match_mode, include_subfolders, placement, position, completion, export_state, created_at, updated_at';
 
-export function createTagPort(conn: SqlConnection, ids: IdSource): TagPort {
+/** Zufall in [0, 1) aus der Betriebssystemquelle; Parameter der Fabrik, damit ein Test feste Werte einsetzt. */
+const systemRandom = (): number => randomInt(0, 2 ** 32) / 2 ** 32;
+
+export function createTagPort(conn: SqlConnection, ids: IdSource, random: () => number = systemRandom): TagPort {
+  /**
+   * Die Farbe eines neuen Tags (REQ-039 T2). Ein Schlüssel gilt, wie er ist; ein anderer Text wird nach
+   * der Abbildungsregel auf einen Schlüssel gebracht; `null`, Farbloses und Unlesbares bekommt eine
+   * zufällige Farbe — bevorzugt eine der am wenigsten bei **Tags** vergebenen (alle Ordner), gezählt
+   * in derselben Transaktion, damit mehrere Tags in einem Aufruf sich gegenseitig mitzählen.
+   *
+   * Auch `setColor` (PATCH) geht hierüber — **eine** Abbildung für Anlegen und Ändern. `exceptId` nimmt
+   * beim Ändern die bisherige Farbe des Tags selbst aus der Zählung: sie wird ja gerade ersetzt.
+   */
+  const resolveNewColor = (input: string | null, exceptId: TagId | null = null): PaletteColor => {
+    const reading = readLegacyTagColor(input);
+    if (reading.kind === 'key') return reading.color;
+    const used = conn
+      .prepare('SELECT color FROM tag WHERE color IS NOT NULL AND id IS NOT ?')
+      .all(exceptId)
+      .map((row) => textOrNull(row, 'color'))
+      .filter(isPaletteColor);
+    return pickPaletteColor(used, random);
+  };
+
   const loadOne = (id: TagId): Tag | null => {
-    const row = conn.prepare(`SELECT ${TAG_COLUMNS} FROM tag WHERE id = ?`).get(id);
+    const row = conn.prepare(`SELECT ${TAG_SELECT} FROM tag WHERE id = ?`).get(id);
     return row === undefined ? null : toTag(row);
   };
 
@@ -68,7 +101,7 @@ export function createTagPort(conn: SqlConnection, ids: IdSource): TagPort {
    */
   const byKey = (key: string): readonly Tag[] =>
     conn
-      .prepare(`SELECT ${TAG_COLUMNS} FROM tag WHERE name_key = ? ORDER BY created_at, id`)
+      .prepare(`SELECT ${TAG_SELECT} FROM tag WHERE name_key = ? ORDER BY created_at, id`)
       .all(key)
       .map(toTag);
 
@@ -99,10 +132,10 @@ export function createTagPort(conn: SqlConnection, ids: IdSource): TagPort {
       const rows =
         folderId === null
           ? conn
-              .prepare(`SELECT ${TAG_COLUMNS} FROM tag WHERE folder_id IS NULL ORDER BY name COLLATE NOCASE`)
+              .prepare(`SELECT ${TAG_SELECT} FROM tag WHERE folder_id IS NULL ORDER BY name COLLATE NOCASE`)
               .all()
           : conn
-              .prepare(`SELECT ${TAG_COLUMNS} FROM tag WHERE folder_id = ? ORDER BY name COLLATE NOCASE`)
+              .prepare(`SELECT ${TAG_SELECT} FROM tag WHERE folder_id = ? ORDER BY name COLLATE NOCASE`)
               .all(folderId);
       return rows.map(toTag);
     },
@@ -124,13 +157,24 @@ export function createTagPort(conn: SqlConnection, ids: IdSource): TagPort {
     async create(folderId, name, color, now) {
       const id = ids.next() as TagId;
       const normalized = normalizeTagName(name);
+      const chosen = resolveNewColor(color);
       const outcome = attempt(() => {
-        insertTag(id, folderId, normalized, color, now);
+        insertTag(id, folderId, normalized, chosen, now);
       });
       if (!outcome.ok) return err(outcome.error as never);
       const created = loadOne(id);
       if (created === null) throw new Error('Das angelegte Tag ist nicht auffindbar.');
       return ok(created);
+    },
+
+    async setColor(id, color, now) {
+      if (loadOne(id) === null) return err(taktError('not_found', 'Dieses Tag gibt es nicht.'));
+      // Dieselbe Abbildung wie beim Anlegen (REQ-039 T3): Schlüssel gilt, lesbar Buntes wird nach dem
+      // Farbton abgebildet, Farbloses und Unlesbares wird verteilt. Nichts wird still verworfen.
+      conn.prepare('UPDATE tag SET color = ?, updated_at = ? WHERE id = ?').run(resolveNewColor(color, id), now, id);
+      const updated = loadOne(id);
+      if (updated === null) return err(taktError('not_found', 'Dieses Tag gibt es nicht.'));
+      return ok(updated);
     },
 
     async rename(id, name, now) {
@@ -213,13 +257,17 @@ export function createTagPort(conn: SqlConnection, ids: IdSource): TagPort {
        */
       const usedIn = conn
         .prepare(
+          // Auch die Ablage-Aktion einer Spalte nennt Tags (REQ-038).
           `SELECT DISTINCT p.id AS id, p.name AS name
-             FROM pool_rule r JOIN pool p ON p.id = r.pool_id
-            WHERE r.tag_id = ?
+             FROM pool p
+            WHERE p.id IN (
+                    SELECT pool_id FROM pool_rule WHERE tag_id = ?
+                    UNION
+                    SELECT pool_id FROM pool_drop_tag WHERE tag_id = ?)
             ORDER BY p.position, p.name
             LIMIT ${String(RULE_REFERENCE_PROBE)}`,
         )
-        .all(id);
+        .all(id, id);
 
       if (usedIn.length > 0) {
         const { details, notice } = poolReferences(usedIn);
@@ -322,7 +370,7 @@ export function createTagFolderPort(conn: SqlConnection, ids: IdSource): TagFold
         .all()
         .map(toTagFolder);
       const tags = conn
-        .prepare(`SELECT ${TAG_COLUMNS} FROM tag ORDER BY name COLLATE NOCASE`)
+        .prepare(`SELECT ${TAG_SELECT} FROM tag ORDER BY name COLLATE NOCASE`)
         .all()
         .map(toTag);
 
@@ -631,11 +679,49 @@ export function createPoolPort(
     return { required, excluded, statusIds };
   };
 
+  /**
+   * Die Ablage-Aktion einer Spalte (REQ-038). Keine Zeile heißt: keine Aktion,
+   * und die Spalte ist kein Ablageziel.
+   */
+  const dropActionOf = (id: PoolId): PoolDropAction => {
+    const head = conn.prepare('SELECT status_id, completion FROM pool_drop_action WHERE pool_id = ?').get(id);
+    if (head === undefined) return NO_DROP_ACTION;
+    const tags = conn
+      .prepare('SELECT role, tag_id FROM pool_drop_tag WHERE pool_id = ? ORDER BY role, tag_id')
+      .all(id);
+    const pick = (role: string): TagId[] =>
+      tags.filter((row) => text(row, 'role') === role).map((row) => text(row, 'tag_id') as TagId);
+    const completion = text(head, 'completion');
+    return {
+      statusId: textOrNull(head, 'status_id') as StatusId | null,
+      addTagIds: pick('add'),
+      removeTagIds: pick('remove'),
+      completion: completion === 'set' || completion === 'clear' ? completion : 'keep',
+    };
+  };
+
+  /** Ersetzt die Ablage-Aktion vollständig. Eine Aktion ohne Wirkung löscht die Zeilen. */
+  const writeDropAction = (poolId: PoolId, action: PoolDropAction): void => {
+    conn.prepare('DELETE FROM pool_drop_tag WHERE pool_id = ?').run(poolId);
+    conn.prepare('DELETE FROM pool_drop_action WHERE pool_id = ?').run(poolId);
+    if (!isDropTarget(action)) return;
+    conn
+      .prepare('INSERT INTO pool_drop_action (pool_id, status_id, completion) VALUES (?, ?, ?)')
+      .run(poolId, action.statusId, action.completion);
+    const insert = conn.prepare('INSERT INTO pool_drop_tag (pool_id, role, tag_id) VALUES (?, ?, ?)');
+    for (const tagId of action.addTagIds) insert.run(poolId, 'add', tagId);
+    for (const tagId of action.removeTagIds) insert.run(poolId, 'remove', tagId);
+  };
+
   const loadOne = (id: PoolId): Pool | null => {
     const row = conn.prepare(`SELECT ${POOL_COLUMNS} FROM pool WHERE id = ?`).get(id);
     if (row === undefined) return null;
     const parts = partsOf(id);
-    return toPool(row, parts.required, { excludedTags: parts.excluded, statusIds: parts.statusIds });
+    return toPool(row, parts.required, {
+      excludedTags: parts.excluded,
+      statusIds: parts.statusIds,
+      dropAction: dropActionOf(id),
+    });
   };
 
   /**
@@ -703,6 +789,7 @@ export function createPoolPort(
         return toPool(row, parts.required, {
           excludedTags: parts.excluded,
           statusIds: parts.statusIds,
+          dropAction: dropActionOf(text(row, 'id') as PoolId),
         });
       });
     },
@@ -765,6 +852,7 @@ export function createPoolPort(
           now,
         );
       writeRule(id, pool.rule, axes.excludedTags, axes.statusIds);
+      if (pool.dropAction !== undefined) writeDropAction(id, pool.dropAction);
       const created = loadOne(id);
       if (created === null) throw new Error('Der angelegte Pool ist nicht auffindbar.');
       return created;
@@ -834,6 +922,7 @@ export function createPoolPort(
             pool.statusIds ?? current.statusIds,
           );
         }
+        if (pool.dropAction !== undefined) writeDropAction(id, pool.dropAction);
       });
       if (!outcome.ok) return err(outcome.error);
 
