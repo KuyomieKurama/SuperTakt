@@ -479,3 +479,73 @@ test.describe('REQ-029 Teil B — Fensterknöpfe, Strg+Q und Menüereignisse mit
     await expect.poll(() => closeCalls(page)).toBe(2);
   });
 });
+
+
+/* REQ-055 P5: English                                                  */
+
+async function setUiLanguage(page: Page, uiLanguage: 'de' | 'en'): Promise<void> {
+  const response = await page.request.patch(`${API_BASE_URL}/settings`, { headers: { [TOKEN_HEADER]: SESSION_SECRET }, data: { uiLanguage } });
+  expect(response.status()).toBe(200);
+}
+
+test.describe('REQ-055 P5 — Fensterleiste und „Über“ auf Englisch', () => {
+  test.afterEach(async ({ page }) => {
+    await setUiLanguage(page, 'de');
+  });
+
+  test('Menüs, Sperrgründe, Kürzel, Fensterknöpfe und „Über“ sind englisch; der Wechsel zurück wirkt ohne Neuladen', async ({ page }) => {
+    await setUiLanguage(page, 'en');
+    await page.addInitScript(installShellShim, shimArgs());
+    await page.goto('/#/');
+    const menubar = page.getByRole('menubar', { name: 'Application menu' });
+    await expect(menubar.getByRole('menuitem')).toHaveText(['SuperTakt', 'Edit', 'Help']);
+    const controls = page.getByRole('group', { name: 'Window controls' });
+    for (const name of ['Minimise', 'Maximise', 'Close']) {
+      await expect(controls.getByRole('button', { name, exact: true })).toHaveAttribute('title', name);
+    }
+
+    await menubar.getByRole('menuitem', { name: 'SuperTakt', exact: true }).click();
+    const application = page.getByRole('menu', { name: 'SuperTakt', exact: true });
+    await expect(application.getByRole('menuitem')).toHaveText([/^Settings …\s*Ctrl\+,$/, /^Quit SuperTakt\s*Ctrl\+Q$/]);
+    await page.keyboard.press('Escape');
+    await expect(application).toBeHidden();
+
+    await page.locator('body').click({ position: { x: 5, y: 200 } });
+    await menubar.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+    const edit = page.getByRole('menu', { name: 'Edit', exact: true });
+    await expect(edit.getByRole('menuitem')).toHaveText([
+      /^UndoNo text field in focus\.\s*Ctrl\+Z$/,
+      /^RedoNo text field in focus\.\s*Ctrl\+Shift\+Z$/,
+      /^CutNo text field in focus\.\s*Ctrl\+X$/,
+      /^CopyNothing selected\.\s*Ctrl\+C$/,
+      /^PasteNo text field in focus\.\s*Ctrl\+V$/,
+      /^Select all\s*Ctrl\+A$/,
+    ]);
+    await expect(edit.getByRole('menuitem', { name: /^Undo/ })).toHaveAttribute('title', 'No text field in focus.');
+    await page.keyboard.press('Escape');
+    await expect(edit).toBeHidden();
+
+    await menubar.getByRole('menuitem', { name: 'Help', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'About SuperTakt' }).click();
+    const about = page.getByRole('dialog').filter({ hasText: 'About SuperTakt' });
+    await expect(about).toContainText('SuperTakt — todos and time tracking, entirely local.');
+
+    // The dialog stays open while the language changes underneath it; no reload.
+    await page.evaluate(async () => {
+      const module = '/src/lib/language.ts';
+      ((await import(/* @vite-ignore */ module)) as { setLanguage(value: string): void }).setLanguage('de');
+    });
+    await expect(page.getByRole('dialog').filter({ hasText: 'Über SuperTakt' })).toContainText('SuperTakt — Todos und Zeiterfassung, vollständig lokal.');
+    await expect(page.getByRole('menubar', { name: 'Anwendungsmenü', includeHidden: true })).toContainText('Bearbeiten');
+  });
+
+  test('Das Sperrbild nennt den Grund vor dem Laden der Einstellungen auf Deutsch', async ({ page }) => {
+    await setUiLanguage(page, 'en');
+    await page.addInitScript(installShellShim, shimArgs({
+      shellState: { directory: null, problems: [], service_exit: null, lock: { create: false, password: true, recovery: true, error: null, min_password_chars: 8 } },
+    }));
+    await page.goto('/#/');
+    await trigger(page, 'SuperTakt').click();
+    await expect(page.getByRole('menuitem', { name: /^Einstellungen/ })).toContainText('Erst verfügbar, wenn SuperTakt gestartet ist.');
+  });
+});
