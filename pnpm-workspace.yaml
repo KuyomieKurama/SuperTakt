@@ -34,19 +34,12 @@ trustPolicy: no-downgrade
 # ausfuehren. Der Provenienznachweis fehlt, weil die Veroeffentlichungskette
 # von undici gewechselt hat, nicht weil ein Konto uebernommen wurde.
 #
-# semver@6.3.1 kommt ueber @babel/core und damit ueber @vitejs/plugin-react
-# herein — eine reine Bauzeit-Abhaengigkeit der Oberflaeche, die im
-# ausgelieferten Buendel nicht vorkommt. @babel/core verlangt die 6er-Linie
-# fest; eine neuere Fassung gibt es dort nicht. Auch dieses Paket hat kein
-# Lebenszyklus-Skript.
-#
 # Jeder weitere Eintrag hier braucht dieselbe Begruendung: warum das Paket
 # nichts ausfuehren kann, und warum der fehlende Nachweis erklaerbar ist.
 # Waechst die Liste, ist das ein Befund fuer den security-checker und keine
 # Formalie.
 trustPolicyExclude:
   - undici-types@6.21.0
-  - semver@6.3.1
 blockExoticSubdeps: true
 strictDepBuilds: true
 
