@@ -2425,6 +2425,18 @@ paths:
 
         Alle Teilschritte laufen in einer Transaktion. Es gibt keinen Zustand,
         in dem der alte Timer gestoppt, der neue aber nicht gestartet ist.
+
+        **Wechsel in einem Schritt (REQ-057).** Mit `stopRunning: true` und
+        `runningTimer` nennt der Aufrufer den Timer, über den er entschieden
+        hat, samt Leistung und tatsächlichem Ende. Dieser Timer wird nach den
+        Regeln von `POST /timer/stop` gestoppt und der neue gestartet. Scheitert
+        irgendein Teil, bleibt alles wie vorher:
+
+        - `409 conflict`: Es läuft inzwischen ein anderer Timer oder keiner,
+          oder eine inaktive Zeit wartet auf Zuordnung.
+        - `404 not_found`: Das Zieltodo gibt es nicht.
+        - `409 timer_stop_end_required`: mehr als 24 Stunden ohne `endedAt`.
+        - `422 validation_error` / `time_entry_too_long`: `endedAt` ist ungültig.
       requestBody:
         required: true
         content:
@@ -2447,15 +2459,33 @@ paths:
                   description: |
                     Antwort des Benutzers auf die Rückfrage aus A-6.8.
 
-                    Eine **Leistung** für den Timer, der dabei gestoppt wird,
-                    nimmt diese Route nicht entgegen. Bis T-039 stand hier ein
-                    `noteForRunning`, das der Dienst nie gelesen hat: Der
-                    verdrängte Timer wird ohne Leistung gebucht, seine Notiz ist
-                    die, die beim Start gesetzt war. Wer eine Leistung
-                    nachtragen will, ändert die entstandene Buchung
-                    (`PATCH /time-entries/{timeEntryId}`) — oder stoppt zuerst
-                    ausdrücklich über `POST /timer/stop`, das eine Leistung
-                    entgegennimmt.
+                    Ohne `runningTimer` wird der laufende Timer mit der Notiz
+                    gebucht, die er schon trägt, und endet jetzt.
+                runningTimer:
+                  type: object
+                  required: [id]
+                  additionalProperties: false
+                  description: |
+                    Optional, nur zusammen mit `stopRunning: true` (sonst `422`).
+                  properties:
+                    id:
+                      $ref: '#/components/schemas/Id'
+                      description: |
+                        Kennung des laufenden Eintrags aus der Rückfrage
+                        (`running.id`). Läuft nicht mehr genau dieser, wird mit
+                        `409 conflict` abgewiesen.
+                    note:
+                      type: string
+                      maxLength: 20000
+                      description: |
+                        Leistung (A-7.3) für diesen Eintrag. Ohne das Feld bleibt
+                        der gespeicherte Text.
+                    endedAt:
+                      $ref: '#/components/schemas/Timestamp'
+                      description: |
+                        Tatsächliches Ende (A-28.6). Nach dem Beginn, spätestens
+                        jetzt, höchstens 24 Stunden danach. Der neue Timer beginnt
+                        in jedem Fall jetzt.
       responses:
         '200':
           description: |
@@ -2514,7 +2544,31 @@ paths:
                           - { type: 'null' }
                         description: |
                           Die Buchung, die aus dem verdrängten Timer entstanden
-                          ist, oder `null`, wenn keiner lief.
+                          ist, oder `null`, wenn keiner lief oder nichts gebucht
+                          wurde.
+                      stop:
+                        type: object
+                        required: [kind, poolMovement]
+                        description: |
+                          Nur vorhanden, wenn die Anfrage `runningTimer` nannte:
+                          der Ausgang des Stopps, wie `POST /timer/stop` ihn
+                          antwortet. `poolMovement` hier gehört zum **gestoppten**
+                          Todo.
+                        properties:
+                          kind: { type: string, enum: [recorded, discarded] }
+                          entry:
+                            oneOf:
+                              - { $ref: '#/components/schemas/TimeEntry' }
+                              - { $ref: '#/components/schemas/UnassignedTimeEntry' }
+                            description: Nur bei `recorded`.
+                          reason:
+                            type: string
+                            enum: [timer_too_short]
+                            description: Nur bei `discarded` - es wurde nichts gebucht.
+                          poolMovement:
+                            oneOf:
+                              - { $ref: '#/components/schemas/PoolMovement' }
+                              - { type: 'null' }
                       doneCleared:
                         type: boolean
                         description: War das Todo erledigt und ist durch den Start wieder aktiv? (A-2.5)
@@ -2548,24 +2602,10 @@ paths:
                           statt drei leere Listen zu schicken.
 
                           **Das Feld trägt die Bewegung des gestarteten Todos
-                          und nur diese** (O-AB). Beendet `stopRunning` einen
-                          Timer, der auf einem **anderen** Todo lief, kann dort
-                          die erste abgeschlossene Buchung entstehen; jenes
-                          Todo bewegt sich dann ebenfalls, und diese Antwort
-                          sagt darüber nichts.
-
-                          Das ist entschieden und kein Versehen: **Eine Antwort
-                          trägt eine Bewegung.** Zwei Bewegungen in einem Feld
-                          wären nicht auseinanderzuhalten — die Namenslisten
-                          tragen keine Kennung des Todos, zu dem sie gehören
-                          (E-058 Punkt 4) —, und ein zweites Feld verlangte von
-                          jeder Oberfläche eine Fallunterscheidung für einen
-                          Weg, den die Hauptanwendung nicht geht: Sie stoppt und
-                          startet in zwei Aufrufen, und der Stopp trägt seinen
-                          eigenen Satz. Wer die Bewegung des verdrängten Todos
-                          braucht, macht es genauso — erst
-                          `POST /timer/stop`, dann `POST /timer/start` ohne
-                          `stopRunning`.
+                          und nur diese** (O-AB). Die Bewegung eines gestoppten
+                          anderen Todos steht in `stop.poolMovement`, wenn die
+                          Anfrage `runningTimer` nannte; ohne `runningTimer`
+                          sagt die Antwort darüber nichts.
 
                           `null` ist deshalb **nicht** dasselbe wie „drei leere
                           Listen": Das eine heißt „hier war keine Bewegung
@@ -2580,8 +2620,11 @@ paths:
         '409':
           description: |
             With `stopRunning`, the displaced timer would book more than 24
-            hours (`timer_stop_end_required`, A-28.6). Nothing was written;
-            stop it first with `POST /timer/stop` and a named `endedAt`.
+            hours (`timer_stop_end_required`, A-28.6): repeat the call with
+            `runningTimer.endedAt`. Or `conflict`: the running timer is not the
+            one named in `runningTimer`, or an idle phase waits for assignment.
+            Or `timer_already_running`: an idle phase waits and no
+            `runningTimer` was named. Nothing was written in any case.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
