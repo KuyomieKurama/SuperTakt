@@ -159,6 +159,8 @@ async function expectKeyNowhere(page: Page, shell: RecoveryShell, seen: string[]
   });
   const stored = JSON.stringify(await page.context().storageState());
   expect(JSON.parse(browser)[5], 'IndexedDB ist leer').toEqual([]);
+  // Leer statt durchsucht: Namen allein sagen nichts über Adressen, Header und Inhalte der Einträge.
+  expect(JSON.parse(browser)[6], 'Cache Storage ist leer').toEqual([]);
   expect(shell.log.includes('startup phase='), 'Protokoll wird mitgelesen').toBe(true);
   expect(holds(shell.log), 'Schlüssel im Dienstprotokoll').toBe(false);
   expect(holds(seen.join('\n')), 'Schlüssel in Adresse oder Konsole').toBe(false);
