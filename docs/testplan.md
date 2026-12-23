@@ -5514,8 +5514,8 @@ Aussagen nicht.
 
 ### 38.2 Stufen und Fälle
 
-Inkrementell von unten nach oben; jede Stufe ist einzeln ausführbar (`pnpm test:integration a-service`,
-`b-web`, `c-addin`).
+Inkrementell von unten nach oben; jede Stufe ist einzeln ausführbar
+(`pnpm exec vitest run tests/integration/a-service`, `…/b-web`, `…/c-addin`).
 
 | Stufe | Ordner | Zusätzlich beteiligt | Fälle |
 |---|---|---|---|

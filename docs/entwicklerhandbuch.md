@@ -534,8 +534,9 @@ diese eine Zeile nicht wieder entfernt werden darf.
 
 ### Integrationsstufe
 
-Aufruf: `pnpm test:integration`, eine einzelne Stufe mit `pnpm test:integration a-service` (oder `b-web`,
-`c-addin`). Die Dateien laufen auch in `pnpm test` mit. Es braucht weder Browser noch Netz noch feste Ports.
+Aufruf: `pnpm test:integration`. Eine einzelne Stufe: `pnpm exec vitest run tests/integration/a-service` (oder
+`b-web`, `c-addin`); ein angehängter Name an `pnpm test:integration` grenzt nicht ein. Die Dateien laufen auch
+in `pnpm test` mit. Es braucht weder Browser noch Netz noch feste Ports.
 
 Abgrenzung:
 
