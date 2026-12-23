@@ -198,7 +198,7 @@ async function enterKey(page: Page, key: string): Promise<void> {
 
 /** R1 d: Alle Testdaten sind in der Oberfläche sichtbar und unverändert. */
 async function expectDataVisible(page: Page, shell: RecoveryShell, data: { ids: string[]; snapshot: unknown[] }, info: TestInfo): Promise<void> {
-  await expect(page.getByRole('navigation').first()).toBeVisible();
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Todos' })).toBeVisible();
   await expect(unlockTitle(page)).toHaveCount(0);
   await page.goto('/#/todos');
   for (const entry of TODOS) await expect(page.getByText(entry.title).first()).toBeVisible();
