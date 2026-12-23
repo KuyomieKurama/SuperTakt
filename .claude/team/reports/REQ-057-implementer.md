@@ -69,3 +69,31 @@ Der eine Fehlschlag war `taskbar-signal` T2a (Wechsel A→B), angepasst (unten) 
 
 ## Rückweg
 `git revert` der Commits 787f6ab..HEAD (oder Stand 787f6ab). Kein Datenformat geändert.
+
+## Runde 2 (Karte t_2c13a767, Basis ab8a3bc)
+
+### M1 — Anzeigefehler nach erfolgreichem Wechsel
+Befund bestätigt: `loadDayGroupInsight` kann werfen. `listTimeEntries` steht vor dem `try` (`app/dayGroup.ts`); nur die Vorschau ist abgefangen.
+Korrektur in `reportStopped` (`TimerContext.tsx`): Fehler wird zu `null`. Die Meldung lautet dann „Zeit gebucht auf …“ mit Dauer und Bewegungssatz, ohne Tagessumme. Gilt damit auch für den einfachen Stopp. Reihenfolge aus B-1/T-116 unverändert.
+Bewusst nicht gemeldet wird, dass die Tagessumme fehlt. Ein hängender Aufruf (ohne Fehler) ist nicht abgedeckt; die Aufrufe haben wie bisher keine Zeitgrenze.
+
+### M2 — Hinweis nach `conflict`
+`FormDialog` bekommt `errorHint`. Begründung für die Änderung am Baustein: nur innerhalb derselben Alert-Fläche wird der Hinweis mit dem Dienstgrund angekündigt, ohne zweite Live-Region und ohne neues CSS. Der Dienstgrund bleibt `lang="de"`, der Hinweis (`timer/texts.ts`, `switchConflictHint`) folgt der Oberflächensprache. Er behauptet nichts über den Stand, weil er auch nach verlorener Antwort erscheint.
+Bilder: `REQ-057-screens/konflikt-de-hell.png`, `conflict-en-dark.png`.
+
+### M3 — OpenAPI
+Überholt: die Zeile `POST /timer/start` in der Tabelle von `PoolMovement` („die Antwort trägt das nicht“); mit `runningTimer` steht die Bewegung in `stop.poolMovement`. Außerdem fehlte bei `/timer/start` die in der Beschreibung genannte Antwort `422`. Sonst habe ich in `/timer/start`, `/timer/stop` und `PoolMovement` nichts Widersprechendes gefunden.
+
+### Nachweise
+- Vor der Korrektur rot: 2 Fälle zu M1 (Wechsel, einfacher Stopp), 4 zu M2 (de/en × anderer Timer/inaktive Zeit).
+- T1 (verlorene Antwort) und T2 (Wechsel auf dasselbe Todo) waren sofort grün; kein Produktcode des Dienstes geändert.
+- `timer-switch-one-step --repeat-each=5 --retries=0`: 55 passed (13,9 min).
+- `timer- taskbar-signal`: 77 passed. `test:e2e:timer-stop-announcement`: 6 passed.
+- `pnpm typecheck` Exit 0. Ein Skript `lint` gibt es nicht (`Command "lint" not found`).
+- `pnpm test`: 184 Dateien bestanden, 1 übersprungen; 2793 Tests bestanden, 2 übersprungen.
+- Aus `pnpm check` einzeln, Exit 0: `themes:check`, `boundaries`, `contrast`, alle `proof:*` aus `proof:all`, `test:coverage` (Zeilen 94,93 %), `build`, `audit` („No known vulnerabilities found“; ohne Netz ist offen, wie belastbar das ist), `verify:bundle`.
+- `test:rust` Exit 101: 104 passed, 2 failed (Zertifikatstests wie in Runde 1; `apps/desktop` ist unverändert).
+
+### Rückweg
+`git revert` der Commits `ab8a3bc..HEAD`. Kein Datenformat geändert.
+
