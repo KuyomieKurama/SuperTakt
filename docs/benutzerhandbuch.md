@@ -397,6 +397,14 @@ läuft, fragt Takt zuerst nach, ob der laufende gestoppt werden soll. Ohne diese
 sich nichts; wird sie erteilt, stoppt der alte Timer und der neue beginnt in einem Zug, ohne dass
 dazwischen ein Moment entsteht, in dem gar kein Timer oder aus Versehen zwei Timer laufen.
 
+Stoppen und Starten sind **ein** Schritt. Klappt er nicht — etwa weil es das neue Todo nicht mehr gibt, eine
+Abwesenheit noch auf Zuordnung wartet oder nicht gespeichert werden kann —, ist nichts geschehen: Der bisherige Timer
+läuft weiter, nichts ist gebucht, und der Dialog bleibt offen und nennt den Grund. Die eingetragene Leistung steht noch
+im Feld. Läuft inzwischen ein anderer Timer als der, nach dem gefragt wurde (zum Beispiel aus dem Outlook-Add-in
+gestartet), wird nicht gewechselt und die Leistung nicht auf den anderen gebucht; die Anzeige lädt neu. Dann den Dialog
+abbrechen und den Start erneut anklicken. Lief der bisherige Timer länger als 24 Stunden, fragt der Dialog zusätzlich
+nach dem tatsächlichen Ende.
+
 ### Den laufenden Timer am Symbol in der Taskleiste erkennen
 
 Solange ein Timer läuft, sieht man das auch dann, wenn das Fenster von SuperTakt im Hintergrund oder minimiert ist:
