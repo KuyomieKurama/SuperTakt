@@ -179,7 +179,7 @@ export function backdateRunningTimerDirectly(hoursAgo: number): void {
 
 /**
  * REQ-049 — setzt den Text des einen offenen Eintrags (der „bestehende Text“ eines laufenden Timers ohne Aufgabe,
- * z. B. aus der Leerlauferkennung). Die Tür kennt dafür keinen Weg: `POST /timer/start` nimmt keinen Text.
+ * z. B. aus der Leerlauferkennung). Die Tür kennt dafür keinen Weg: `POST /timer/start` nimmt keinen Text für den neuen Timer.
  */
 export function setRunningTimerNoteDirectly(note: string): void {
   const db = new DatabaseSync(DB_PATH, { key: DB_KEY });

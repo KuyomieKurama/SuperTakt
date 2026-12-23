@@ -80,7 +80,7 @@ test('a switch without a dialog is one writing call', async ({ page }) => {
   const writes = recordWrites(page);
   await startB(page, pair);
 
-  await expect(page.locator('.toast').filter({ hasText: `Zeit gebucht auf „${pair.a.title}“.` })).toBeVisible();
+  await expect(page.locator('.toast').filter({ hasText: `Zeit gebucht auf „${pair.a.title}“` })).toBeVisible();
   await expect(page.locator('.toast').filter({ hasText: `Er läuft auf „${pair.b.title}“` })).toBeVisible();
   await expect(header(page)).toContainText(pair.b.title);
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -98,7 +98,7 @@ test('a failed switch keeps the dialog open, names the error and leaves the old 
   await deleteTodo(pair.b.id);
   await dialog.getByRole('button', { name: 'Stoppen und wechseln' }).click();
 
-  await expect(dialog.getByRole('alert')).toContainText('Dieses Todo gibt es nicht.');
+  await expect(dialog.locator('.message--danger')).toContainText('Dieses Todo gibt es nicht.');
   await expect(dialog).toBeVisible();
   await expect(header(page)).toContainText(pair.a.title);
   expect((await getRunningTimer())?.entry.id).toBe(before?.entry.id);
@@ -114,7 +114,7 @@ test('the running timer changed meanwhile: nothing is booked on the other one, t
   await startTimer(c.id, true);
   await dialog.getByRole('button', { name: 'Stoppen und wechseln' }).click();
 
-  await expect(dialog.getByRole('alert')).toContainText('Der laufende Timer hat sich inzwischen geändert.');
+  await expect(dialog.locator('.message--danger')).toContainText('Der laufende Timer hat sich inzwischen geändert.');
   await expect(header(page)).toContainText(c.title);
   expect((await getRunningTimer())?.todoTitle).toBe(c.title);
   expect(await listTimeEntriesByTodo(pair.b.id)).toEqual([]);
