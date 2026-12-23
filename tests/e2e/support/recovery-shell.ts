@@ -269,6 +269,9 @@ export class RecoveryShell {
           if (args['kind'] !== 'recovery') throw new Error('Diese Nachbildung kennt nur den Wiederherstellungsschlüssel.');
           this.unlockRecovery(String(args['secret']));
           return null;
+        case 'takt_idle_activity':
+          // Keine Inaktivitätserkennung: nicht Gegenstand dieses Weges.
+          return { supported: false, sampledAtMs: Date.now(), lastInputAtMs: Date.now(), periods: [] };
         case 'takt_timer_signal':
           return null;
         case 'takt_installed_version':

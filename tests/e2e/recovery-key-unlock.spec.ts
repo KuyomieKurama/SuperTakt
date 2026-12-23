@@ -202,6 +202,8 @@ async function expectDataVisible(page: Page, shell: RecoveryShell, data: { ids: 
   await expect(unlockTitle(page)).toHaveCount(0);
   await page.goto('/#/todos');
   for (const entry of TODOS) await expect(page.getByText(entry.title).first()).toBeVisible();
+  // Keine Fehlermeldung aus der Nachbildung im Bild.
+  await expect(page.getByText('Nachbildung der Hülle')).toHaveCount(0);
   await screenshot(page, info, 'daten-wieder-sichtbar.png');
   for (const [index, entry] of TODOS.entries()) {
     await page.goto(`/#/todos/${data.ids[index]!}`);
