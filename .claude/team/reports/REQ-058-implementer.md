@@ -15,7 +15,7 @@ Kein Produktcode geändert, kein Push. Stand des Tests: `2c92165`.
 - **R3:** Zwei Fälle, das Produkt verhält sich wie verlangt (kein Befund).
   - Erster Schlüssel nur angezeigt: kein Sperrbild, sondern „es gibt weder ein Passwort noch einen Wiederherstellungsschlüssel“. Auch direkt an den Dienst geschickt endet der Start mit Code 77, Dateien unverändert.
   - Ersatzschlüssel nur angezeigt: wird abgelehnt, der bestätigte öffnet weiter.
-- **R4:** Gesucht wird in Dienstprotokoll (stdout und stderr aller Starts), Anfrage- und Seitenadressen, Konsole, localStorage, sessionStorage, Cookies, `history.state`, IndexedDB, Cache-Namen und allen Dateien des Wegwerfordners. Vergleiche laufen als Wahrheitswert. **Grenze:** Scheitert das Ausfüllen des Feldes selbst, schreibt Playwright den Wert ins Aufrufprotokoll; Traces enthalten ihn ohnehin. Alle Schlüssel sind erfunden.
+- **R4:** Gesucht wird in Dienstprotokoll (stdout und stderr aller Starts), Anfrage- und Seitenadressen, Konsole, localStorage, sessionStorage, Cookies, `history.state`, IndexedDB, Cache Storage und allen Dateien des Wegwerfordners. IndexedDB und Cache Storage werden nicht durchsucht, sondern müssen leer sein (Cache Storage seit Runde 2; in Runde 1 wurden nur die Namen geprüft, Inhalte blieben ungeprüft). Vergleiche laufen als Wahrheitswert. **Grenze:** Scheitert das Ausfüllen des Feldes selbst, schreibt Playwright den Wert ins Aufrufprotokoll; Traces enthalten ihn ohnehin. Alle Schlüssel sind erfunden.
 - **R5:** Nachgebildet sind `takt_unlock`, `takt_shell_state`, `takt_service_handshake`, die Startzeilen und die Rückkehr zum Sperrbild bei Code 77, dazu Nebenbefehle ohne Inhalt (Benutzer, Version, Timersignal, Inaktivität „nicht unterstützt“). Präfix `rk:`, vierte Zeile `-` und die Meldungssätze werden aus `datakey.rs`/`sidecar.rs` gelesen; Zeilenfolge und Form der ersten `keys.json` werden dort als Text geprüft.
   - **Grenze:** Das ist ein Textabgleich. Der Rust-Code läuft nicht. Ändert sich die Logik bei gleichem Text, fällt das nicht auf.
 - **R6:** Eigener Ordner `takt-e2e-recovery-*`, Ports vom Betriebssystem, Aufräumen auch nach Fehlschlag. Anfragen der Seite an 17843 werden abgebrochen und dürfen nicht vorkommen. Liegt in der Hauptkonfiguration, keine Zeile in `package.json` nötig. Die Hauptkonfiguration startet wie bisher ihre eigenen Dienste (17843, 5173); die Seite kommt von diesem Vite.
@@ -82,3 +82,39 @@ In `.github/workflows/pruefung.yml`, Schritt „Rückkehrdialog und Timer-Einste
 Die vier Test-Commits `git revert` oder den Branch verwerfen. Am Produkt ändert sich nichts.
 
 Bilder: `REQ-058-screens/` (Sperrbild leer, falscher Schlüssel, Liste und Einzelansicht; erfundener Bestand).
+
+## Runde 2
+
+Befund M1 (R4): Vom Cache Storage wurden nur die Namen geprüft. Fix in `a2838b6`, nur im Spec:
+`expectKeyNowhere` verlangt jetzt eine leere Cache-Liste, wie bei IndexedDB. Im echten Lauf ist sie leer,
+ein Durchsuchen von Adressen, Headern und Inhalten ist deshalb nicht nötig. Legt das Produkt später einen Cache an,
+wird der Test rot; dann müssen die Einträge durchsucht werden.
+
+### Gegenprobe (vorübergehend, nicht committet)
+```diff
+ test('R1: nach Verlust des Schlüsselspeichers öffnet der bestätigte Schlüssel den ganzen Bestand', async ({ page, shell, seen }, info) => {
+   const setup = await setUpWithConfirmedKey(page, shell);
++  await page.evaluate(async (value) => {
++    const cache = await caches.open('assets-v1');
++    await cache.put('/logo.txt', new Response(value));
++  }, setup.key);
+   await expectKeyNowhere(page, shell, seen, setup.key);
+```
+`recovery-key-unlock -g R1 --retries=0`: `1 failed`, Meldung:
+```
+Error: Cache Storage ist leer
+- Array []
++ Array [
++   "assets-v1",
++ ]
+```
+Danach `git checkout -- tests/e2e/recovery-key-unlock.spec.ts`; `git diff | wc -c` ergab `0`.
+
+### Ergebnisse auf `a2838b6` (wörtlich)
+- `playwright test -c tests/e2e/playwright.config.ts recovery-key-unlock --repeat-each=5 --retries=0`: `20 passed (1.9m)`
+- `pnpm typecheck`: Exit 0.
+- `pnpm test`, `pnpm test:e2e` und die Eingriffe E1 bis E4 wurden in Runde 2 nicht wiederholt.
+
+### R6
+Entscheidung des Orchestrators: „Läuft allein“ heißt ohne andere Specs. Die Hauptkonfiguration mit 5173 und 17843
+bleibt; kein eigener Playwright-Aufbau.
