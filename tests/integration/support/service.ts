@@ -11,11 +11,12 @@
  */
 import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import type { Server } from 'node:http';
+import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { createAdaptorServer } from '../../../apps/local-api/node_modules/@hono/node-server/dist/index.mjs';
 import { DataKeyService, ensureKeysFile } from '../../../apps/local-api/src/access/data-key.ts';
 import { databaseFilePath, tokenFilePath } from '../../../apps/local-api/src/access/paths.ts';
 import { createFileTokenStore } from '../../../apps/local-api/src/access/token-store.ts';
@@ -26,6 +27,15 @@ import type { Logger } from '../../../apps/local-api/src/logger.ts';
 export const SESSION_SECRET = 'integration-session-secret-0123456789abcdef';
 export const WINDOWS_USER = 'test.benutzer';
 export const START_TIME = '2026-03-10T09:00:00.000Z';
+
+// The service's own HTTP adapter, resolved by package name from where the service declares it.
+const { createAdaptorServer } = createRequire(
+  new URL('../../../apps/local-api/package.json', import.meta.url),
+)('@hono/node-server') as {
+  createAdaptorServer(options: {
+    fetch(request: Request, env: object): Response | Promise<Response>;
+  }): Server;
+};
 
 const quiet: Logger = {
   request: () => undefined,
@@ -87,34 +97,44 @@ export async function startIntegrationService(): Promise<IntegrationService> {
 
   async function boot() {
     let app: Composition['app'] | null = null;
+    let composition: Composition | null = null;
     // The port must be known before composing: the host check compares against it.
     const server = createAdaptorServer({ fetch: (request, env) => app!.fetch(request, env) });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const { port } = server.address() as AddressInfo;
-
-    const dataKeys = new DataKeyService(dir, dataKey, keys);
-    const composition = compose({
-      port,
-      store: createFileTokenStore(tokenFilePath(dir), dataKeys.protector),
-      sessionSecret: SESSION_SECRET,
-      windowsUser: WINDOWS_USER,
-      logger: quiet,
-      clock: () => clock.now(),
-      timeZone: 'Europe/Berlin',
-      databaseLocation: databaseFile,
-      appDataDir: dir,
-      dataKeys,
-    });
-    await composition.database!.migrations.migrateToLatest();
-    await composition.tokens.load(clock.now());
-    app = composition.app;
-
     const close = async () => {
-      if ('closeAllConnections' in server) server.closeAllConnections();
+      server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
-      composition.database!.close();
+      composition?.database!.close();
     };
-    return { composition, origin: `http://127.0.0.1:${port}`, close };
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', resolve);
+      });
+      const { port } = server.address() as AddressInfo;
+
+      const dataKeys = new DataKeyService(dir, dataKey, keys);
+      composition = compose({
+        port,
+        store: createFileTokenStore(tokenFilePath(dir), dataKeys.protector),
+        sessionSecret: SESSION_SECRET,
+        windowsUser: WINDOWS_USER,
+        logger: quiet,
+        clock: () => clock.now(),
+        timeZone: 'Europe/Berlin',
+        databaseLocation: databaseFile,
+        appDataDir: dir,
+        dataKeys,
+      });
+      await composition.database!.migrations.migrateToLatest();
+      await composition.tokens.load(clock.now());
+      app = composition.app;
+      return { composition, origin: `http://127.0.0.1:${port}`, close };
+    } catch (error) {
+      // Leave nothing open behind a failed start; the original error is the one that counts.
+      await close().catch(() => undefined);
+      throw error;
+    }
   }
 
   // A failed start (for example a full disk) must not leave the folder behind.
