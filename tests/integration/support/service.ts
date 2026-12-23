@@ -117,7 +117,11 @@ export async function startIntegrationService(): Promise<IntegrationService> {
     return { composition, origin: `http://127.0.0.1:${port}`, close };
   }
 
-  let running: Awaited<ReturnType<typeof boot>> | null = await boot();
+  // A failed start (for example a full disk) must not leave the folder behind.
+  let running: Awaited<ReturnType<typeof boot>> | null = await boot().catch(async (error: unknown) => {
+    await rm(dir, { recursive: true, force: true });
+    throw error;
+  });
   const current = () => {
     if (running === null) throw new Error('The service is stopped.');
     return running;
