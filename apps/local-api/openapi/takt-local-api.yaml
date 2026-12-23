@@ -2630,6 +2630,7 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
   /timer/stop:
     post:
       tags: [Timer]
@@ -6988,7 +6989,7 @@ components:
 
         | Vorgang | Anlaß | wodurch die Bewegung entsteht |
         |---|---|---|
-        | `POST /timer/start` | `reopen`, wenn der Start „Erledigt" aufgehoben hat, sonst `booking` | A-2.5; verdrängt er einen Timer **desselben** Todos, entsteht dabei zusätzlich die erste offene Buchung. Verdrängt er einen Timer eines **anderen** Todos, bewegt sich auch jenes — die Antwort trägt das nicht (O-AB, Begründung an der Route) |
+        | `POST /timer/start` | `reopen`, wenn der Start „Erledigt" aufgehoben hat, sonst `booking` | A-2.5; verdrängt er einen Timer **desselben** Todos, entsteht dabei zusätzlich die erste offene Buchung. Verdrängt er einen Timer eines **anderen** Todos, bewegt sich auch jenes — das steht nur in `stop.poolMovement`, wenn die Anfrage `runningTimer` nannte; ohne `runningTimer` trägt die Antwort es nicht (O-AB, Begründung an der Route) |
         | `POST /timer/stop` | `booking` | Aus dem laufenden Timer wird die erste abgeschlossene, offene Buchung (E-032) |
         | `POST /timer/orphaned/resolve` | `booking` | dasselbe, mit `book_until_heartbeat`; `discard` bewegt nichts |
         | `POST /time-entries` | `booking` | Die Buchung von Hand kann die erste des Todos sein (E-061 Nachtrag, O-V) |

@@ -401,8 +401,10 @@ Stoppen und Starten sind **ein** Schritt. Klappt er nicht — etwa weil es das n
 Abwesenheit noch auf Zuordnung wartet oder nicht gespeichert werden kann —, ist nichts geschehen: Der bisherige Timer
 läuft weiter, nichts ist gebucht, und der Dialog bleibt offen und nennt den Grund. Die eingetragene Leistung steht noch
 im Feld. Läuft inzwischen ein anderer Timer als der, nach dem gefragt wurde (zum Beispiel aus dem Outlook-Add-in
-gestartet), wird nicht gewechselt und die Leistung nicht auf den anderen gebucht; die Anzeige lädt neu. Dann den Dialog
-abbrechen und den Start erneut anklicken. Lief der bisherige Timer länger als 24 Stunden, fragt der Dialog zusätzlich
+gestartet), wird nicht gewechselt und die Leistung nicht auf den anderen gebucht; die Anzeige lädt neu. Der Dialog
+sagt dann, was zu tun ist: abbrechen, nachsehen, welcher Timer läuft, und bei Bedarf erneut wechseln; wartet inaktive
+Zeit, diese zuerst zuordnen. Das gilt auch, wenn der Wechsel schon geklappt hat und nur die Antwort verloren ging:
+Ein zweites Bestätigen bucht nichts doppelt. Lief der bisherige Timer länger als 24 Stunden, fragt der Dialog zusätzlich
 nach dem tatsächlichen Ende.
 
 ### Den laufenden Timer am Symbol in der Taskleiste erkennen
