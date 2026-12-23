@@ -110,7 +110,8 @@ Drei Dinge daran sind nicht beliebig:
 2. **Die Laufzeit kommt mit und wird geprüft.** Die Node-Binärdatei wird von
    nodejs.org geladen und gegen eine Prüfsumme geprüft, die in
    `scripts/sidecar-runtime.mjs` **im Repository** steht. Grund dafür sind zwei
-   Dinge: `node:sqlite` gibt es erst ab Node 22.5 (E-035), und die Node-Fassung
+   Dinge: Ausgeliefert wird genau die festgelegte Node-Fassung, unabhängig davon,
+   was auf dem Zielrechner installiert ist (E-004), und die Node-Fassung
    mancher Linux-Verteilungen lässt sich nicht zu einer Einzeldatei-Anwendung
    machen — die Datei entsteht, stirbt aber beim Start mit SIGSEGV.
 

@@ -7,6 +7,8 @@
  * das Zusammenspiel mit dem echten Fokus prüft der Browser-E2E (`tests/e2e/windowbar-menu.spec.ts`).
  */
 
+import { windowBarTexts } from "./windowBarTexts";
+
 export type EditCommand = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll";
 
 export type WindowAction = "minimize" | "maximize" | "close";
@@ -15,18 +17,22 @@ export type WindowFailure = "minimized" | "maximized" | "restored" | "closed";
 
 /* Kürzel                                                               */
 
-const MAC_MODIFIER_ORDER = ["Alt", "Umschalt", "Strg"] as const;
-const MAC_SYMBOL: Readonly<Record<string, string>> = { Alt: "⌥", Umschalt: "⇧", Strg: "⌘" };
+const MAC_MODIFIER_ORDER = ["Alt", "Shift", "Ctrl"] as const;
+const MAC_SYMBOL: Readonly<Record<string, string>> = { Alt: "⌥", Shift: "⇧", Ctrl: "⌘" };
 
 /**
- * Die Anzeige eines Kürzels. Windows und Linux zeigen die Schreibweise der Quelle („Strg+Q“),
- * macOS die bekannten Symbole in der Apple-Reihenfolge („⌘Q“, „⇧⌘Z“).
+ * Die Anzeige eines Kürzels. Die Quelle schreibt „Ctrl“ und „Shift“; Windows und Linux zeigen die
+ * Tastennamen der Sprache („Strg+Q“ / „Ctrl+Q“), macOS die bekannten Symbole in der Apple-Reihenfolge
+ * („⌘Q“, „⇧⌘Z“). „Strg“ und „Umschalt“ werden als Quelle weiter angenommen.
  * Die Anzeige beschreibt die tatsächliche Registrierung: Auf Windows/Linux fängt die Leiste die
  * Kürzel selbst ab ({@link globalShortcut}), auf macOS tut das das native Menü (`menu.rs`).
  */
 export function shortcutText(source: string, mac: boolean): string {
-  if (!mac) return source;
-  const parts = source.split("+");
+  const parts = source.split("+").map((part) => (part === "Strg" ? "Ctrl" : part === "Umschalt" ? "Shift" : part));
+  if (!mac) {
+    const { keys } = windowBarTexts();
+    return parts.map((part) => (part === "Ctrl" ? keys.ctrl : part === "Shift" ? keys.shift : part)).join("+");
+  }
   const key = parts[parts.length - 1] ?? "";
   const modifiers = parts.filter((part) => part in MAC_SYMBOL);
   const symbols = MAC_MODIFIER_ORDER.filter((name) => modifiers.includes(name)).map((name) => MAC_SYMBOL[name]);
@@ -110,12 +116,13 @@ export interface EditAvailability {
   readonly reason?: string;
 }
 
+/** Getter, nicht Werte: Die Sprache darf nicht beim Laden des Moduls feststehen (REQ-055 P5.3). */
 export const EDIT_REASONS = {
-  noField: "Kein Textfeld im Fokus.",
-  readOnly: "Das Feld ist schreibgeschützt.",
-  noSelection: "Nichts markiert.",
-  paste: (mac: boolean): string => `Einfügen per Menü ist hier nicht möglich. Mit ${mac ? "⌘V" : "Strg+V"} im Feld geht es.`,
-} as const;
+  get noField(): string { return windowBarTexts().noField; },
+  get readOnly(): string { return windowBarTexts().readOnly; },
+  get noSelection(): string { return windowBarTexts().noSelection; },
+  paste: (mac: boolean): string => windowBarTexts().pasteByKey(shortcutText("Ctrl+V", mac)),
+};
 
 const ENABLED: EditAvailability = { enabled: true };
 
@@ -160,11 +167,11 @@ export interface WindowControlsLike {
 
 export function editFailureText(command: EditCommand, mac: boolean): string {
   if (command === "paste") return EDIT_REASONS.paste(mac);
-  return "Der Bearbeiten-Befehl konnte nicht ausgeführt werden.";
+  return windowBarTexts().editFailed;
 }
 
-export function maximizeLabel(maximized: boolean): "Maximieren" | "Wiederherstellen" {
-  return maximized ? "Wiederherstellen" : "Maximieren";
+export function maximizeLabel(maximized: boolean): string {
+  return maximized ? windowBarTexts().restore : windowBarTexts().maximize;
 }
 
 export function failureFor(action: WindowAction, maximized: boolean): WindowFailure {
@@ -175,10 +182,10 @@ export function failureFor(action: WindowAction, maximized: boolean): WindowFail
 
 export function windowFailureText(failure: WindowFailure): string {
   switch (failure) {
-    case "minimized": return "Fenster konnte nicht minimiert werden.";
-    case "maximized": return "Fenster konnte nicht maximiert werden.";
-    case "restored": return "Fenster konnte nicht wiederhergestellt werden.";
-    case "closed": return "Fenster konnte nicht geschlossen werden.";
+    case "minimized": return windowBarTexts().minimizeFailed;
+    case "maximized": return windowBarTexts().maximizeFailed;
+    case "restored": return windowBarTexts().restoreFailed;
+    case "closed": return windowBarTexts().closeFailed;
   }
 }
 

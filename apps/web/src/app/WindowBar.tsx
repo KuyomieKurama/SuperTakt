@@ -15,6 +15,7 @@ import {
   type WindowAction,
   type WindowFailure,
 } from "./windowBarLogic";
+import { windowBarTexts } from "./windowBarTexts";
 
 export interface WindowBarProps {
   /** `null`: Die Arbeitsfläche läuft noch nicht (Verbinden, Sperrbild, Fehler); der Eintrag ist dann gesperrt. */
@@ -28,9 +29,6 @@ export interface WindowBarProps {
 type MenuName = "application" | "edit" | "help";
 
 const MENU_NAMES: readonly MenuName[] = ["application", "edit", "help"];
-
-/** Grund, warum ein Eintrag gesperrt ist, solange die Arbeitsfläche nicht läuft. */
-export const NOT_READY_REASON = "Erst verfügbar, wenn SuperTakt gestartet ist.";
 
 function isMac(): boolean {
   return typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
@@ -127,6 +125,7 @@ function insideBar(element: Element | null, bar: HTMLElement | null): boolean {
  */
 export function WindowBar({ onSettings, onAbout, onWindowFailure, onEditFailure }: WindowBarProps) {
   const mac = useMemo(isMac, []);
+  const text = windowBarTexts();
   const [open, setOpen] = useState<MenuName | null>(null);
   const [maximized, setMaximized] = useState(false);
   const [windowActive, setWindowActive] = useState(true);
@@ -303,13 +302,13 @@ export function WindowBar({ onSettings, onAbout, onWindowFailure, onEditFailure 
   }, [onEditFailure]);
 
   const settingsEntry: Entry = {
-    id: "settings", label: "Einstellungen …", shortcut: "Strg+,",
-    ...(onSettings === null ? { disabled: true, reason: NOT_READY_REASON } : {}),
+    id: "settings", label: text.settings, shortcut: "Ctrl+,",
+    ...(onSettings === null ? { disabled: true, reason: text.notReady } : {}),
     onSelect: () => onSettings?.(),
   };
   const aboutEntry: Entry = {
-    id: "about", label: "Über SuperTakt",
-    ...(onAbout === null ? { disabled: true, reason: NOT_READY_REASON } : {}),
+    id: "about", label: text.about,
+    ...(onAbout === null ? { disabled: true, reason: text.notReady } : {}),
     onSelect: () => onAbout?.(),
   };
 
@@ -331,23 +330,23 @@ export function WindowBar({ onSettings, onAbout, onWindowFailure, onEditFailure 
   const applicationItems: readonly MenuItemDef[] = [
     settingsEntry,
     "separator",
-    { id: "quit", label: "SuperTakt beenden", shortcut: "Strg+Q", danger: true, onSelect: () => action("close") },
+    { id: "quit", label: text.quit, shortcut: "Ctrl+Q", danger: true, onSelect: () => action("close") },
   ];
   const editItems: readonly MenuItemDef[] = [
-    editEntry("undo", "undo", "Rückgängig", "Strg+Z"),
-    editEntry("redo", "redo", "Wiederherstellen", "Strg+Umschalt+Z"),
+    editEntry("undo", "undo", text.undo, "Ctrl+Z"),
+    editEntry("redo", "redo", text.redo, "Ctrl+Shift+Z"),
     "separator",
-    editEntry("cut", "cut", "Ausschneiden", "Strg+X"),
-    editEntry("copy", "copy", "Kopieren", "Strg+C"),
-    editEntry("paste", "paste", "Einfügen", "Strg+V"),
-    editEntry("selectAll", "select-all", "Alles auswählen", "Strg+A"),
+    editEntry("cut", "cut", text.cut, "Ctrl+X"),
+    editEntry("copy", "copy", text.copy, "Ctrl+C"),
+    editEntry("paste", "paste", text.paste, "Ctrl+V"),
+    editEntry("selectAll", "select-all", text.selectAll, "Ctrl+A"),
   ];
   const helpItems: readonly MenuItemDef[] = [aboutEntry];
 
   const menus: readonly { readonly name: MenuName; readonly label: string; readonly items: readonly MenuItemDef[] }[] = [
     { name: "application", label: "SuperTakt", items: applicationItems },
-    { name: "edit", label: "Bearbeiten", items: editItems },
-    { name: "help", label: "Hilfe", items: helpItems },
+    { name: "edit", label: text.menuEdit, items: editItems },
+    { name: "help", label: text.menuHelp, items: helpItems },
   ];
 
   const maximizeText = maximizeLabel(maximized);
@@ -362,7 +361,7 @@ export function WindowBar({ onSettings, onAbout, onWindowFailure, onEditFailure 
       // Capture: noch bevor der Klick den Fokus verschiebt, wird das Feld gemerkt, auf das sich ein Bearbeiten-Befehl bezieht.
       onPointerDownCapture={rememberReturnTarget}
     >
-      <nav className="windowbar__menubar" role="menubar" aria-label="Anwendungsmenü">
+      <nav className="windowbar__menubar" role="menubar" aria-label={text.barLabel}>
         {menus.map((menu) => (
           <AppMenu
             key={menu.name}
@@ -380,10 +379,10 @@ export function WindowBar({ onSettings, onAbout, onWindowFailure, onEditFailure 
         ))}
       </nav>
       <div className="windowbar__drag" data-tauri-drag-region="deep" aria-hidden="true" />
-      <div className="windowbar__controls" role="group" aria-label="Fenstersteuerung">
-        <button type="button" className="windowbar__control" aria-label="Minimieren" title="Minimieren" {...busyProps("minimize")} onClick={() => action("minimize")}><Icon name="minimize" size={16} /></button>
+      <div className="windowbar__controls" role="group" aria-label={text.controlsLabel}>
+        <button type="button" className="windowbar__control" aria-label={text.minimize} title={text.minimize} {...busyProps("minimize")} onClick={() => action("minimize")}><Icon name="minimize" size={16} /></button>
         <button type="button" className="windowbar__control" aria-label={maximizeText} title={maximizeText} {...busyProps("maximize")} onClick={() => action("maximize")}><Icon name={maximized ? "restore" : "maximize"} size={16} /></button>
-        <button type="button" className="windowbar__control windowbar__control--close" aria-label="Schließen" title="Schließen" {...busyProps("close")} onClick={() => action("close")}><Icon name="x" size={16} /></button>
+        <button type="button" className="windowbar__control windowbar__control--close" aria-label={text.close} title={text.close} {...busyProps("close")} onClick={() => action("close")}><Icon name="x" size={16} /></button>
       </div>
     </header>
   );

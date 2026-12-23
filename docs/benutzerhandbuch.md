@@ -50,6 +50,11 @@ Tastendruck oder `Escape` gibt ihn an die vorherige Stelle zurück. `←`/`→` 
 direkt: `Strg+,` öffnet die Einstellungen, `Strg+Q` beendet; auf macOS sind es `⌘,` und `⌘Q` über
 die dort zusätzlich vorhandene System-Menüleiste.
 
+Steht die Sprache der Oberfläche auf Englisch, sind auch die Menüs der Leiste, die Sperrgründe, die
+Fensterknöpfe und „Über SuperTakt“ englisch, und die Kürzel heißen `Ctrl+` statt `Strg+`. Der Wechsel
+wirkt sofort. Bevor die Einstellungen geladen sind (etwa auf dem Entsperrbild), gilt die zuletzt
+benutzte Sprache; ist keine gemerkt, Deutsch.
+
 **Bearbeiten** wirkt auf das Textfeld, in dem man zuletzt war. Gibt es keines, keine Auswahl oder
 ist es schreibgeschützt, sind die betroffenen Einträge gesperrt und nennen den Grund. Die
 Feldkürzel (`Strg+Z`, `Strg+X`, `Strg+C`, `Strg+V`, `Strg+A`) funktionieren im Feld unverändert.
@@ -442,9 +447,13 @@ Buchung und setzt das Todo erneut auf erledigt, falls man den Timer aus Versehen
 
 ### Wenn die Rückfrage nach einer Abwesenheit die Zeit nicht bucht
 
-Nach einer erkannten Abwesenheit fragt Takt mit „Willkommen zurück“, worauf die Zeit gehört. Lehnt
-Takt die Zuordnung ab, bleibt der Dialog offen, **nichts** ist halb gebucht, und die Rückfrage steht
-weiter offen. Der Dialog nennt jetzt, was abgelehnt wurde: die Meldung des Dienstes, den
+Nach einer erkannten Abwesenheit fragt Takt mit „Willkommen zurück“, worauf die Zeit gehört.
+Vorausgewählt ist nichts: Wählen Sie **Pause**, **Gearbeitet** oder **Aufteilen**. Bis dahin heißt der
+Hauptknopf „Zeit zuordnen“ und bucht nichts; ein Versuch nennt, dass zuerst eine Möglichkeit zu wählen
+ist. „Später“ behält eine getroffene Wahl für dieselbe Abwesenheit, eine neue beginnt ohne Wahl.
+
+Lehnt Takt die Zuordnung ab, bleibt der Dialog offen, **nichts** ist halb gebucht, und die Rückfrage
+steht weiter offen. Der Dialog nennt jetzt, was abgelehnt wurde: die Meldung des Dienstes, den
 Fehlercode (zum Beispiel `validation_error`) und, wo es eines gibt, das betroffene Feld
 („Abschnitt 1: Titel der neuen Aufgabe: …“).
 
@@ -775,7 +784,9 @@ schützt das Windows-Konto den Schlüssel; zusätzlich können Sie unter „Eins
 Wiederherstellungsschlüssel. Schreiben Sie ihn auf oder drucken Sie ihn und bewahren Sie ihn **getrennt vom Rechner** auf. Er
 öffnet Ihre Daten, wenn das Passwort vergessen ist oder das Windows-Konto gewechselt wurde, und er öffnet Datensicherungen auf einem
 anderen Rechner (Feld „Wiederherstellungsschlüssel“ bei „Sicherung wiederherstellen“). Erst nach dem Haken „Ich habe den
-Schlüssel abgelegt“ gilt er als bestätigt. **Gehen Passwort, Windows-Konto und dieser Schlüssel verloren, sind die Daten nicht mehr
+Schlüssel abgelegt“ gilt er als bestätigt. Lässt sich das Drucken nicht starten, sagt der Dialog das;
+kopieren Sie den Schlüssel dann oder schreiben Sie ihn ab. Bleibt die Meldung aus, prüfen Sie trotzdem,
+ob wirklich ein Ausdruck vorliegt. **Gehen Passwort, Windows-Konto und dieser Schlüssel verloren, sind die Daten nicht mehr
 lesbar** — niemand kann sie wiederherstellen.
 
 **Was Verschlüsselung nicht leistet.** Beim Umstellen alter Daten überschreibt SuperTakt die Klartext-Reste nach bestem Bemühen.

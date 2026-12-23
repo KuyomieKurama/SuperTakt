@@ -1,22 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import { Button, InlineMessage } from "../../shared/ui/Primitives";
 import { useMutation } from "../../app/useAsync";
 import { useToasts } from "../../app/ToastContext";
 import { confirmRecoveryKey, type DataProtectionStatus } from "./api";
+import { printRecoveryKey } from "./printRecoveryKey";
 import { settingsTexts } from "./texts";
-
-/** Druckt den Schlüssel in einem eigenen, leeren Fenster; nichts davon bleibt in der Anwendung stehen. */
-function printKey(recoveryKey: string, title: string): void {
-  const frame = window.open("", "_blank", "width=640,height=480");
-  if (frame === null) return;
-  const safe = recoveryKey.replace(/[&<>"]/g, (character) => `&#${character.charCodeAt(0)};`);
-  const heading = title.replace(/[&<>"]/g, (character) => `&#${character.charCodeAt(0)};`);
-  frame.document.write(`<!doctype html><title>${heading}</title><h1 style="font:600 18px sans-serif">${heading}</h1><p style="font:600 22px monospace;letter-spacing:.08em;word-break:break-all">${safe}</p>`);
-  frame.document.close();
-  frame.focus();
-  frame.print();
-}
 
 /**
  * Zeigt den Wiederherstellungsschlüssel genau so lange, wie der Dialog offen ist (REQ-020 E5, D5), und verlangt die
@@ -39,6 +28,9 @@ export function RecoveryKeyDialog({
   const toasts = useToasts();
   const mutation = useMutation();
   const [copied, setCopied] = useState(false);
+  const [printFailed, setPrintFailed] = useState(false);
+  // The component stays mounted between two showings; an old failure must not come back.
+  useEffect(() => setPrintFailed(false), [recoveryKey]);
 
   const copy = (): void => {
     if (recoveryKey === null) return;
@@ -46,6 +38,11 @@ export function RecoveryKeyDialog({
       setCopied(true);
       toasts.success(text.recoveryCopied);
     }, () => undefined);
+  };
+
+  const print = (): void => {
+    if (recoveryKey === null) return;
+    setPrintFailed(!printRecoveryKey(recoveryKey, text.recoveryDialogTitle));
   };
 
   return (
@@ -67,8 +64,9 @@ export function RecoveryKeyDialog({
           </p>
           <div className="data-transfer__actions">
             <Button iconStart="copy" onClick={copy}>{copied ? text.recoveryCopied : text.recoveryCopy}</Button>
-            <Button iconStart="download" onClick={() => recoveryKey !== null && printKey(recoveryKey, text.recoveryDialogTitle)}>{text.recoveryPrint}</Button>
+            <Button iconStart="download" onClick={print}>{text.recoveryPrint}</Button>
           </div>
+          {printFailed ? <InlineMessage className="recovery-key__print-error" tone="danger" title={text.recoveryPrintFailed}>{text.recoveryPrintFailedWayOut}</InlineMessage> : null}
           <p className="field__hint">{text.recoveryLaterHint}</p>
           {mutation.error === null ? null : <InlineMessage tone="danger" title={mutation.error} />}
         </>

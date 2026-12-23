@@ -4782,6 +4782,10 @@ body:has(.scrim) .toast {
   gap: var(--space-2);
 }
 
+.recovery-key__print-error {
+  margin-block: var(--space-2);
+}
+
 .data-transfer__input {
   position: absolute;
   width: 1px;

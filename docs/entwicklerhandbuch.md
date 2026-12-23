@@ -276,8 +276,9 @@ Der Sidecar entsteht in drei Schritten (`apps/desktop/README.md`, „Wie der Sid
 gesamte lokale Dienst wird mit esbuild zu einer einzigen CommonJS-Datei gebündelt, aus der eine
 Node-„Single Executable Application" entsteht, in die anschließend eine geprüfte Node-Laufzeit
 eingebettet wird. Die Node-Binärdatei wird dafür von nodejs.org geladen und gegen eine im
-Repository hinterlegte Prüfsumme geprüft, aus zwei Gründen: `node:sqlite` gibt es erst ab Node
-22.5, und die mit manchen Linux-Distributionen ausgelieferte Node-Fassung lässt sich zwar zu einer
+Repository hinterlegte Prüfsumme geprüft, aus zwei Gründen: Ausgeliefert wird genau die
+festgelegte Node-Fassung, unabhängig davon, was auf dem Zielrechner installiert ist, und die mit
+manchen Linux-Distributionen ausgelieferte Node-Fassung lässt sich zwar zu einer
 Einzeldatei-Anwendung verarbeiten, stirbt beim Start aber mit einem Speicherzugriffsfehler (E-044).
 Die fertige Binärdatei wird nicht blind übernommen: `verify-sidecar.mjs` startet sie gegen ein
 Wegwerfverzeichnis und prüft unter anderem beide Startzeilen einzeln und das saubere Ende des

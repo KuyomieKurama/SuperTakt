@@ -16,6 +16,7 @@ import { DashboardScreen } from "./DashboardScreen";
 import { answerQuitRequest, connect, quitApplication, readShellState, requestAbout, requestSettings, subscribeQuitRequests, subscribeShellEvent, unlockService, type ConnectionState } from "./connection";
 import { WindowBar } from "./WindowBar";
 import { editFailureText, windowFailureText, type EditCommand, type WindowFailure } from "./windowBarLogic";
+import { windowBarTexts } from "./windowBarTexts";
 import { DialogSurface } from "../shared/ui/DialogSurface";
 import { useToasts } from "./ToastContext";
 import { UnlockScreen } from "./UnlockScreen";
@@ -464,9 +465,9 @@ function Workspace({
       </main>
 
       <DialogSurface open={aboutOpen} className="dialog" onDismiss={() => setAboutOpen(false)}>
-        <div className="dialog__head"><h2>Über SuperTakt</h2></div>
-        <div className="dialog__body"><p>SuperTakt — Todos und Zeiterfassung, vollständig lokal.</p></div>
-        <div className="dialog__footer"><Button onClick={() => setAboutOpen(false)}>Schließen</Button></div>
+        <div className="dialog__head"><h2>{windowBarTexts().about}</h2></div>
+        <div className="dialog__body"><p>{windowBarTexts().aboutText}</p></div>
+        <div className="dialog__footer"><Button onClick={() => setAboutOpen(false)}>{windowBarTexts().close}</Button></div>
       </DialogSurface>
     </div>
   );
