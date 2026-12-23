@@ -108,6 +108,25 @@ export function startTimer(todoId: Id | null, stopRunning = false): Promise<Star
   });
 }
 
+/** REQ-057: the answer to a switch — the start, plus how the replaced timer ended. */
+export type SwitchTimerResult = Extract<StartTimerResult, { readonly kind: "started" }> & {
+  readonly stop: StopTimerResult;
+};
+
+/**
+ * A-6.8 / REQ-057: stop the named running timer and start the next one in one step. A refusal changes nothing;
+ * `conflict` also means that `runningTimer.id` is no longer the one running.
+ */
+export function switchTimer(
+  todoId: Id | null,
+  runningTimer: { readonly id: Id; readonly note: ForeignText; readonly endedAt?: Timestamp },
+): Promise<SwitchTimerResult> {
+  return request<SwitchTimerResult>("/timer/start", {
+    method: "POST",
+    body: { todoId, stopRunning: true, runningTimer },
+  });
+}
+
 /** `endedAt` (A-28.6): the real end, named by the user when the timer ran for more than 24 hours. */
 export function stopTimer(note: ForeignText, endedAt?: Timestamp): Promise<StopTimerResult> {
   return request<StopTimerResult>("/timer/stop", {

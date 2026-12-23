@@ -1137,6 +1137,26 @@ export async function runScenario() {
     // echten nicht (T-039, `POST /timer/start`).
     const unknownId = '01931f4e-0000-7000-8000-0000000000ff';
 
+    // REQ-057: the switch in one step — booked, nothing booked, and rejected.
+    const replacedId = (await quiet('POST', '/timer/start', { todoId })).body.data.started.id;
+    tick(120);
+    const switched = await record('startTimer', 'POST', '/timer/start', '/timer/start', {
+      todoId: null,
+      stopRunning: true,
+      runningTimer: { id: replacedId, note: 'Beim Wechsel erfasst', endedAt: new Date(clockMs - 60000).toISOString().replace('.000Z', 'Z') },
+    });
+    await record('startTimer', 'POST', '/timer/start', '/timer/start', {
+      todoId,
+      stopRunning: true,
+      runningTimer: { id: switched.body.data.started.id },
+    });
+    await record('startTimer', 'POST', '/timer/start', '/timer/start', {
+      todoId,
+      stopRunning: true,
+      runningTimer: { id: replacedId },
+    });
+    await quiet('POST', '/timer/stop', { note: '' });
+
     // 404 — es gibt das Ding nicht.
     await record('getTodo', 'GET', '/todos/{todoId}', `/todos/${unknownId}`);
     await record('getTimeEntry', 'GET', '/time-entries/{timeEntryId}', `/time-entries/${unknownId}`);

@@ -135,7 +135,7 @@ test.describe('REQ-034 — Zeichen „Timer läuft“ folgt dem Timer', () => {
       await page.getByRole('button', { name: `Timer für „${todoB.title}“ starten` }).click();
       const dialog = page.getByRole('dialog', { name: 'Es läuft bereits ein Timer' });
       await expect(dialog).toBeVisible();
-      // Der Start von B antwortet 2,5 s spät — länger als die frühere Wartezeit (1,5 s). Ohne Zeitgeber hält das Zeichen
+      // Der Wechsel (ein Aufruf, REQ-057) antwortet 2,5 s spät — länger als die frühere Wartezeit (1,5 s). Ohne Zeitgeber hält das Zeichen
       // trotzdem: Es folgt der Antwort des Dienstes, nicht der Uhr.
       await page.route(
         (url) => url.pathname === '/api/v1/timer/start',
@@ -145,8 +145,9 @@ test.describe('REQ-034 — Zeichen „Timer läuft“ folgt dem Timer', () => {
         },
       );
       await dialog.getByRole('button', { name: 'Stoppen und wechseln' }).click();
-      await expect(dialog).toBeHidden();
-      await expect(page.locator('.timerbar--running')).toHaveCount(0); // Zwischenzustand: A gestoppt, B noch nicht gestartet
+      // Unterwegs gibt es keinen Zwischenzustand: Der Dialog steht noch, A läuft weiter.
+      await expect(dialog).toBeVisible();
+      await expect(page.locator('.timerbar--running')).toContainText(todoA.title);
       await expect(page.locator('.timerbar--running')).toContainText(todoB.title, { timeout: 8_000 });
 
       expect(await history(page)).toEqual([false, true]);

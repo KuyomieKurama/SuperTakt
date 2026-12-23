@@ -133,6 +133,11 @@ const startSchema = z.object({
   todoId: idSchema.nullable(),
   /** Die Antwort auf die Rückfrage aus A-6.8, nicht eine Bequemlichkeit. */
   stopRunning: z.boolean().default(false),
+  /** REQ-057: the timer the switch replaces, with its service text and real end. */
+  runningTimer: z.object({ id: idSchema, note: textSchema.optional(), endedAt: timestampSchema.optional() }).strict().optional(),
+}).refine((value) => value.runningTimer === undefined || value.stopRunning, {
+  message: 'runningTimer ist nur zusammen mit stopRunning: true zulässig.',
+  path: ['runningTimer'],
 });
 
 /** A-6.10, Z6: a target is an existing todo or a new one with a title and an optional call number. */
@@ -360,10 +365,14 @@ export function createTimerRoutes(context: AppContext): Hono<TaktEnv> {
     const parsed = startSchema.safeParse(await readJson(c.req.raw));
     if (!parsed.success) return failValidation(c, toFieldErrors(parsed.error));
 
+    const replaced = parsed.data.runningTimer;
     const result = await startTimer(
       context,
       parsed.data.todoId as TodoId | null,
       parsed.data.stopRunning,
+      replaced === undefined
+        ? undefined
+        : { entryId: replaced.id as TimeEntryId, note: replaced.note, endedAt: replaced.endedAt as Timestamp | undefined },
     );
     if (!result.ok) return fail(c, result.error);
     return data(c, result.value, result.value.kind === 'started' ? 201 : 200);

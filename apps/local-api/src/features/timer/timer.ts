@@ -372,6 +372,8 @@ export type StartTimerResult =
       readonly kind: 'started';
       readonly started: RunningTimeEntry;
       readonly stopped: TimeEntry | UnassignedTimeEntry | null;
+      /** The outcome of the stop; only set when the caller named the running timer (REQ-057). */
+      readonly stop?: StopTimerResult;
       /** A-2.5: war das Todo erledigt und ist durch den Start wieder aktiv? */
       readonly doneCleared: boolean;
       /**
@@ -419,6 +421,15 @@ export type StartTimerResult =
       readonly runningTodoTitle: string;
     };
 
+/** The running timer a switch replaces, as the user saw it when confirming (REQ-057). */
+export interface ReplacedTimer {
+  readonly entryId: TimeEntryId;
+  /** Service text for it; without one the stored text stays. */
+  readonly note?: string | undefined;
+  /** Its real end (A-28.6); without one it ends now. */
+  readonly endedAt?: Timestamp | undefined;
+}
+
 /**
  * Timer starten (A-6.2, A-6.8, A-2.5).
  *
@@ -431,11 +442,17 @@ export async function startTimer(
   /** `null`: Timer ohne Aufgabe (A-6.10). */
   todoId: TodoId | null,
   stopRunning: boolean,
+  replaced?: ReplacedTimer,
 ): Promise<UseCaseResult<StartTimerResult>> {
   const timestamp = now(context);
 
   return context.transactions.inTransaction(async (unit) => {
     const running = await unit.timer.running();
+
+    // The service text and the end belong to one certain timer, never to whatever runs now.
+    if (replaced !== undefined && running?.id !== replaced.entryId) {
+      return err(taktError('conflict', 'Der laufende Timer hat sich inzwischen geändert. Es wurde nichts gestoppt oder gestartet.'));
+    }
 
     if (running !== null && !stopRunning) {
       const todo = running.todoId === null ? null : await unit.todos.load(running.todoId);
@@ -493,7 +510,8 @@ export async function startTimer(
      * ohnehin aufspannt. Der Port weist einen Start aus genau zwei fachlichen
      * Gründen ab — das Todo gibt es nicht, oder eine inaktive Zeit wartet auf
      * Zuordnung —, und beide werden **vor** dem Schließen geprüft (`before`
-     * oben, `idle.pending()` hier). Bleibt ein Fehlschlag der Speicherung, und
+     * oben, `idle.pending()` hier oder in `stopTimerIn`). The switch with a
+     * named timer (REQ-057) takes the same stop as `POST /timer/stop`. Bleibt ein Fehlschlag der Speicherung, und
      * dann darf nichts stehenbleiben: Ein zurückgegebener Fehler rollt die
      * Klammer **nicht** zurück, ein Wurf schon (`unit-of-work.ts`; dieselbe
      * Begründung wie in `idle.ts`). Der Wurf wird zu `internal_error`, und der
@@ -501,7 +519,16 @@ export async function startTimer(
      */
     let displaced: TimeEntry | UnassignedTimeEntry | null = null;
     let closedBeforeStart = false;
-    if (running !== null && stopRunning && (todoId === null || before !== null) && foundAtServiceStart(context, running.id)) {
+    let stop: StopTimerResult | undefined;
+    if (running !== null && replaced !== undefined) {
+      // Checked before the stop writes anything: a returned error does not roll back.
+      if (todoId !== null && before === null) return err(taktError('not_found', 'Dieses Todo gibt es nicht.'));
+      const stopped = await stopTimerIn(context, unit, replaced.note ?? running.note, replaced.endedAt, timestamp);
+      if (!stopped.ok) return err(stopped.error);
+      stop = stopped.value;
+      displaced = stop.kind === 'recorded' ? stop.entry : null;
+      closedBeforeStart = true;
+    } else if (running !== null && stopRunning && (todoId === null || before !== null) && foundAtServiceStart(context, running.id)) {
       const pendingIdle = await unit.idle.pending();
       if (pendingIdle === null || pendingIdle.returnedAt !== null) {
         const closed = await unit.timer.stop(running.note, await bookingEndOf(context, unit, running, timestamp));
@@ -519,7 +546,7 @@ export async function startTimer(
     if (!result.ok) {
       if (closedBeforeStart) {
         // The key travels as `code`, never in the message: `app.onError` logs only the code (T-394).
-        throw Object.assign(new Error('Timer start failed after the found entry was closed.'), {
+        throw Object.assign(new Error('Timer start failed after the running entry was closed.'), {
           code: result.error.code.toUpperCase(),
         });
       }
@@ -538,6 +565,7 @@ export async function startTimer(
       kind: 'started' as const,
       started: result.value.started,
       stopped,
+      ...(stop === undefined ? {} : { stop }),
       doneCleared: result.value.doneCleared,
       poolMovement: await movementOfStart(unit, {
         todo: before,

@@ -17,9 +17,12 @@ import {
   startTimer,
   stopAndAssignTimer,
   stopTimer,
+  switchTimer,
   touchTimerHeartbeat,
   type OrphanedTimerView,
   type RunningTimerView,
+  type StopTimerResult,
+  type SwitchTimerResult,
 } from "./api";
 import type { ForeignText, Id } from "../../api/types";
 import type { AssignmentPart, AssignmentTarget } from "./api";
@@ -74,21 +77,9 @@ import { Icon } from "../../shared/ui/Icon";
  * gerade angestoßen wurden: Sonst verschwindet der Dialog beim
  * Ansichtswechsel, und die Leistung mit ihm.
  *
- * ## Zwei Stellen, an denen die Umsetzung des Dienstes von seiner
- * ## Beschreibung abweicht — und was daraus folgt
- *
- * 1. **`POST /timer/start` nimmt kein `noteForRunning` entgegen.** Die
- *    Beschreibung nennt das Feld, `startSchema` in `routes/time.ts` kennt es
- *    nicht. Mit `stopRunning: true` würde der laufende Timer also **ohne
- *    Leistung** beendet — und eine Tagesgruppe ohne Leistung geht nach E-034
- *    gar nicht erst in den Export. Deshalb läuft die Rückfrage aus A-6.8 hier
- *    in zwei Schritten: erst `POST /timer/stop` **mit** der Leistung, dann
- *    `POST /timer/start`. Der Preis ist die verlorene Unteilbarkeit; der
- *    Gegenwert ist, dass keine abrechenbare Zeit stillschweigend unbrauchbar
- *    wird. Sobald der Dienst das Feld annimmt, wird daraus wieder ein Aufruf.
- * 2. **`elapsedSeconds` kommt vom Dienst.** Die Oberfläche zählt zwischen zwei
- *    Antworten nur weiter; sie rechnet die Dauer nicht aus zwei Wanduhrzeiten
- *    aus. Gebucht wird ohnehin, was der Dienst misst.
+ * **`elapsedSeconds` kommt vom Dienst.** Die Oberfläche zählt zwischen zwei
+ * Antworten nur weiter; sie rechnet die Dauer nicht aus zwei Wanduhrzeiten
+ * aus. Gebucht wird ohnehin, was der Dienst misst.
  */
 
 export interface TimerApi {
@@ -135,6 +126,8 @@ export function shouldAskForStopNote(promptOnTimerStop: boolean, noEvidence: boo
 interface DialogFailure {
   readonly message: string;
   readonly fromService: boolean;
+  /** A refused switch: the dialog keeps the old timer id, so confirming again cannot succeed. */
+  readonly conflict?: boolean;
 }
 
 function dialogFailure(cause: unknown): DialogFailure {
@@ -231,6 +224,8 @@ interface StartConflict {
   readonly todoId: Id | null;
   readonly todoTitle: ForeignText;
   readonly runningTitle: ForeignText;
+  /** The timer the user was asked about; the switch is refused if another one runs by then (REQ-057). */
+  readonly running: { readonly id: Id; readonly todoId: Id | null; readonly startedAt: string };
 }
 
 export function TimerProvider({ children }: { readonly children: ReactNode }) {
@@ -376,31 +371,24 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
       durationSeconds: number,
       movementSentence: string | null,
     ) => {
-      const insight = await loadDayGroupInsight(todoId, calendarDayOf(startedAt));
+      // The booking already exists. The day group is extra information and may fail (its entry query
+      // throws): the message about the booking is shown without it, and the caller never sees an error.
+      const insight = await loadDayGroupInsight(todoId, calendarDayOf(startedAt)).catch(() => null);
       toasts.show(stopMessage(insight, todoTitle, durationSeconds, movementSentence));
     },
     [toasts],
   );
 
-  const performStop = useCallback(
-    async (note: ForeignText, endedAt?: string): Promise<boolean> => {
-      const current = runningRef.current;
-      if (current === null) return false;
-      const result = await stopTimer(note, endedAt);
-      taskbar.confirm(false); // REQ-035 T2a: gleich nach der Antwort des Dienstes (in einem Wechsel wird es bis zum Start gehalten)
-      runningRef.current = null;
-      setRunning(null);
-      setAnchor(null);
-      refresh();
-      bump();
-
-      if (current.entry.todoId === null) {
+  /** The message about a finished stop, for the plain stop and for the switch. */
+  const announceStopped = useCallback(
+    async (todoId: Id | null, todoTitle: ForeignText, result: StopTimerResult) => {
+      if (todoId === null) {
         toasts.show(
           result.kind === "discarded"
             ? { tone: "info", title: timerTexts().nothingBooked, body: assignTexts().underOneSecond }
             : { tone: "success", title: assignTexts().savedForLater, body: assignTexts().savedForLaterBody(formatDuration(result.entry.durationSeconds)) },
         );
-        return true;
+        return;
       }
 
       if (result.kind === "discarded") {
@@ -413,21 +401,38 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
         toasts.show({
           tone: "info",
           title: timerTexts().nothingBooked,
-          body: timerTexts().underOneSecond(quotedName(current.todoTitle)),
+          body: timerTexts().underOneSecond(quotedName(todoTitle)),
         });
-        return true;
+        return;
       }
 
       await reportStopped(
-        current.entry.todoId,
-        current.todoTitle,
+        todoId,
+        todoTitle,
         result.entry.startedAt,
         result.entry.durationSeconds,
         bookingSentence(result.poolMovement),
       );
+    },
+    [reportStopped, toasts],
+  );
+
+  const performStop = useCallback(
+    async (note: ForeignText, endedAt?: string): Promise<boolean> => {
+      const current = runningRef.current;
+      if (current === null) return false;
+      const result = await stopTimer(note, endedAt);
+      taskbar.confirm(false); // REQ-035 T2a: gleich nach der Antwort des Dienstes
+      runningRef.current = null;
+      setRunning(null);
+      setAnchor(null);
+      refresh();
+      bump();
+
+      await announceStopped(current.entry.todoId, current.todoTitle, result);
       return true;
     },
-    [bump, refresh, reportStopped, taskbar, toasts],
+    [announceStopped, bump, refresh, taskbar],
   );
 
   const openStopDialog = useCallback((current: RunningTimerView, askEnd: boolean, askForNote = promptOnTimerStop) => {
@@ -529,128 +534,68 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
   /* A-6.8 — die Rückfrage                                             */
 
   /**
-   * A-6.8 — erst stoppen, dann starten.
+   * A-6.8 — stoppen und starten in einem Aufruf (REQ-057). Scheitert er, ist nichts geschehen: Der alte Timer
+   * läuft weiter, der Dialog bleibt offen und nennt den Fehler.
    *
-   * ## Zwei Buchungsereignisse, zwei Meldungen — und das bleibt so (T-097)
+   * ## Zwei Buchungsereignisse, zwei Meldungen (T-097)
    *
-   * Der Wechsel löst nacheinander zwei Vorgänge aus, und seit T-097 kann
-   * **jeder** von beiden einen Bewegungssatz tragen: der Stopp den über die
-   * Buchung auf dem alten Todo, der Start den über das Wiederöffnen oder die
-   * erste Buchung auf dem neuen. Beide Sätze sind wahr, und sie handeln von
-   * **verschiedenen** Todos.
+   * Stopp und Start können **je** einen Bewegungssatz tragen, und sie handeln von verschiedenen Todos. Beide
+   * Meldungen bleiben stehen, jede nennt ihr Todo (E-056, W-5 aus R-2a).
    *
-   * Nachgesehen, wie sich das überlagert (`ToastContext`): Meldungen stapeln
-   * sich, es sind höchstens vier gleichzeitig, jede ohne Rückweg verschwindet
-   * nach acht Sekunden. Der Stapel zeigt also beide untereinander, in der
-   * Reihenfolge, in der die Vorgänge gelaufen sind, und **beide Titel nennen
-   * ihr Todo**: „Zeit gebucht auf „A“." gegen „Timer gestartet. …" mit „B" im
-   * Rumpf.
+   * ## Reihenfolge (B-1 aus T-116)
    *
-   * **Entscheidung: beide bleiben stehen.** Einen davon zu unterdrücken hieße,
-   * eine wahre Auskunft über ein Todo zu verschweigen, weil zufällig ein
-   * zweites im Spiel ist — und die unterdrückte wäre die über das Todo, das
-   * der Benutzer gerade verläßt und danach nicht mehr ansieht. Genau dort ist
-   * eine unerklärte Bewegung am teuersten (E-056).
-   *
-   * Der Befund, der bis T-097 daran hing, ist mit T-102 behoben (W-5 aus
-   * R-2a): Beide Bewegungssätze beginnen mit „Es" und nennen das Todo nicht —
-   * sie kommen zeichengleich aus `@takt/domain`, an ihnen ist nichts zu
-   * ändern. Der Bezug steht deshalb im **Rahmen**, im Titel der Meldung, und
-   * damit hat jedes „Es" wieder eines, worauf es zeigt.
-   *
-   * ## Warum der Dialog zwischen den beiden Schritten schließt (B-1 aus T-116)
-   *
-   * Bis T-118 stand `setConflict(null)` **hinter** dem Start. Zwischen der
-   * Stopp-Meldung und dem Schließen des Dialogs lag damit ein **Netzumlauf**,
-   * und seit T-110 tritt der Meldungsstapel hinter die Abdunklung, solange ein
-   * Dialog steht (`body:has(.scrim) .toast-layer`). Die Meldung „Zeit gebucht
-   * auf „X“." entstand also abgedunkelt, mit `pointer-events: none`, außerhalb
-   * des `aria-modal="true"` — und ihre Achtsekundenfrist lief dabei. Sie ist
-   * die **einzige** Bestätigung dafür, daß die Zeit des verdrängten Timers
-   * gebucht wurde; A-6.8 macht das Verdrängen zu einer Handlung, die der
-   * Benutzer ausdrücklich bestätigt, also schuldet sie ihm eine Auskunft, die
-   * er auch lesen kann.
-   *
-   * Jetzt liegt das Schließen im selben Zustandsschritt wie die Meldung: Nach
-   * `await performStop(...)` folgt `setConflict(null)` ohne dazwischenliegenden
-   * Netzumlauf, beide Zustandsänderungen fallen in dieselbe Zeichnung. Damit
-   * ist diese Stelle so geordnet wie alle übrigen Aufrufstellen (geprüft in
-   * T-116, Abschnitt 3.1).
-   *
-   * ## Der Preis, und warum er der richtige ist
-   *
-   * Ein Start, der **danach** scheitert, kann seinen Fehler nicht mehr im
-   * Dialog zeigen — den gibt es dann nicht mehr. Er geht in eine Meldung, und
-   * die sagt zuerst, was gilt: **Gebucht ist gebucht.** Der Stopp *ist*
-   * geschehen, und ihn hinter einer Fehlerzeile im Dialog verschwinden zu
-   * lassen, wäre die unehrlichere Auskunft.
-   *
-   * Der Fehler des **Stopps** bleibt dagegen im Dialog: Bis dahin hat sich
-   * nichts geändert, kein Timer ist beendet, und der Dialog ist die Stelle, an
-   * der der Benutzer eben „Wechseln" gedrückt hat.
+   * `setConflict(null)` folgt ohne Netzumlauf auf die Stopp-Meldung, damit sie in keiner Zeichnung hinter der
+   * Abdunklung steht (`body:has(.scrim) .toast-layer`).
    */
   const runSwitch = useCallback(async (pending: StartConflict, note: ForeignText, showDialog: boolean, endedAt?: string) => {
     setBusy(true);
     setDialogError(null);
-    /* Schritt 1 — der Stopp. Sein Fehler gehört noch in den Dialog. */
+    let result: SwitchTimerResult;
     try {
-      await performStop(note, endedAt);
+      result = await switchTimer(pending.todoId, { id: pending.running.id, note, ...(endedAt === undefined ? {} : { endedAt }) });
     } catch (cause) {
-      const startedAt = runningRef.current?.entry.startedAt;
-      if (endedAt === undefined && startedAt !== undefined && needsNamedEnd(cause)) {
+      if (endedAt === undefined && needsNamedEnd(cause)) {
         // The running timer is older than 24 hours: ask for its end, start nothing yet (4.3).
         setConflictNote(note);
-        setConflictEnd(endQuestionFor(startedAt));
+        setConflictEnd(endQuestionFor(pending.running.startedAt));
         setConflict(pending);
-      } else if (showDialog) setDialogError(dialogFailure(cause));
+      } else if (showDialog) setDialogError({ ...dialogFailure(cause), conflict: errorCode(cause) === "conflict" });
       else toasts.failure(timerTexts().stopFailed, errorMessage(cause), isServiceError(cause));
       refresh();
+      // The running timer or the stock changed elsewhere: the views reload too.
+      if (errorCode(cause) === "conflict") bump();
       setBusy(false);
       return;
     }
 
-    /*
-      Schritt 2 — schließen, im selben Zustandsschritt wie die Meldung aus
-      `performStop`. Zwischen beiden liegt kein `await`, also keine
-      Zeichnung, in der die Meldung hinter der Abdunklung stünde.
-    */
+    taskbar.release(true); // REQ-035 T2a: der Wechsel ist mit der Antwort des Dienstes vollzogen
+    // The new timer is shown at once. An empty moment would take down the taskbar sign released above.
+    const next: RunningTimerView = { entry: result.started, todoTitle: pending.todoTitle, elapsedSeconds: 0 };
+    runningRef.current = next;
+    setRunning(next);
+    setAnchor({ atMs: Date.now(), seconds: 0 });
+    refresh();
+    bump();
+    await announceStopped(pending.running.todoId, pending.runningTitle, result.stop);
+    // Kein `await` zwischen der Stopp-Meldung und dem Schließen (siehe oben).
     setConflict(null);
     setBusy(false);
 
-    /* Schritt 3 — der Start. Ab hier meldet nur noch der Stapel. */
-    const failed = (detail: string) => {
-      toasts.failure(
-        timerTexts().switchStartFailed(pending.todoId === null ? assignTexts().withoutTodo : quotedName(pending.todoTitle)),
-        timerTexts().switchStartFailedBody(detail),
-      );
-    };
-    try {
-      const result = await startTimer(pending.todoId, false);
-      if (result.kind === "confirmation_required") {
-        failed(timerTexts().stillRunning);
-        return;
-      }
-      taskbar.release(true); // REQ-035 T2a: der Wechsel ist mit der Antwort des Starts vollzogen
-      if (pending.todoId === null) {
-        refresh();
-        bump();
-        toasts.show({ tone: "success", title: assignTexts().startedWithoutTodo, body: assignTexts().startedWithoutTodoBody });
-        return;
-      }
-      announceStart(
-        pending.todoId,
-        pending.todoTitle,
-        result.doneCleared,
-        result.poolMovement,
-      );
-    } catch (cause) {
-      failed(errorMessage(cause));
+    if (pending.todoId === null) {
+      toasts.show({ tone: "success", title: assignTexts().startedWithoutTodo, body: assignTexts().startedWithoutTodoBody });
+      return;
     }
-  }, [announceStart, bump, performStop, refresh, taskbar, toasts]);
+    announceStart(
+      pending.todoId,
+      pending.todoTitle,
+      result.doneCleared,
+      result.poolMovement,
+    );
+  }, [announceStart, announceStopped, bump, refresh, taskbar, toasts]);
 
   /**
-   * REQ-035 T2a — kein Flackern beim Wechsel A → B, ohne Zeitverzögerung: Zwischen Stopp und Start ist für einen
-   * Augenblick kein Timer da. Das Zeichen hält in dieser Zeit „läuft“ (`hold`) und folgt der Antwort des Starts
+   * REQ-035 T2a — kein Flackern beim Wechsel A → B, ohne Zeitverzögerung: Solange der Wechsel unterwegs ist,
+   * hält das Zeichen „läuft“ (`hold`) und folgt der Antwort des Dienstes
    * (`release(true)`); scheitert der Wechsel, gilt, was gilt (`release()` im `finally`) — auch dann ohne Wartezeit.
    */
   const performSwitch = useCallback(async (pending: StartConflict, note: ForeignText, showDialog: boolean, endedAt?: string) => {
@@ -688,7 +633,8 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
         try {
           const result = await startTimer(todoId, false);
           if (result.kind === "confirmation_required") {
-            const pending = { todoId, todoTitle, runningTitle: result.runningTodoTitle };
+            const { id, todoId: runningTodoId, startedAt } = result.running;
+            const pending = { todoId, todoTitle, runningTitle: result.runningTodoTitle, running: { id, todoId: runningTodoId, startedAt } };
             // The running timer is older than 24 hours: the dialog opens even with the prompt off (4.3).
             const askEnd = exceedsBookingLimit(elapsedRef.current);
             let asksPrompt = askEnd;
@@ -992,7 +938,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
             ? undefined
             : conflict.todoId === null
               ? assignTexts().switchToWithoutTodo(quotedName(conflict.runningTitle))
-              : runningRef.current?.entry.todoId === null
+              : conflict.running.todoId === null
                 ? assignTexts().switchLeadWithoutTodo(quotedName(conflict.todoTitle))
                 : text.switchLead(quotedName(conflict.runningTitle), quotedName(conflict.todoTitle))
         }
@@ -1001,6 +947,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
         busy={busy}
         error={dialogError?.message ?? null}
         errorFromService={dialogError?.fromService ?? false}
+        {...(dialogError?.conflict === true ? { errorHint: text.switchConflictHint } : {})}
         onSubmit={confirmSwitch}
         // Cancel: the old timer keeps running, the new one does not start, nothing is booked.
         onCancel={() => setConflict(null)}

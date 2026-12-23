@@ -12,8 +12,8 @@ import { getRunningTimer } from "./api";
  *
  *  - **Diese Anwendung** (T2a): Start, Stopp, Wechsel und Pause melden **unmittelbar nach der Antwort des Dienstes**.
  *    Die Kopfzeile (`TimerContext`) ruft `confirm` mit dem, was die Antwort sagt, und ihr Zustand (`taskbarState`)
- *    meldet dasselbe noch einmal, was dann nichts mehr ändert. Ein Wechsel A → B besteht aus zwei Aufrufen (Stopp, Start):
- *    Dazwischen wird „läuft nicht“ **gehalten** (`hold`) und mit der Antwort des Starts aufgelöst (`release(true)`) —
+ *    meldet dasselbe noch einmal, was dann nichts mehr ändert. Während eines Wechsels A → B
+ *    wird ein „läuft nicht“ **gehalten** (`hold`) und mit der Antwort des Dienstes aufgelöst (`release(true)`) —
  *    kein Zeitgeber, ein echter Stopp geht ohne Verzögerung hinaus.
  *  - **Andere Quellen** (T2b; Outlook-Aufgabenbereich, zweites Fenster): Der lokale Dienst hat keinen Schubkanal (siehe
  *    Bericht REQ-034, Runde 2), also fragt `createTaskbarPoll` schmal nach (Takt: `startTaskbarPollLoop`, Zielwert: 2 s Takt plus 2 s Zeitgrenze; bei Zeitüberschreitung wird die Anfrage abgebrochen) — ein

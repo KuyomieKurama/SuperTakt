@@ -160,6 +160,8 @@ export interface FormDialogProps {
   readonly error?: string | null;
   /** `error` is the service's own message and stays German (A-28.2); see `useMutation`. */
   readonly errorFromService?: boolean;
+  /** What to do about `error`, in the UI language; inside the same alert, so it is announced with it. */
+  readonly errorHint?: string;
   readonly onSubmit: () => void;
   readonly onSecondarySubmit?: () => void;
   /** The secondary action needs no valid form (A-6.10: „Später zuweisen“ works without a target). */
@@ -205,6 +207,7 @@ export function FormDialog({
   submitRefusal,
   error = null,
   errorFromService = false,
+  errorHint,
   onSubmit,
   onSecondarySubmit,
   secondaryIgnoresValidity = false,
@@ -430,6 +433,7 @@ export function FormDialog({
             <div ref={errorRef}>
               <InlineMessage tone="danger" title={labels().formDialog.failed}>
                 <ServiceText text={error} fromService={errorFromService} />
+                {errorHint === undefined ? null : <p>{errorHint}</p>}
               </InlineMessage>
             </div>
           )}

@@ -385,11 +385,13 @@ Start auf einem erledigten Todo macht dieses wieder aktiv.
   POST /timer/start { todoId }
         │
         ├─ läuft ein Timer und stopRunning ist nicht gesetzt?
-        │     └─► 409 timer_already_running, Antwort nennt den laufenden Timer
+        │     └─► 200 confirmation_required, Antwort nennt den laufenden Timer
         │         Es wird nichts geändert. Die Oberfläche fragt nach (A-6.8).
         │
         └─ EINE Transaktion:
              1. laufenden Timer beenden   (falls einer läuft und bestätigt wurde)
+                mit runningTimer { id, note?, endedAt? }: genau diesen, nach den
+                Regeln von POST /timer/stop; läuft ein anderer ──► 409 conflict
              2. Zieltodo erledigt?  ──► completed_at = NULL             (A-2.5)
                                         status_id bleibt unverändert
              3. neue Zeile in time_entry ohne ended_at
@@ -404,7 +406,8 @@ die Rückfrage nicht stellt, kann sie auch nicht überspringen.
 
 **Eine Transaktion, kein Zwischenzustand.** Es gibt keinen Moment, in dem der alte Timer
 gestoppt, der neue aber nicht gestartet ist — und keinen, in dem das Todo aktiv ist, ohne dass
-Zeit läuft.
+Zeit läuft. Die Oberfläche wechselt deshalb mit genau diesem einen Aufruf (REQ-057); was nach
+dem ersten Schreiben scheitert, wird geworfen und damit zurückgerollt.
 
 **Erledigt und Status sind zwei getrennte Achsen.** Ein Todo kann in „Done" stehen und
 nicht erledigt sein, und es kann erledigt sein und in „In Progress" stehen. Weder das Setzen
