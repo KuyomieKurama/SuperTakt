@@ -83,3 +83,27 @@ test('REQ-055 P4: the message is English with the English UI', async ({ page }) 
   await expect(dialog.getByRole('alert')).toContainText('Printing did not work.');
   await expect(dialog.getByRole('alert')).toContainText('Copy the key or write it down.');
 });
+
+test('REQ-055 P4: the message keeps its distance above and below and the dialog fits the smallest window', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { dialog } = await open(page);
+  // The harness loads app.css only; spacing tokens and dialog layout come from the other sheets of the application.
+  const styles = ['startup.css', 'base.css', 'components.css', 'app.css', 'viewport-layout.css']
+    .map(name => '/@fs/' + fileURLToPath(new URL(`../../apps/web/src/styles/${name}`, import.meta.url)).replaceAll('\\', '/').replace(/^\//, ''));
+  await page.addScriptTag({ type: 'module', content: styles.map(path => `import ${JSON.stringify(path)};`).join('\n') });
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--space-2').trim())).toBe('0.5rem');
+  await setPrintMode(page, 'blocked');
+  await dialog.getByRole('button', { name: 'Drucken' }).click();
+  await expect(dialog.getByRole('alert')).toContainText(FAILED);
+
+  const gaps = () => dialog.getByRole('alert').evaluate(message => ({
+    above: Math.round(message.getBoundingClientRect().top - message.previousElementSibling!.getBoundingClientRect().bottom),
+    below: Math.round(message.nextElementSibling!.getBoundingClientRect().top - message.getBoundingClientRect().bottom),
+  }));
+  await expect.poll(gaps).toEqual({ above: 8, below: 8 });
+  const box = (await dialog.boundingBox())!;
+  console.log(`dialog height with message: ${box.height}`);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(640);
+});

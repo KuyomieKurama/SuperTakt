@@ -47,3 +47,44 @@ Inaktivität ohne Wahl / abgewiesen / Pause; Schlüsseldialog mit Druckfehler (e
 ## Textvorschlag docs/spec.md
 - A-24.4: „Der Dialog nach einer Abwesenheit öffnet ohne Vorauswahl. Ohne Wahl zwischen Pause, Gearbeitet und Aufteilen wird nichts gebucht; der Hauptknopf heißt ‚Zeit zuordnen‘, ist fokussierbar gesperrt und nennt bei einem Versuch den Grund.“
 - A-24.6: „Eine getroffene Wahl bleibt über ‚Später‘ für dieselbe Abwesenheit erhalten; eine neue Abwesenheit beginnt ohne Wahl.“
+
+## Runde 2 — Abstand der Druckfehlermeldung (M1)
+
+req_hash 4f46dabf3d1998ca · Ausgang 0c94bdc · ein Commit · kein Push
+
+### Änderung
+- `RecoveryKeyDialog.tsx`: Die Meldung erhält die Klasse `recovery-key__print-error`.
+- `styles/app.css`: `.recovery-key__print-error { margin-block: var(--space-2); }`.
+- `tests/e2e/recovery-key-print.spec.ts`: ein neuer Fall (960 × 640). Er lädt die Stylesheets der Anwendung nach, weil das Testgestell nur `app.css` lädt und `--space-2` sonst fehlt. Die Ladereihenfolge weicht dadurch von `main.tsx` ab (`app.css` zuerst). Er misst den Abstand oben und unten sowie, ob der Dialog ins Fenster passt.
+- Rücknahme: `git revert <Commit Runde 2>`. V1 bis V4 nicht umgesetzt.
+
+### Nachweise
+| Befehl | Ergebnis |
+|---|---|
+| neuer Fall vor der Änderung | `1 failed`, `7 passed`; gemessen `above: 0`, `below: 0` |
+| `playwright test -c tests/e2e/playwright.config.ts recovery-key-print --repeat-each=5 --retries=0` | `40 passed`; `dialog height with message: 602.71875` |
+| `pnpm typecheck` | `EXIT=0` |
+| `pnpm lint` | `EXIT=1`, `[ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL] Command "lint" not found` — es gibt kein Lint-Skript, also nicht geprüft |
+| `pnpm exec vitest run apps/web/test` | `Test Files  41 passed (41)`, `Tests  464 passed (464)` |
+| `pnpm themes:check` | `EXIT=0` |
+| `pnpm contrast` | `0 von 2643 Paaren durchgefallen.` / `18 von 18 Gegenproben bestanden.`, `EXIT=0` |
+| `pnpm proof:surface` | `55 bestanden, 0 fehlgeschlagen.`, `EXIT=0` |
+| `pnpm proof:clamp` | `21 bestanden, 0 fehlgeschlagen.`, `EXIT=0` |
+| `pnpm proof:foreign` | `24 bestanden, 0 fehlgeschlagen.`, `EXIT=0` |
+| `pnpm proof:locked` | `9 bestanden, 0 fehlgeschlagen.`, `EXIT=0` |
+
+`pnpm check` als Ganzes und die übrigen E2E-Läufe wurden in Runde 2 nicht wiederholt.
+
+Bilder `schluessel-druckfehler-hell.png` und `-dunkel.png` neu aufgenommen (1280 × 720, erfundener Schlüssel, `classic`, nicht versioniert). Die Aufnahme lief über eine Wegwerf-Spec, die wieder gelöscht ist.
+
+### Befund: kleinstes Fenster mit ersetztem Schlüssel
+Die Vorgabe „585 px“ gilt ohne den Absatz `replacesEarlier`. Gemessen bei 960 × 640 mit Druckfehlermeldung (Wegwerf-Gestell, gelöscht):
+
+| Fall | Höhe mit Abstand | Höhe ohne Abstand |
+|---|---|---|
+| de | 602,7 | 586,7 |
+| en | 558,2 | 542,2 |
+| de, ersetzter Schlüssel | **667,5** | **651,5** |
+| en, ersetzter Schlüssel | 606,8 | 590,8 |
+
+Im Fall „de, ersetzter Schlüssel“ ragt der Dialog oben und unten je rund 13,7 px aus dem Fenster (ohne Abstand schon 5,7 px). Die Unterkante des letzten Knopfs liegt bei 640,7 px, also 0,7 px unter dem Fensterrand. Nicht behoben: Ein scrollender Rumpf oder ein kleinerer Abstand liegt außerhalb der Auflage. Die Entscheidung liegt beim Coordinator.

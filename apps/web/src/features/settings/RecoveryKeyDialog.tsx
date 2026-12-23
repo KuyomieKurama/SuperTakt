@@ -66,7 +66,7 @@ export function RecoveryKeyDialog({
             <Button iconStart="copy" onClick={copy}>{copied ? text.recoveryCopied : text.recoveryCopy}</Button>
             <Button iconStart="download" onClick={print}>{text.recoveryPrint}</Button>
           </div>
-          {printFailed ? <InlineMessage tone="danger" title={text.recoveryPrintFailed}>{text.recoveryPrintFailedWayOut}</InlineMessage> : null}
+          {printFailed ? <InlineMessage className="recovery-key__print-error" tone="danger" title={text.recoveryPrintFailed}>{text.recoveryPrintFailedWayOut}</InlineMessage> : null}
           <p className="field__hint">{text.recoveryLaterHint}</p>
           {mutation.error === null ? null : <InlineMessage tone="danger" title={mutation.error} />}
         </>
