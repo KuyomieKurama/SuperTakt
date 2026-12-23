@@ -45,8 +45,11 @@ describe("window bar texts in English", () => {
   });
 });
 
-/** Literals that are shown as they are in both languages, or are technical names. */
-const NOT_A_TEXT = /^(SuperTakt|Alt|F10|ArrowLeft|ArrowRight|Escape|(Ctrl\+)(Shift\+)?.|⌘V|⌥|⇧|⌘)$/;
+/**
+ * Literals that are shown as they are in both languages, or are technical names. „Ctrl“, „Shift“, „Strg“ and
+ * „Umschalt“ are the source spelling of shortcuts; `shortcutText` turns them into the key names of the language.
+ */
+const NOT_A_TEXT = /^(SuperTakt|Alt|F10|ArrowLeft|ArrowRight|Escape|Ctrl|Shift|Strg|Umschalt|Ctrl\+(Shift\+)?.|⌘V|⌥|⇧|⌘)$/;
 const SHOWN_PROPERTIES = new Set(["label", "reason", "title", "aria-label", "placeholder", "alt"]);
 
 /** Fixed texts below `root`: any JSX text, any literal in a shown position, and any literal that reads like prose. */
