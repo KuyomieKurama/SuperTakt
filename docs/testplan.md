@@ -5523,4 +5523,6 @@ Inkrementell von unten nach oben; jede Stufe ist einzeln ausführbar
 | B | `b-web/` | Client der Oberfläche | Todos und Tags, Buchen, Timer, Inaktivität, Export, Einstellungen |
 | C | `c-addin/` | Client des Outlook-Add-ins | Verbindung und Token, E-Mail zu Todo, E-Mail anhängen, verwehrte Routen |
 
-Nicht geprüft: CORS-Vorabanfrage und Antwortprüfung eines echten Browsers, Darstellung, Tauri-Hülle, Outlook.
+Nicht geprüft: CORS-Vorabanfrage und Antwortprüfung eines echten Browsers, Darstellung, Tauri-Hülle, Outlook,
+der Startweg `main()` des Dienstes (die Stufe setzt ihn mit `compose()` zusammen; Start und Übergabe über
+die Standardeingabe prüfen die `proof:`-Skripte).
