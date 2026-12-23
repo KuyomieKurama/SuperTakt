@@ -25,7 +25,7 @@ Kein Produktcode geändert, kein Push. Stand des Tests: `2c92165`.
 - `playwright test -c tests/e2e/playwright.config.ts recovery-key-unlock --repeat-each=5 --retries=0`: `20 passed (1.9m)`
 - `... service-startup recovery-key-print --retries=0`: `10 passed (7.9s)`
 - `pnpm typecheck`: Exit 0. `pnpm test`: `Test Files  184 passed | 1 skipped (185)`, `Tests  2788 passed | 2 skipped (2790)`
-- Jeder Fall einzeln in seinem eigenen Ordner und Dienst; ein eigener Lauf je Fall mit `-g` wurde nur für R1 (unter Eingriff E4) gemacht.
+- Jeder der vier Fälle einzeln (`recovery-key-unlock.spec.ts:223`, `:239`, `:266`, `:292`, `--retries=0`): je `1 passed`.
 
 ## `pnpm test:e2e` ist auf diesem Stand rot
 Hauptreihe: `10 failed`, `291 passed (20.1m)`; die vier neuen Fälle grün. Die vier Teilreihen danach: 5, 2, 6, 3 passed.
