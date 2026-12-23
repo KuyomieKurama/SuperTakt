@@ -5491,3 +5491,36 @@ nicht stillschweigend als Fehlschlag zählen.
 | TP-BAK-15 (Hand) | B1, Q4 | Echter USB-Stick/UNC-Freigabe: Ordner wählen, Sicherung kopiert; Stick abziehen → Warnung, lokale Sicherung läuft; wieder einstecken → nächster Lauf holt nach | nicht automatisiert |
 | TP-BAK-16 (Hand) | C1 | Mit Kopia oder restic den Ordner `Sicherungen` sichern, zurückholen, in SuperTakt einspielen | nicht automatisiert |
 | TP-BAK-17 (Hand) | A2 | Beenden mit großem Bestand: „Takt beenden“ bleibt innerhalb der Frist von 5 s; nächster Start holt die Sicherung nach | nicht automatisiert |
+
+## 38. Integrationsstufe (REQ-061)
+
+Ordner `tests/integration/`, Aufruf `pnpm test:integration`; läuft auch in `pnpm test` mit. Abgrenzung und
+Aufbau stehen im Entwicklerhandbuch, „Tests schreiben“.
+
+### 38.1 Schnittstellen: was gemeinsam geprüft ist und was fehlte
+
+Die Spalte „schon vorhanden“ nennt Dateien, die bleiben, wo sie sind. Die Integrationsstufe wiederholt ihre
+Aussagen nicht.
+
+| Schnittstelle | Zusammenwirkende Komponenten | Schon vorhanden (Datei) | Fehlte, jetzt in der Stufe |
+|---|---|---|---|
+| Anwendungsfälle ↔ Datenbank | `local-api` (features) ↔ `storage` ↔ SQLite | `apps/local-api/test/usecases/*.test.ts`, `packages/storage/test/*.test.ts`; Abbruch beim Export und Zurücksetzen `apps/local-api/scripts/proof-export.mjs`; Tag nie ohne Todo `proof-tags.mjs` Abschnitt 5; Rückabwicklung Inaktivität `test/usecases/idle.test.ts`, E-Mail `test/routes/addin/mail-assignment.test.ts` | Abbruch eines mehrschrittigen Vorgangs **über HTTP** (Todo mit Tags, Timerwechsel), Bestand nach Neustart gelesen |
+| Schlüssel ↔ verschlüsselte Ablage | `access/data-key` ↔ `storage` ↔ Datenbank- und Token-Datei | `apps/local-api/test/access/data-protection-at-rest.test.ts` (Token-Datei, Anhänge, Start und Ordnerwechsel) | Zusammengebauter Dienst: Daten und Token in verschlüsselten Dateien über einen Neustart |
+| HTTP ↔ Prüfkette (Host, Herkunft, Token) | Aufrufer ↔ `http/guards` ↔ Routen | `apps/local-api/scripts/proof-access.mjs`, `proof-route-policy.mjs`; Tests auf `apps/local-api/test/support/service.ts` | nichts Eigenes; die Stufe läuft durch die Kette hindurch |
+| Oberflächen-Client ↔ Dienst | `apps/web/src/api`, `features/*/api.ts` ↔ Dienst ↔ Datenbank | nur Form der Aufrufe: `proof-callers.mjs`; Abläufe mit Browser: `tests/e2e/*.spec.ts` | Abläufe ohne Browser samt gespeichertem Ergebnis und Fehlerfall beim Client (Stufe B) |
+| Add-in-Client ↔ Dienst | `apps/outlook-addin/src/api`, `src/office/save-mail` ↔ Dienst ↔ Datenbank | Client gegen Attrappe `apps/outlook-addin/test/api/client.test.ts`; Dienst gegen Skript statt Client `proof-addin-wiring.mjs`; Routen `test/routes/addin/*.test.ts` | Der Client des Produkts gegen den echten Dienst (Stufe C) |
+| Tauri-Hülle ↔ Dienst und Oberfläche | Rust-Hülle, Sidecar-Start | `pnpm test:rust`, `proof-access.mjs`, `proof:shell-parity` | nicht Teil der Stufe |
+| Outlook ↔ Add-in | Office.js ↔ Aufgabenbereich | `apps/outlook-addin/test/office/host.test.ts`; `tests/e2e/` mit nachgebildetem Office | nicht Teil der Stufe |
+
+### 38.2 Stufen und Fälle
+
+Inkrementell von unten nach oben; jede Stufe ist einzeln ausführbar (`pnpm test:integration a-service`,
+`b-web`, `c-addin`).
+
+| Stufe | Ordner | Zusätzlich beteiligt | Fälle |
+|---|---|---|---|
+| A | `a-service/` | Dienst, verschlüsselte Datenbankdatei | Neustart, Abbruch mitten im Vorgang |
+| B | `b-web/` | Client der Oberfläche | Todos und Tags, Buchen, Timer, Inaktivität, Export, Einstellungen |
+| C | `c-addin/` | Client des Outlook-Add-ins | Verbindung und Token, E-Mail zu Todo, E-Mail anhängen, verwehrte Routen |
+
+Nicht geprüft: CORS-Vorabanfrage und Antwortprüfung eines echten Browsers, Darstellung, Tauri-Hülle, Outlook.
