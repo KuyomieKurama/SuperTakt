@@ -126,6 +126,8 @@ export function shouldAskForStopNote(promptOnTimerStop: boolean, noEvidence: boo
 interface DialogFailure {
   readonly message: string;
   readonly fromService: boolean;
+  /** A refused switch: the dialog keeps the old timer id, so confirming again cannot succeed. */
+  readonly conflict?: boolean;
 }
 
 function dialogFailure(cause: unknown): DialogFailure {
@@ -369,7 +371,9 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
       durationSeconds: number,
       movementSentence: string | null,
     ) => {
-      const insight = await loadDayGroupInsight(todoId, calendarDayOf(startedAt));
+      // The booking already exists. The day group is extra information and may fail (its entry query
+      // throws): the message about the booking is shown without it, and the caller never sees an error.
+      const insight = await loadDayGroupInsight(todoId, calendarDayOf(startedAt)).catch(() => null);
       toasts.show(stopMessage(insight, todoTitle, durationSeconds, movementSentence));
     },
     [toasts],
@@ -555,7 +559,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
         setConflictNote(note);
         setConflictEnd(endQuestionFor(pending.running.startedAt));
         setConflict(pending);
-      } else if (showDialog) setDialogError(dialogFailure(cause));
+      } else if (showDialog) setDialogError({ ...dialogFailure(cause), conflict: errorCode(cause) === "conflict" });
       else toasts.failure(timerTexts().stopFailed, errorMessage(cause), isServiceError(cause));
       refresh();
       // The running timer or the stock changed elsewhere: the views reload too.
@@ -943,6 +947,7 @@ export function TimerProvider({ children }: { readonly children: ReactNode }) {
         busy={busy}
         error={dialogError?.message ?? null}
         errorFromService={dialogError?.fromService ?? false}
+        {...(dialogError?.conflict === true ? { errorHint: text.switchConflictHint } : {})}
         onSubmit={confirmSwitch}
         // Cancel: the old timer keeps running, the new one does not start, nothing is booked.
         onCancel={() => setConflict(null)}
