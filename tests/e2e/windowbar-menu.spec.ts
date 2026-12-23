@@ -539,7 +539,7 @@ test.describe('REQ-055 P5 — Fensterleiste und „Über“ auf Englisch', () =>
     await expect(page.getByRole('menubar', { name: 'Anwendungsmenü', includeHidden: true })).toContainText('Bearbeiten');
   });
 
-  test('Das Sperrbild nennt den Grund vor dem Laden der Einstellungen auf Deutsch', async ({ page }) => {
+  test('Ohne gemerkte Sprache nennt das Sperrbild den Grund vor dem Laden der Einstellungen auf Deutsch', async ({ page }) => {
     await setUiLanguage(page, 'en');
     await page.addInitScript(installShellShim, shimArgs({
       shellState: { directory: null, problems: [], service_exit: null, lock: { create: false, password: true, recovery: true, error: null, min_password_chars: 8 } },

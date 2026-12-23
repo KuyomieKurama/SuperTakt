@@ -52,7 +52,8 @@ die dort zusätzlich vorhandene System-Menüleiste.
 
 Steht die Sprache der Oberfläche auf Englisch, sind auch die Menüs der Leiste, die Sperrgründe, die
 Fensterknöpfe und „Über SuperTakt“ englisch, und die Kürzel heißen `Ctrl+` statt `Strg+`. Der Wechsel
-wirkt sofort. Bevor die Einstellungen geladen sind (etwa auf dem Entsperrbild), ist die Leiste deutsch.
+wirkt sofort. Bevor die Einstellungen geladen sind (etwa auf dem Entsperrbild), gilt die zuletzt
+benutzte Sprache; ist keine gemerkt, Deutsch.
 
 **Bearbeiten** wirkt auf das Textfeld, in dem man zuletzt war. Gibt es keines, keine Auswahl oder
 ist es schreibgeschützt, sind die betroffenen Einträge gesperrt und nennen den Grund. Die
@@ -451,9 +452,8 @@ Vorausgewählt ist nichts: Wählen Sie **Pause**, **Gearbeitet** oder **Aufteile
 Hauptknopf „Zeit zuordnen“ und bucht nichts; ein Versuch nennt, dass zuerst eine Möglichkeit zu wählen
 ist. „Später“ behält eine getroffene Wahl für dieselbe Abwesenheit, eine neue beginnt ohne Wahl.
 
-Lehnt
-Takt die Zuordnung ab, bleibt der Dialog offen, **nichts** ist halb gebucht, und die Rückfrage steht
-weiter offen. Der Dialog nennt jetzt, was abgelehnt wurde: die Meldung des Dienstes, den
+Lehnt Takt die Zuordnung ab, bleibt der Dialog offen, **nichts** ist halb gebucht, und die Rückfrage
+steht weiter offen. Der Dialog nennt jetzt, was abgelehnt wurde: die Meldung des Dienstes, den
 Fehlercode (zum Beispiel `validation_error`) und, wo es eines gibt, das betroffene Feld
 („Abschnitt 1: Titel der neuen Aufgabe: …“).
 
