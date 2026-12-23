@@ -92,6 +92,20 @@ describe('REQ-057 — the switch stops and starts in one step (W1, W4)', () => {
     expect((await stock(m)).running).toMatchObject({ todoId: todoB });
   });
 
+  it('to the same todo: one completed booking and a new running timer', async () => {
+    const { m, context, todoA, runningId } = await setup();
+    m.setClock(plus(600));
+
+    const result = await startTimer(context, todoA, true, { entryId: runningId, note: 'x' });
+
+    expect(result).toMatchObject({ ok: true, value: { stop: { kind: 'recorded', entry: { id: runningId } } } });
+    const after = await stock(m);
+    expect(after.running).toMatchObject({ todoId: todoA, startedAt: plus(600) });
+    expect(after.running?.id).not.toBe(runningId);
+    expect(after.entries).toHaveLength(2);
+    expect(after.entries.filter((entry) => entry['ended_at'] !== null)).toEqual([expect.objectContaining({ id: runningId, note: 'x' })]);
+  });
+
   it('without the new fields the answer carries no `stop` (as before)', async () => {
     const { m, context, todoB } = await setup();
     m.setClock(plus(600));
