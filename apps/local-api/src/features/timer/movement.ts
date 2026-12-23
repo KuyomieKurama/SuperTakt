@@ -80,15 +80,12 @@ import {
  * darüber nichts.
  *
  * Das ist entschieden und keine Lücke (T-115, Orchestrator in T-117): **Eine
- * Antwort trägt eine Bewegung.** Zwei Bewegungen in einem `PoolMovement` wären
- * nicht auseinanderzuhalten, weil die drei Listen Namen tragen und keine
- * Kennung des Todos, zu dem sie gehören (E-058 Punkt 4). Ein zweites Feld
- * daneben verlangte von jeder Oberfläche eine Fallunterscheidung für einen Weg,
- * den die Hauptanwendung nicht geht: `TimerContext.confirmSwitch` stoppt und
- * startet in zwei Aufrufen, und der Stopp trägt seinen eigenen Satz
- * ({@link movementOfBooking}). Betroffen ist allein der direkte Aufruf mit
- * `stopRunning: true`, und für ihn gilt derselbe Weg: erst stoppen, dann
- * starten.
+ * Antwort trägt eine Bewegung** je Feld. Zwei Bewegungen in einem `PoolMovement`
+ * wären nicht auseinanderzuhalten, weil die drei Listen Namen tragen und keine
+ * Kennung des Todos, zu dem sie gehören (E-058 Punkt 4). Beim Wechsel mit
+ * `runningTimer` (REQ-057) steht die Bewegung des gestoppten Todos deshalb
+ * getrennt in `stop.poolMovement` ({@link movementOfBooking}); ein Aufruf mit
+ * `stopRunning: true` ohne dieses Feld sagt darüber nichts.
  */
 export async function movementOfStart(
   unit: UnitOfWork,

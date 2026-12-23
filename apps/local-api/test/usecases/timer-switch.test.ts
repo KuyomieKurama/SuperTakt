@@ -159,7 +159,7 @@ describe('REQ-057 W2 — a failed switch changes nothing', () => {
           stopped = true;
           return unit.timer.stop(note, at);
         },
-        start: async () => err(taktError('internal_error', 'Schreiben fehlgeschlagen.')),
+        start: async () => err(taktError('timer_already_running', 'Schreiben fehlgeschlagen.')),
       },
     }));
 
