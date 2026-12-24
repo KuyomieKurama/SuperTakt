@@ -463,6 +463,13 @@ export function KanbanColumn({
       {...(drop === undefined
         ? {}
         : {
+            onDragEnter: (event: DragEvent<HTMLElement>) => {
+              // Läuft die Spalte beim Mitscrollen unter den Zeiger, kommt `dragover` erst später. Ohne diese
+              // Zusage ginge ein Loslassen dazwischen verloren.
+              if (drop.kind !== "target") return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "move";
+            },
             onDragOver: (event: DragEvent<HTMLElement>) => {
               if (drop.kind === "origin") return;
               // Nur über Ablageziele ist Loslassen erlaubt (`preventDefault`); sonst zeigt der Zeiger „nein“.

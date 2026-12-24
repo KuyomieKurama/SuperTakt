@@ -111,12 +111,16 @@ for (const [name, finish] of [
     // Langsame Stelle der Randzone, damit die Strecke beim Beenden noch nicht zu Ende ist.
     const edge = await rightEdge(page, 40);
     await dragTo(page, edge.x, edge.y);
-    await expect.poll(() => left(page)).toBeGreaterThan(20);
+    // Ab 60 px liegt die fünfte Spalte unter dem Zeiger und bleibt es für den Rest des Falls.
+    await expect.poll(() => left(page)).toBeGreaterThan(60);
+    // Bewusst ohne weitere Bewegung: Die Spalte ist unter den ruhenden Zeiger gelaufen, Chromium hat dort
+    // erst `dragenter` gemeldet. Loslassen muss trotzdem ablegen.
     await finish(page);
     await expect(page.locator('.board--dragging')).toHaveCount(0);
     expect(await left(page)).toBeLessThan(await longest(page));
     expect(await movedDuringFrames(page, '.board', 'scrollLeft')).toBe(0);
     await expect(page.locator('.drag-preview')).toHaveCount(0);
+    await expect(columnById(page, board.columns[4]!.id).locator('.kcard')).toHaveCount(name === 'Loslassen' ? 1 : 0);
   });
 }
 

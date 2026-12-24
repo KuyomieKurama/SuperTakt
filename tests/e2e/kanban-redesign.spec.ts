@@ -554,7 +554,7 @@ test.describe('REQ-045 — Kanban-Redesign', () => {
           expect(m.triggerWidth, 'Höchstbreite 15 rem').toBeLessThanOrEqual(15 * m.rem + 1);
           expect(m.triggerWidth, 'Höchstbreite wird ausgenutzt').toBeGreaterThanOrEqual(15 * m.rem - 1);
           expect(m.fieldsHeight, 'Leistenhöhe mit Höchstbreite').toBeLessThanOrEqual(48);
-        expect(m.statusHeight, 'Statuszeile').toBeLessThanOrEqual(28);
+          expect(m.statusHeight, 'Statuszeile').toBeLessThanOrEqual(28);
         }
       } finally {
         await fx.cleanup();
