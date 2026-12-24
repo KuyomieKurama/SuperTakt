@@ -30,7 +30,7 @@ Test code only; no product code, dependency, `package.json`, lock file, config, 
 
 No product defect was proven, so no case stays red under S3.
 
-**Open for group C:** the fill level of `/tmp` during the orchestrator's runs was not measured. In the
+**Open for group C (answered in round 2, M2, for `timer-prompt-off:175`):** the fill level of `/tmp` during the orchestrator's runs was not measured. In the
 three-file rerun, `timer-prompt-off` Z3 (repeat1, 1 such error) and `timer-switch-one-step:102`
 (repeat1, 0 such errors, `session closed`) failed too; their cause is **not proven**. Both passed in
 both full runs below.
@@ -63,7 +63,8 @@ controlled; DST change days were not simulated; file system timestamps are not s
 | timer-stop-announcement | 01:03:04 | 17 s | `6 passed (16.1s)` |
 | outlook-certificate | 01:03:21 | 4 s | `3 passed (3.4s)` |
 
-`/tmp` stayed at 23 % during these runs. Group C can return if `/tmp` runs full.
+**Corrected in round 2:** the 23 % stated here was the idle level before/after the runs, not the level during
+them. During page loads `/tmp` peaks far higher, see "Round 2, M2".
 
 ## S6: counter-checks (temporary product faults, all reverted with `git checkout`; `git diff -- apps packages` empty)
 
@@ -88,7 +89,7 @@ Two first attempts stayed green and are not counted as proof:
 
 ## Decisions a reviewer should check
 
-- midnight-redraw, manual-booking, calendar-day-boundary and TP-FRIST-10 now override the pinned
+- (Superseded by round 2, M1.) midnight-redraw, manual-booking, calendar-day-boundary and TP-FRIST-10 now override the pinned
   `timezoneId` with the zone of the service (as in a real installation). On a UTC machine they no
   longer run the browser in Europe/Berlin.
 - With a UTC service, a UTC-vs-local day bug is invisible to calendar-day-boundary (it was before as
@@ -102,3 +103,106 @@ Two first attempts stayed green and are not counted as proof:
 2. `useToday.ts:104` depends on `[now]`, whose default is new on every render, so the effect re-runs on
    each render. TP-FRIST-11/12/13 therefore do not notice a missing midnight timer (unchanged by this work).
 3. Other specs may also use clock-relative `todayAt` or clock-pausing patterns; not audited.
+
+# Round 2 (task t_4617442b)
+
+Test commit `45ee89f0ee6ef0a5c078a91e051e27f2fd4d8c8d`. Tests and test helpers only; `playwright.*.ts` unchanged. Not pushed.
+
+## M1: time zone
+
+The proposal "pin only the browser" does not carry: the service computes calendar days itself, in its own
+process zone (repo-time.ts `calendarDayBounds`, todos.ts:325 `resolveTimeZone()`). With a UTC service the
+booking filter would still have local day = UTC day.
+
+Solution: one fixed zone, `E2E_TIME_ZONE = 'Europe/Berlin'` (support/local-time.ts), independent of the `TZ` of the run.
+
+- `support/services.ts` starts the local service with `TZ: E2E_TIME_ZONE`.
+- The browser keeps the pinned zone of `playwright.shared.ts`; the four `timezoneId` overrides are gone.
+- `todayAt`, `localDayFromToday`, `localInstant` compute in that zone, not in the Node zone. All specs using
+  the helper follow without edits; manual-booking uses the new `localWallClock`.
+- TP-FRIST-09 now ends at 00:30 local time (was 01:00, which in winter is already the next UTC day);
+  TP-FRIST-10 sets the browser clock to 00:30 (was 12:00). Both lie where local and UTC day differ.
+- The 23:30 control case computes its day once.
+
+The main, attachment-persistence, timer-stop-announcement and web-build setups share `services.ts`.
+web-build was not run. version-check has its own service start and is unchanged.
+
+Counter-checks (temporary product faults, reverted, `git status -- apps packages` empty):
+
+| Fault | TZ=UTC | TZ=Europe/Berlin |
+|---|---|---|
+| service: repo-time.ts `calendarDayBounds(day, 'UTC')` | calendar-day-boundary (00:30 case) and TP-FRIST-10 red, `2 failed`, `2 passed (37.6s)` | same two red, `2 failed`, `2 passed (36.6s)` |
+| web: deadline.ts `toCalendarDay(..., 'UTC')` | TP-FRIST-09 and TP-FRIST-10 red, `2 failed`, `2 passed (38.4s)` | same two red, `2 failed`, `2 passed (37.8s)` |
+
+The 23:30 control case stays green by design: at 23:30 Berlin time both days are equal.
+
+## M2: hang on "Wird gestartet …" (`timer-prompt-off:175`)
+
+**Cause: `/tmp` (tmpfs, 512 MB) is exhausted for a moment while the page loads.** Round 1 named `/tmp` but
+claimed it stayed at 23 %; that was the idle level. The conclusion "23 %, so `/tmp` is ruled out" is wrong
+for the same reason.
+
+1. The dev server delivers several hundred single modules. Chromium's renderer holds a 2 MB shared-memory file for each
+   response in flight, deleted but open (`.org.chromium.*`), in the temp directory. Measured with 2 GB `/tmp`:
+   303 such files, 606 MB, peak use 652 MB. `df` before and after shows nothing.
+2. When the space is gone, module requests fail with `net::ERR_INSUFFICIENT_RESOURCES`. `main.tsx` never runs, and the
+   static text from `index.html` stays.
+
+Evidence:
+
+| Run of `timer-prompt-off` | `/tmp` | Result |
+|---|---|---|
+| whole file, `--repeat-each=4` | default 512 MB, 395 MB free when idle | `2 failed`, `98 passed (9.4m)`. One failure (02:15 UTC) lies in the period of the parallel mockup checks and is not counted. The other: 02:21:24 UTC, 0 MB free, 52 failed modules in the same second, 158 of 256 PIDs, no new PID limit hit |
+| `:175` only, 60 tests | private 395 MB | `10 failed`, `50 passed (12.4m)` |
+| same | private 2 GB | `60 passed (2.9m)` |
+| same, repeated | private 395 MB | `6 failed`, `54 passed (8.6m)` |
+| same, repeated | private 2 GB | `60 passed (2.8m)` |
+
+Together: 16 of 120 red with 395 MB, 0 of 120 with 2 GB. 15 of the 16 are this hang; one is `page.reload: Page crashed`
+under the same shortage.
+
+The original trace (`pruefung-main-1`) shows the same picture: 38 modules with `ERR_INSUFFICIENT_RESOURCES`
+after the last reload. The fill level at that moment was not recorded; that it was the same cause is inferred
+from the identical error and the experiment above.
+
+| Alternative | Finding |
+|---|---|
+| module not loaded | **yes**, see above |
+| request to the service hangs / service does not answer | no: not one request to the service after the last page load, in the original trace and all timeouts |
+| `serviceStartup.ts` stops | no: it never ran |
+| paused test clock | no: the case does not use `page.clock` |
+| PID limit (256, hint by the orchestrator) | not needed: no limit hit in the four private `/tmp` runs (peak 165). The hits seen (5 to 28) lie before 02:16 UTC, while the mockup checks ran |
+| memory | no: `memory.events` max stayed 9, oom 0 |
+
+The service's own log was not recorded, because no request reached the service.
+
+Classification: environment, neither test nor proven product defect. The test stays as it is. Remedy outside
+the repo: `/tmp` of at least 1 GB, or `TMPDIR` on disk. The missing error message in `index.html` is V3 and
+not part of this round; whether users of the bundled app can hit it was not examined.
+
+Not explained by this: `timer-switch-one-step:102` from round 1 (0 such errors) was not examined.
+
+## V1
+
+note-separation: `unrouteAll()` is in `finally`. No other change.
+
+## Final runs
+
+`pnpm typecheck` finished without errors. All runs with `--retries=0`.
+
+| Run | End line |
+|---|---|
+| 5 changed specs, `--repeat-each=3`, TZ=UTC | `42 passed (1.2m)` |
+| same, TZ=Europe/Berlin | `42 passed (1.2m)` |
+| same, shifted clock, start 22:58:40 UTC (Berlin midnight), TZ=UTC / Europe/Berlin | `42 passed (1.2m)` / `42 passed (1.2m)` |
+| same, start 23:58:40 UTC (UTC midnight), TZ=UTC / Europe/Berlin | `42 passed (1.2m)` / `42 passed (1.2m)` |
+| main 1, `TMPDIR` on disk | `301 passed (15.1m)` |
+| main 2, `TMPDIR` on disk | `301 passed (15.2m)` |
+| main 3, default `/tmp` | `301 passed (15.3m)`, but only 19 MB free at the peak |
+| version-check | `5 passed (49.4s)` |
+| attachment-persistence | `2 passed (3.7s)` |
+| timer-stop-announcement | `6 passed (15.7s)` |
+| outlook-certificate | `3 passed (3.5s)` |
+
+All runs except main 3 used `TMPDIR` on disk. With the default `/tmp` a red run remains possible.
+During the three main runs `pids.events` (28) and `memory.events` max (9) did not change; `/tmp` was at 23 % before and after each.
