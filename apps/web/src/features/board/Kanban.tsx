@@ -234,6 +234,9 @@ export function KanbanCard({
               event.dataTransfer.effectAllowed = "move";
               // Firefox beginnt ohne Nutzdaten kein Ziehen. Die Kennung wird nirgends gelesen.
               event.dataTransfer.setData("text/plain", card.id);
+              // Das Ziehbild des Browsers ragt am Rand aus dem Fenster und lässt sich nicht begrenzen.
+              // Das Board zeichnet deshalb eine eigene Vorschau (`BoardStage`).
+              event.dataTransfer.setDragImage(document.createElement("canvas"), 0, 0);
               onDragStart?.();
             },
             onDragEnd: (event: DragEvent<HTMLElement>) => onDragEnd?.(event),

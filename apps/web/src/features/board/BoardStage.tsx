@@ -1,23 +1,29 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import type { ForeignText } from "../../api/types";
 import { cx } from "../../lib/cx";
+import { Foreign } from "../../shared/ui/Foreign";
 import { runAreaSurface } from "../../shared/ui/ScreenBody";
 import { BoardEdgeHint } from "./BoardEdgeHint";
 import { boardTexts } from "./texts";
 import { useBoardEdges } from "./useBoardEdges";
+import { useDragScroll } from "./useDragScroll";
 
 interface BoardStageProps {
   readonly single: boolean;
-  readonly dragging: boolean;
+  /** Titel der gerade gezogenen Karte, sonst `null`. */
+  readonly draggedTitle: ForeignText | null;
   /** Ändert sich, wenn Spalten dazukommen, wegfallen oder ihre Breite wechseln. */
   readonly layoutKey: string;
   readonly children: ReactNode;
 }
 
 /** Die waagerechte Laufstrecke des Boards mit den Hinweisen auf verdeckte Spalten (A-27.16). */
-export function BoardStage({ single, dragging, layoutKey, children }: BoardStageProps) {
+export function BoardStage({ single, draggedTitle, layoutKey, children }: BoardStageProps) {
   const board = useRef<HTMLDivElement>(null);
   const edges = useBoardEdges(board, layoutKey);
   const usedHint = useRef(false);
+  const preview = useRef<HTMLDivElement>(null);
+  useDragScroll(board, preview, draggedTitle !== null);
 
   /** Blättert um eine Boardbreite; die angeschnittene Spalte steht danach vollständig da. */
   const page = (direction: 1 | -1) => {
@@ -45,11 +51,16 @@ export function BoardStage({ single, dragging, layoutKey, children }: BoardStage
   return (
     <div className="board-stage">
       <BoardEdgeHint side="start" count={edges.start} onScroll={() => page(-1)} />
-      <div ref={board} className={cx("board", single && "board--single", dragging && "board--dragging")}
+      <div ref={board} className={cx("board", single && "board--single", draggedTitle !== null && "board--dragging")}
         {...runAreaSurface(boardTexts().screenTitle, true)}>
         {children}
       </div>
       <BoardEdgeHint side="end" count={edges.end} onScroll={() => page(1)} />
+      {draggedTitle === null ? null : (
+        <div ref={preview} className="drag-preview" aria-hidden>
+          <Foreign value={draggedTitle} />
+        </div>
+      )}
     </div>
   );
 }

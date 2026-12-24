@@ -598,7 +598,7 @@ export function BoardScreen() {
               <ScreenFrame>
                 <BoardStage
                   single={value.board.columns.length === 1}
-                  dragging={drag !== null}
+                  draggedTitle={drag === null ? null : drag.todo.title}
                   layoutKey={value.board.columns
                     .map((view) => `${view.column.id}${collapsed.includes(view.column.id) ? "-" : "+"}`)
                     .join()}
