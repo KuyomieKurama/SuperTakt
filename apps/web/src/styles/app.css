@@ -5808,7 +5808,7 @@ body:has(.scrim) .toast {
 .quick-add__actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .quick-add__result { color: var(--text-secondary); font-size: var(--text-xs); overflow-wrap: anywhere; }
 /* Leere Meldebereiche bleiben fuer die Vorlesehilfe im Baum und heben nur ihren Abstand auf. */
-.quick-add > :empty { margin-block-start: calc(-1 * var(--space-2)); }
+.quick-add > div:empty { margin-block-start: calc(-1 * var(--space-2)); }
 .quick-add__result p, .quick-add .field__error { margin: 0; }
 
 /* Vorschau der gezogenen Karte (A-27.16). Ihre Lage setzt `useDragScroll` und haelt sie im Fenster. */

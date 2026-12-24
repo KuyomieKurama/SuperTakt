@@ -64,6 +64,9 @@ test('K5: zeigt Status und Tag, legt mit Enter an und bleibt für das nächste T
   await expect(target.locator('.quick-add__values')).toContainText(s.name);
   await expect(target.locator('.quick-add__hint')).toHaveText('Enter legt an · Esc schließt');
   await expect(field(target)).toHaveAccessibleDescription(/Enter legt an · Esc schließt/);
+  // S7: Das Feld liegt mit Abstand im Kasten, nicht auf dessen Rand.
+  const inset = await target.locator('.quick-add').evaluate((box) => box.querySelector('input')!.getBoundingClientRect().top - box.getBoundingClientRect().top);
+  expect(inset).toBeGreaterThanOrEqual(8);
 
   for (const title of [`Erstes ${run}`, `Zweites ${run}`]) {
     await page.keyboard.type(title);
