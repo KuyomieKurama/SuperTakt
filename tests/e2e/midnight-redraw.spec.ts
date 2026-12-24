@@ -1,4 +1,4 @@
-import { localDayFromToday, localInstant, serviceTimeZone } from './support/local-time';
+import { localDayFromToday, localInstant } from './support/local-time';
 /**
  * Die gefälschte Browser-Uhr beeinflusst den Dienst nicht: Zeilenmarken wechseln über
  * Mitternacht, der serverseitige Filter folgt seiner echten Uhr.
@@ -13,9 +13,6 @@ import {
   listTimeEntriesByTodo,
 } from './support/api';
 import { gotoDashboard, gotoTime, gotoTodos } from './support/nav';
-
-// The browser must use the zone of the service, as in an installation; `playwright.shared.ts` pins Europe/Berlin.
-test.use({ timezoneId: serviceTimeZone });
 
 /** Browser clock at 23:59 local time on a fixed day; only the browser crosses this midnight. */
 function nearMidnight(day: string): Date {

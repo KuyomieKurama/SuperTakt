@@ -1,4 +1,4 @@
-import { localDayFromToday, localInstant, serviceTimeZone, todayAt } from './support/local-time';
+import { localDayFromToday, localInstant } from './support/local-time';
 /**
  * Kurz nach Mitternacht in Europe/Berlin unterscheiden sich UTC- und Ortstag. Der Abendfall
  * allein würde diesen Fehler nicht erkennen.
@@ -6,17 +6,6 @@ import { localDayFromToday, localInstant, serviceTimeZone, todayAt } from './sup
 import { test, expect } from '@playwright/test';
 
 import { createTimeEntry, createTodo, deleteTimeEntry, listTimeEntriesByTodo } from './support/api';
-
-/** Der Ortstag (YYYY-MM-DD) eines Datums, in derselben Zone wie der Dienst (Systemzone). */
-function localCalendarDay(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${String(year)}-${month}-${day}`;
-}
-
-// The browser must use the zone of the service, as in an installation; `playwright.shared.ts` pins Europe/Berlin.
-test.use({ timezoneId: serviceTimeZone });
 
 test.describe('Tagesgrenze in Ortszeit (T-041, Nachtrag T-048)', () => {
   test('Buchung kurz nach Mitternacht Ortszeit gehört zum laufenden Ortstag, nicht zum UTC-Vortag', async ({
@@ -78,15 +67,15 @@ test.describe('Tagesgrenze in Ortszeit (T-041, Nachtrag T-048)', () => {
     page,
   }) => {
     const title = `E2E-2330-${Date.now()}`;
+    const today = localDayFromToday(0);
     const todo = await createTodo({ title });
     await createTimeEntry({
       todoId: todo.id,
-      startedAt: todayAt(23, 30),
-      endedAt: todayAt(23, 45),
+      startedAt: localInstant(today, 23, 30),
+      endedAt: localInstant(today, 23, 45),
       note: '23:30 Ortszeit',
     });
 
-    const today = localCalendarDay(new Date());
     await page.goto(
       `/#/buchungen?${new URLSearchParams({ von: today, bis: today, todo: todo.id }).toString()}`,
     );

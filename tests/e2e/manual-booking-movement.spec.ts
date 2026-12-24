@@ -49,11 +49,9 @@
  *
  * **Zur Ortszeit der Eingabefelder.** `Anfang`/`Ende` sind
  * `datetime-local`-Felder; `fromLocalInputValue` (`apps/web/src/lib/
- * format.ts`) liest sie in der **Ortszeit des Browsers**. Wie in
- * `calendar-day-boundary.spec.ts`, bekommt der Browser dieses Falls die Zone
- * des Dienstes (`serviceTimeZone`), und `localInputValue` unten benutzt
- * deshalb bewusst die lokalen `Date`-Zugriffe (`getHours`, `getMinutes`)
- * statt einer Explizitzone.
+ * format.ts`) liest sie in der **Ortszeit des Browsers**. Browser, Dienst und
+ * `localWallClock` (`support/local-time.ts`) benutzen dieselbe feste Zone,
+ * unabhängig von der Zone des Testlaufs.
  */
 import { test, expect } from '@playwright/test';
 
@@ -69,25 +67,12 @@ import {
   markTodoDone,
   type CreatedTimeEntryResult,
 } from './support/api';
-import { localDayFromToday, localInstant, serviceTimeZone } from './support/local-time';
+import { localDayFromToday, localInstant, localWallClock } from './support/local-time';
 import { gotoTodo } from './support/nav';
-
-// The browser must use the zone of the service, as in an installation; `playwright.shared.ts` pins Europe/Berlin.
-test.use({ timezoneId: serviceTimeZone });
 
 /** A fixed past day for all bookings of one case: no case depends on the hour of the run. */
 function yesterdayAt(day: string, hour: number): Date {
   return new Date(localInstant(day, hour, 0));
-}
-
-function pad(value: number): string {
-  return String(value).padStart(2, '0');
-}
-
-/** Wert für ein `datetime-local`-Feld, in der Ortszeit dieses Laufs (Kopf dieser Datei). */
-function localInputValue(date: Date): string {
-  const year = String(date.getFullYear()).padStart(4, '0');
-  return `${year}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 /** Zeitstempel für die rohe API — `timestampSchema` verlangt `YYYY-MM-DDTHH:MM:SSZ`, ohne Millisekunden. */
@@ -125,8 +110,8 @@ test.describe('Buchung von Hand liefert die Poolbewegung (E-061 Nachtrag, O-V)',
 
       const start = yesterdayAt(localDayFromToday(-1), 9);
       const end = new Date(start.getTime() + 45 * 60 * 1000);
-      await dialog.getByLabel('Anfang').fill(localInputValue(start));
-      await dialog.getByLabel('Ende').fill(localInputValue(end));
+      await dialog.getByLabel('Anfang').fill(localWallClock(start));
+      await dialog.getByLabel('Ende').fill(localWallClock(end));
       await dialog.getByLabel('Leistung').fill('E2E-Handbuchung-Leistungstext');
 
       const [createResponse] = await Promise.all([
@@ -205,8 +190,8 @@ test.describe('Buchung von Hand liefert die Poolbewegung (E-061 Nachtrag, O-V)',
 
       const start = yesterdayAt(day, 10);
       const end = new Date(start.getTime() + 15 * 60 * 1000);
-      await dialog.getByLabel('Anfang').fill(localInputValue(start));
-      await dialog.getByLabel('Ende').fill(localInputValue(end));
+      await dialog.getByLabel('Anfang').fill(localWallClock(start));
+      await dialog.getByLabel('Ende').fill(localWallClock(end));
       await dialog.getByLabel('Leistung').fill('E2E-Handbuchung-ZweiteLeistung');
 
       const [createResponse] = await Promise.all([
@@ -264,8 +249,8 @@ test.describe('Buchung von Hand liefert die Poolbewegung (E-061 Nachtrag, O-V)',
 
       const start = yesterdayAt(localDayFromToday(-1), 9);
       const end = new Date(start.getTime() + 30 * 60 * 1000);
-      await dialog.getByLabel('Anfang').fill(localInputValue(start));
-      await dialog.getByLabel('Ende').fill(localInputValue(end));
+      await dialog.getByLabel('Anfang').fill(localWallClock(start));
+      await dialog.getByLabel('Ende').fill(localWallClock(end));
       await dialog.getByLabel('Leistung').fill('E2E-Handbuchung-ErledigtLeistung');
 
       const [createResponse] = await Promise.all([
