@@ -54,6 +54,8 @@ interface BoardColumnProps {
    */
   readonly onResetFilters?: () => void;
   readonly view: BoardColumnView;
+  readonly collapsed: boolean;
+  readonly onToggleCollapsed: () => void;
   /**
    * Spaltenname je Kennung — **fremder Text** (O-AT, T-133). Bis dahin
    * `ReadonlyMap<Id, string>`: Die Namen fielen beim Eintritt in die Karte aus
@@ -100,6 +102,8 @@ export function BoardColumn({
   priorities = [],
   onResetFilters,
   view,
+  collapsed,
+  onToggleCollapsed,
   columnName,
   appearances,
   summaries,
@@ -182,6 +186,8 @@ export function BoardColumn({
       {...(isTarget ? { dropSummary: boardTexts().dropSummary(describeDropAction(column.dropAction, dropNames)) } : {})}
       {...(dropState === undefined ? {} : { drop: dropState })}
       columnId={column.id}
+      collapsed={collapsed}
+      onToggleCollapsed={onToggleCollapsed}
       {...(seedTagIds.length === 0
         ? {}
         : {

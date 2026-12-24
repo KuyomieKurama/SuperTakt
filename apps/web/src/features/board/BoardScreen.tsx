@@ -35,6 +35,7 @@ import { BoardSetupDialog } from "./BoardSetupDialog";
 import { MoveCardDialog } from "./MoveCardDialog";
 import { useBoardFilters } from "./useBoardFilters";
 import { useCardDrop } from "./useCardDrop";
+import { useCollapsedColumns } from "./useCollapsedColumns";
 import { hasDropAction } from "../../lib/dropAction";
 
 /**
@@ -194,6 +195,8 @@ export function BoardScreen() {
   }, [], [version, filters.query, perColumn]);
   useEffect(() => setPerColumn(PAGE_SIZE), [filters.query]);
   const boardData = data.state.status === "ready" ? data.state.value.board : null;
+  const boardColumnIds = useMemo(() => boardData?.columns.map((view) => view.column.id) ?? [], [boardData]);
+  const { collapsed, toggle: toggleCollapsed } = useCollapsedColumns(boardColumnIds);
   const partial = boardData?.columns.some((view) => view.todos.length < view.total) ?? false;
   const refreshing = data.state.status === "ready" && data.state.refreshing;
 
@@ -279,7 +282,7 @@ export function BoardScreen() {
     if (focusAfter === null || data.state.status !== "ready" || data.state.refreshing) return;
     const column = document.querySelector(`[data-column-id="${CSS.escape(focusAfter.columnId)}"]`);
     const card = column?.querySelector(`[data-card-id="${CSS.escape(focusAfter.todoId)}"] .kcard__open`);
-    const target = card ?? column?.querySelector(".kcolumn__menu");
+    const target = card ?? column?.querySelector(".kcolumn__menu, .kcolumn__strip");
     if (target instanceof HTMLElement) target.focus();
     setFocusAfter(null);
   }, [data.state, focusAfter]);
@@ -596,7 +599,9 @@ export function BoardScreen() {
                 <BoardStage
                   single={value.board.columns.length === 1}
                   dragging={drag !== null}
-                  layoutKey={value.board.columns.map((view) => view.column.id).join()}
+                  layoutKey={value.board.columns
+                    .map((view) => `${view.column.id}${collapsed.includes(view.column.id) ? "-" : "+"}`)
+                    .join()}
                 >
                   {value.board.columns.map((view) => (
                     <BoardColumn
@@ -604,6 +609,8 @@ export function BoardScreen() {
                     {...(filters.active.length === 0 ? {} : { onResetFilters: filters.reset })}
                       key={view.column.id}
                       view={view}
+                      collapsed={collapsed.includes(view.column.id)}
+                      onToggleCollapsed={() => toggleCollapsed(view.column.id)}
                       columnName={columnName}
                       appearances={appearances}
                       summaries={value.summaries}

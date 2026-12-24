@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { CalendarDay, ForeignText, PriorityColor } from "../../api/types";
 import { cx } from "../../lib/cx";
 import { doneFlagState, labels } from "../../lib/labels";
@@ -378,6 +378,9 @@ export interface KanbanColumnProps {
   readonly drop?: ColumnDropState;
   /** Kennung der Spalte, für den Fokus nach dem Verschieben. */
   readonly columnId?: string;
+  /** Eingeklappt bleibt ein Streifen mit Name und Anzahl; Ablageziel ist er weiterhin (A-27.16). */
+  readonly collapsed?: boolean;
+  readonly onToggleCollapsed?: () => void;
   /**
    * Farbe des Statuspunkts im Kopf (REQ-045, F2): neutral, „nur Erledigte“ (`done`) oder
    * „die Regel trifft nichts“ (`warning`). Der Punkt ist Zierde (`aria-hidden`); die Aussage steht
@@ -412,8 +415,22 @@ export function KanbanColumn({
   dropSummary,
   drop,
   columnId,
+  collapsed = false,
+  onToggleCollapsed,
   tone = "neutral",
 }: KanbanColumnProps) {
+  const toggleButton = useRef<HTMLButtonElement>(null);
+  const focusToggle = useRef(false);
+  // Ein- und Ausklappen tauscht den Knopf aus; der Fokus geht auf seinen Nachfolger.
+  useEffect(() => {
+    if (!focusToggle.current) return;
+    focusToggle.current = false;
+    toggleButton.current?.focus({ preventScroll: true });
+  }, [collapsed]);
+  const toggleCollapsed = () => {
+    focusToggle.current = true;
+    onToggleCollapsed?.();
+  };
   const text = boardTexts();
   const full = total ?? count;
   const partial = full > count;
@@ -429,6 +446,7 @@ export function KanbanColumn({
     <section
       className={cx(
         "kcolumn",
+        collapsed && "kcolumn--collapsed",
         drop?.kind === "target" && "kcolumn--drop-ok",
         drop?.kind === "target" && drop.over && "kcolumn--drop-over",
         drop?.kind === "none" && "kcolumn--drop-no",
@@ -456,63 +474,82 @@ export function KanbanColumn({
             },
           })}
     >
-      <header className="kcolumn__head">
-        <div className="kcolumn__heading">
-          <span className={cx("kcolumn__dot", tone !== "neutral" && `kcolumn__dot--${tone}`)} aria-hidden />
-          <h3 className="kcolumn__title">
-            <Foreign value={title} />
-          </h3>
-          {doneCount > 0 ? (
-            <p className="kcolumn__done-count" aria-hidden>
-              <Icon name="check" size={11} />
-              {text.doneCount(doneCount)}
-            </p>
-          ) : null}
-        </div>
-        <span className="kcolumn__count" aria-hidden>
-          {partial ? `${String(count)}/${String(full)}` : full}
-        </span>
-        {onAdd !== undefined ? (
-          <IconButton
-            label={addLabel ?? text.addInTitle(foreignText(title))}
-            icon="plus"
-            size="sm"
-            onClick={onAdd}
-          />
-        ) : null}
-        <Menu
-          trigger={<Icon name="more-horizontal" size={16} />}
-          triggerLabel={text.manageColumn(foreignText(title))}
-          triggerClassName="kcolumn__menu"
-          align="end"
-          entries={entries}
-        />
-      </header>
-      {drop === undefined ? null : (
-        <div className="kcolumn__drop" aria-hidden>
-          <Icon
-            name={drop.kind === "target" ? "arrow-down" : drop.kind === "none" ? "slash-circle" : "inbox"}
-            size={14}
-          />
-          <span>
-            {drop.kind === "target"
-              ? drop.over
-                ? text.dropRelease
-                : text.dropHere
-              : drop.kind === "none"
-                ? text.dropNone
-                : text.dropOrigin}
-          </span>
-          {/* Was beim Ablegen geschieht, steht nur während des Ziehens da (REQ-045) — dauerhaft
-              steht es im Regelformular und im Dialog „Verschieben nach …“. */}
-          {drop.kind === "target" && dropSummary !== undefined ? (
-            <span className="kcolumn__drop-what">{dropSummary}</span>
-          ) : null}
-        </div>
+      {collapsed ? (
+        <button ref={toggleButton} type="button" className="kcolumn__strip" aria-expanded={false}
+          aria-label={text.expandColumn(foreignText(title), text.cardsTotal(full))} title={foreignText(title)}
+          onClick={toggleCollapsed}>
+          <Icon name={drop?.kind === "target" ? "arrow-down" : drop?.kind === "none" ? "slash-circle" : "chevron-right"} size={16} />
+          <span className="kcolumn__count">{full}</span>
+          <Foreign className="kcolumn__strip-name" value={title} />
+        </button>
+      ) : (
+        <>
+          <header className="kcolumn__head">
+            <div className="kcolumn__heading">
+              <span className={cx("kcolumn__dot", tone !== "neutral" && `kcolumn__dot--${tone}`)} aria-hidden />
+              <h3 className="kcolumn__title">
+                <Foreign value={title} />
+              </h3>
+              {doneCount > 0 ? (
+                <p className="kcolumn__done-count" aria-hidden>
+                  <Icon name="check" size={11} />
+                  {text.doneCount(doneCount)}
+                </p>
+              ) : null}
+            </div>
+            <span className="kcolumn__count" aria-hidden>
+              {partial ? `${String(count)}/${String(full)}` : full}
+            </span>
+            {onToggleCollapsed === undefined ? null : (
+              <button ref={toggleButton} type="button" className="kcolumn__toggle" aria-expanded
+                aria-label={text.collapseColumn(foreignText(title))} title={text.collapseColumn(foreignText(title))}
+                onClick={toggleCollapsed}>
+                <Icon name="chevron-left" size={16} />
+              </button>
+            )}
+            {onAdd !== undefined ? (
+              <IconButton
+                label={addLabel ?? text.addInTitle(foreignText(title))}
+                icon="plus"
+                size="sm"
+                onClick={onAdd}
+              />
+            ) : null}
+            <Menu
+              trigger={<Icon name="more-horizontal" size={16} />}
+              triggerLabel={text.manageColumn(foreignText(title))}
+              triggerClassName="kcolumn__menu"
+              align="end"
+              entries={entries}
+            />
+          </header>
+          {drop === undefined ? null : (
+            <div className="kcolumn__drop" aria-hidden>
+              <Icon
+                name={drop.kind === "target" ? "arrow-down" : drop.kind === "none" ? "slash-circle" : "inbox"}
+                size={14}
+              />
+              <span>
+                {drop.kind === "target"
+                  ? drop.over
+                    ? text.dropRelease
+                    : text.dropHere
+                  : drop.kind === "none"
+                    ? text.dropNone
+                    : text.dropOrigin}
+              </span>
+              {/* Was beim Ablegen geschieht, steht nur während des Ziehens da (REQ-045) — dauerhaft
+                  steht es im Regelformular und im Dialog „Verschieben nach …“. */}
+              {drop.kind === "target" && dropSummary !== undefined ? (
+                <span className="kcolumn__drop-what">{dropSummary}</span>
+              ) : null}
+            </div>
+          )}
+          {/* Die Regel steht nur im Fehlerfall da (REQ-045, F3): ohne Bedingung, leerer Ordner. */}
+          {rule === undefined ? null : <div className="kcolumn__rule">{rule}</div>}
+          <div className="kcolumn__body">{children}</div>
+        </>
       )}
-      {/* Die Regel steht nur im Fehlerfall da (REQ-045, F3): ohne Bedingung, leerer Ordner. */}
-      {rule === undefined ? null : <div className="kcolumn__rule">{rule}</div>}
-      <div className="kcolumn__body">{children}</div>
     </section>
   );
 }

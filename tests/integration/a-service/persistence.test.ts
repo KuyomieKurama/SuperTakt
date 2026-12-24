@@ -72,4 +72,15 @@ describe('encrypted database file', () => {
     expect(service.rows('SELECT rounding_mode FROM app_setting')).toEqual([{ rounding_mode: 'nearest' }]);
     expect((await call(service, 'GET', '/addin/context', undefined, token)).status).toBe(200);
   });
+
+  it('keeps collapsed board columns across a restart (REQ-062, K2)', async () => {
+    const pool = await call(service, 'POST', '/pools', { name: 'Spalte Persistenz', placement: 'board', completion: 'open' });
+    expect(pool.status).toBe(201);
+    expect((await call(service, 'GET', '/settings')).data.settings.collapsedColumnIds).toEqual([]);
+    expect((await call(service, 'PATCH', '/settings', { collapsedColumnIds: [pool.data.id] })).status).toBe(200);
+
+    await service.restart();
+
+    expect((await call(service, 'GET', '/settings')).data.settings.collapsedColumnIds).toEqual([pool.data.id]);
+  });
 });

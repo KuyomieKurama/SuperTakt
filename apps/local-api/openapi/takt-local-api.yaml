@@ -4693,6 +4693,11 @@ paths:
                     A-28.2. Language of the main interface. Add-in and service
                     messages stay German; the export file is never affected
                     (E-123 point 4).
+                collapsedColumnIds:
+                  type: array
+                  maxItems: 500
+                  items: { $ref: '#/components/schemas/Id' }
+                  description: A-27.16. Eingeklappte Kanban-Spalten. Ersetzt die ganze Liste.
                 skippedVersion:
                   oneOf:
                     - type: string
@@ -5704,7 +5709,8 @@ components:
           const: 16
           description: |
             Version 16 (REQ-041, A-6.10) allows `todo_id: null` in `time_entry`
-            and `timer_idle` (time without a todo); versions 1 to 16 are read.
+            and `timer_idle` (time without a todo); versions 1 to 17 are read.
+            Version 17 (REQ-062, A-27.16) adds `collapsed_column_ids` to `app_setting`.
             Always written as the current version; the lines below describe
             the versions up to 12. Version 6 is
             the first with `data.files`; version 11 adds `version_check_enabled`
@@ -8523,7 +8529,7 @@ components:
       description: |
         Das Add-in-Token ist bewusst nicht Teil dieses Objekts (E-009, R-09).
       required:
-        [exportDirectory, activeExportTemplateId, roundingMode, locale, theme, designTheme, density, motionIntensity, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, skippedVersion, versionCheckEnabled, uiLanguage, updatedAt]
+        [exportDirectory, activeExportTemplateId, roundingMode, locale, theme, designTheme, density, motionIntensity, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, skippedVersion, versionCheckEnabled, uiLanguage, collapsedColumnIds, updatedAt]
       properties:
         exportDirectory:
           oneOf: [{ type: string }, { type: 'null' }]
@@ -8546,6 +8552,12 @@ components:
           type: string
           enum: [de, en]
           description: A-28.2 — default `de`. Stored, survives restart and data archive.
+        collapsedColumnIds:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+          description: |
+            A-27.16 — eingeklappte Kanban-Spalten, Vorgabe leer. Übersteht Neustart und Datenarchiv.
+            Kennungen gelöschter Spalten sind wirkungslos.
         skippedVersion:
           oneOf: [{ $ref: '#/components/schemas/Version' }, { type: 'null' }]
           description: |

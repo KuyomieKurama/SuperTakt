@@ -97,12 +97,13 @@ export const DATA_ARCHIVE_FORMAT = 'de.supertakt.data-archive' as const;
 // `@takt/domain` (`assignTagColors`) and the protocol is generated from it. Version 16 (REQ-041) allows
 // `todo_id: null` in `time_entry` and `timer_idle` (time without a todo, A-6.10); older archives always have a
 // todo, so they are read unchanged, and an older reader refuses a version 16 archive instead of misreading it.
-export const DATA_ARCHIVE_VERSION = 16 as const;
+// Version 17 (REQ-062, A-27.16) adds `app_setting.collapsed_column_ids`; older archives have no collapsed column.
+export const DATA_ARCHIVE_VERSION = 17 as const;
 
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Die Fassungen, die eingelesen werden. Alles andere wird abgewiesen, nicht geraten. */
-const READABLE_VERSIONS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+const READABLE_VERSIONS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
 
 /** Die Fassungen **ohne** `data.files` — sie kennen die Bytes der Anhänge nicht. */
 const VERSIONS_WITHOUT_FILES = Object.freeze([1, 2, 3, 4, 5]);
@@ -458,6 +459,7 @@ export function parseArchive(value: unknown): UseCaseResult<TaktDataArchive> {
         if (version < 5) upgraded = { ...upgraded, idle_keep_timer_running: 1 };
         if (version < 11) upgraded = { ...upgraded, version_check_enabled: 1, ui_language: 'de' };
         if (version < 12) upgraded = { ...upgraded, motion_intensity: 'subtle' };
+        if (version < 17) upgraded = { ...upgraded, collapsed_column_ids: '[]' };
         if (version <= 3) {
           upgraded = { ...upgraded, idle_detection_enabled: 1, idle_threshold_minutes: 5 };
         }

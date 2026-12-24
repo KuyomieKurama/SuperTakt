@@ -52,3 +52,22 @@ export async function insideBoard(page: Page, target: Locator): Promise<boolean>
 export async function expectInsideBoard(page: Page, target: Locator): Promise<void> {
   await expect.poll(() => insideBoard(page, target)).toBe(true);
 }
+
+/** Greift eine Karte mit der Maus an ihrem oberen linken Rand und beginnt zu ziehen. Loslassen ist Sache des Falls. */
+export async function grabCard(page: Page, title: string): Promise<void> {
+  const box = (await page.locator('.kcard', { hasText: title }).boundingBox())!;
+  await page.mouse.move(box.x + 6, box.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 40, box.y + 30, { steps: 5 });
+  await expect(page.locator('.board--dragging')).toBeVisible();
+}
+
+/**
+ * Zieht den Zeiger auf einen Punkt und bewegt ihn dort noch einmal: Beim Wechsel auf ein neues Ziel
+ * meldet Chromium nur `dragenter`, `dragover` erst mit der nächsten Bewegung. Eine echte Maus
+ * bekommt es laufend, Playwright nicht.
+ */
+export async function dragTo(page: Page, x: number, y: number): Promise<void> {
+  await page.mouse.move(x, y, { steps: 10 });
+  await page.mouse.move(x + 1, y + 1);
+}

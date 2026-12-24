@@ -21,7 +21,7 @@ test('Kanban keeps filters together and gives a single column readable space; ma
     const url = new URL(route.request().url());
     const path = url.pathname.replace('/priority-fixture', '');
     let data: unknown = [];
-    if (path === '/settings') data = { settings: { idleDetectionEnabled: false }, defaultTags: [], windowsUser: 'Test', exportDirectoryState: 'ok' };
+    if (path === '/settings') data = { settings: { idleDetectionEnabled: false, collapsedColumnIds: [] }, defaultTags: [], windowsUser: 'Test', exportDirectoryState: 'ok' };
     else if (path === '/tag-tree') data = { rootFolders: [], rootTags: [] };
     else if (path === '/todo-statuses') data = [{ id: 'status', name: 'Backlog', position: 0 }];
     else if (path === '/priorities') data = [{ id: 'high', name: 'Hohe Priorität', weight: 100, color: 'red' }];
