@@ -124,6 +124,23 @@ for (const [name, finish] of [
   });
 }
 
+test('K1: endet, wenn der Zeiger das Fenster verlässt', async ({ page }) => {
+  await grabCard(page, newestCard().title);
+  // Langsame Stelle der Randzone, damit die Strecke noch nicht zu Ende ist.
+  const edge = await rightEdge(page, 40);
+  await dragTo(page, edge.x, edge.y);
+  await expect.poll(() => left(page)).toBeGreaterThan(50);
+  // Playwright kann den Zeiger nicht aus dem Fenster ziehen. Chromium meldet das als `dragleave` ohne neues Ziel.
+  await page.locator('.board').evaluate((element) => {
+    element.dispatchEvent(new DragEvent('dragleave', { bubbles: true, relatedTarget: null }));
+  });
+  await expect(page.locator('.drag-preview')).toBeHidden();
+  const stopped = await left(page);
+  expect(stopped).toBeLessThan(await longest(page));
+  expect(await movedDuringFrames(page, '.board', 'scrollLeft')).toBe(0);
+  await expect(page.locator('.board--dragging')).toBeVisible();
+});
+
 test('B2: die gezogene Karte bleibt am rechten und unteren Rand ganz im Fenster', async ({ page }) => {
   const todo = newestCard();
   await grabCard(page, todo.title);

@@ -10,12 +10,23 @@ import type {
 } from "../../api/types";
 import type { DueState } from "../todos/api";
 
+/** Womit die Schnelleingabe einer Spalte anlegt (A-27.16). Der Dienst leitet es ab und prüft es. */
+export interface QuickAddPlan {
+  /** Tags, die immer gesetzt werden. */
+  readonly tagIds: readonly Id[];
+  /** „Mindestens eines von mehreren Tags“: eines davon wird gewählt, das erste ist vorausgewählt. */
+  readonly choices: readonly Id[];
+  readonly statusId: Id | null;
+}
+
 /** `total` zählt alle Mitglieder, `todos` nur die geladene Seite. */
 export interface BoardColumnView {
   readonly column: Pool;
   readonly todos: readonly Todo[];
   readonly nextCursor: PageCursor | null;
   readonly total: number;
+  /** `null`: keine Schnelleingabe, weil nichts ableitbar ist oder das Todo nicht in die Spalte käme. */
+  readonly quickAdd: QuickAddPlan | null;
 }
 
 /** Nur Todos in mehreren Spalten; `columnIds` folgt der Spaltenreihenfolge. */

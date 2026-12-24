@@ -319,7 +319,7 @@ ein Pfeil und ihre Anzahl. Ein Klick darauf zeigt die nächsten Spalten.
 
 ### Karten suchen und filtern
 
-Über dem Board suchen Sie nach Text und filtern nach Tags, Frist und Priorität. Wählen Sie mehrere Tags,
+Über dem Board suchen Sie nach Titel oder Call-Nummer und filtern nach Tags, Frist und Priorität. Wählen Sie mehrere Tags,
 muss eine Karte alle davon tragen. „Erledigte einblenden“ nimmt erledigte Todos dazu. Die Filter gelten für
 alle Karten einer Spalte, auch für die noch nicht geladenen, und die Anzahl im Spaltenkopf zählt nur die
 Treffer. Gesetzte Filter stehen unter der Leiste und lassen sich einzeln oder alle zusammen entfernen. Passt
@@ -335,11 +335,13 @@ Unter dem Feld steht, womit das Todo angelegt wird: die Tags und der Status, die
 eindeutig verlangt. Verlangt sie mindestens eines von mehreren Tags, ist das erste vorausgewählt, und Sie
 können wechseln. „Im Formular ergänzen“ öffnet das vollständige Formular mit Titel, Tags und Status.
 
-Erscheint das neue Todo nicht in der Spalte oder blendet ein Filter es aus, sagt Takt das und bietet „Todo
+Erscheint das neue Todo nicht in der Spalte, etwa weil die Regel inzwischen geändert wurde, oder blendet ein Filter es aus, sagt Takt das und bietet „Todo
 öffnen“ an. Schlägt das Anlegen fehl, bleibt der Titel stehen.
 
 Lässt sich aus der Regel nichts Eindeutiges ableiten, gibt es keine Schnelleingabe, zum Beispiel wenn sie nur
-Ordner oder nur Ausschlüsse nennt oder nur erledigte Todos zeigt. Nennt eine solche Regel einzelne Tags,
+Ordner oder nur Ausschlüsse nennt oder nur erledigte Todos zeigt. Es gibt sie auch nicht, wenn das neue Todo
+gar nicht in die Spalte käme: weil eines seiner Tags oder eines Ihrer Standard-Tags dort ausgeschlossen ist
+oder weil der Standardstatus nicht zu den verlangten Status gehört. Nennt eine solche Regel einzelne Tags,
 öffnet das Pluszeichen wie bisher das Formular.
 
 ### Prioritätsfarbe

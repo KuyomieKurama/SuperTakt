@@ -99,6 +99,7 @@ test('K6: die Suche findet eine Karte der zweiten Seite; Anzahl, Leerzustand und
   await empty.getByRole('button', { name: 'Filter zurücksetzen' }).click();
   await expect(column.locator('.kcard')).toHaveCount(25);
   await expect(filtersOf(page).getByRole('searchbox')).toHaveValue('');
+  await expect(filtersOf(page).getByRole('searchbox')).toBeFocused();
 });
 
 test('K6: Frist und zwei Tags wirken zusammen, sind einzeln entfernbar und mit einem Knopf weg', async ({ page }) => {
@@ -106,6 +107,10 @@ test('K6: Frist und zwei Tags wirken zusammen, sind einzeln entfernbar und mit e
   await chooseTag(page, fixture.tagNames[0]);
   await expect(column.locator('.kcard')).toHaveCount(25);
   await chooseTag(page, fixture.tagNames[1]);
+  await expect(filtersOf(page).locator('.board__tags input')).toHaveAttribute('placeholder', '2 Tags (alle)');
+  await filtersOf(page).locator('.board__tags input').click();
+  await expect(page.getByText('Eine Karte muss alle gewählten Tags tragen.')).toBeVisible();
+  await page.keyboard.press('Escape');
   // UND: 27 Karten tragen das erste Tag, nur eine trägt beide.
   await expect(column.locator('.kcard')).toHaveCount(1);
 
@@ -117,15 +122,28 @@ test('K6: Frist und zwei Tags wirken zusammen, sind einzeln entfernbar und mit e
 
   await filtersOf(page).getByRole('button', { name: new RegExp(`Tag.*${fixture.tagNames[1]}`) }).click();
   await expect(chips).toHaveCount(2);
+  // S8: Der Fokus geht auf den nächsten Chip, nach dem letzten ins Suchfeld.
+  await expect(chips.nth(1).getByRole('button')).toBeFocused();
   await expect(column.locator('.kcard')).toHaveCount(1);
 
   await filtersOf(page).locator('.filterbar__chips').getByRole('button').last().click();
   await expect(chips).toHaveCount(0);
+  await expect(filtersOf(page).getByRole('searchbox')).toBeFocused();
   await expect(column.locator('.kcard')).toHaveCount(25);
 });
 
-for (const language of ['de', 'en'] as const) {
-  test(`B3 1280 px (${language}): alle Felder in einer Zeile, kein fester Wert gekürzt`, async ({ page }) => {
+test('S8: nach dem Entfernen des einzigen Filterchips steht der Fokus im Suchfeld des Boards', async ({ page }) => {
+  await chooseTag(page, fixture.tagNames[1]);
+  const chip = filtersOf(page).locator('.filter-chip').getByRole('button');
+  await chip.focus();
+  await page.keyboard.press('Enter');
+  await expect(chip).toHaveCount(0);
+  await expect(filtersOf(page).getByRole('searchbox', { name: 'Board durchsuchen: Titel oder Call-Nummer' })).toBeFocused();
+});
+
+for (const width of [1121, 1200, 1280]) for (const language of ['de', 'en'] as const) {
+  test(`B3 ${width} px (${language}): kein Feld abgeschnitten, bei 1280 px alle in einer Zeile`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 });
     longPriority = `F62-Priorität mit einem sehr langen Namen ${Date.now()}`;
     await createPriority(longPriority, 41, 'teal');
     await setUiLanguage(language);
@@ -141,23 +159,28 @@ for (const language of ['de', 'en'] as const) {
       }
       const canvas = document.createElement('canvas').getContext('2d')!;
       for (const input of row.querySelectorAll<HTMLInputElement>('input')) {
-        canvas.font = getComputedStyle(input).font;
-        if (canvas.measureText(input.placeholder).width > input.clientWidth) clipped.push(input.placeholder);
+        const style = getComputedStyle(input);
+        canvas.font = style.font;
+        const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        if (canvas.measureText(input.placeholder).width > room) clipped.push(input.placeholder);
       }
       return {
         rowHeight: row.getBoundingClientRect().height,
         statusHeight: document.querySelector('.board__filter-status')!.getBoundingClientRect().height,
         overflow: row.scrollWidth - row.clientWidth,
+        // Abstand des am weitesten rechts endenden Feldes zum Rand der Leiste; negativ heißt abgeschnitten.
+        room: Math.round(row.getBoundingClientRect().right - Math.max(...[...row.children].map((child) => child.getBoundingClientRect().right))),
         widths: [...row.children].map((child) => Math.round(child.getBoundingClientRect().width)),
         clipped,
       };
     });
     const check = async (state: string) => {
       const m = await measure();
-      console.log(`B3 ${language} ${state}: ${JSON.stringify(m)}`);
+      console.log(`B3 ${width} ${language} ${state}: ${JSON.stringify(m)}`);
       expect(m.clipped, state).toEqual([]);
-      expect(m.rowHeight, state).toBeLessThanOrEqual(36);
-      expect(m.statusHeight, state).toBeLessThanOrEqual(28);
+      if (width === 1280) expect(m.rowHeight, state).toBeLessThanOrEqual(36);
+      expect(m.room, state).toBeGreaterThanOrEqual(0);
+      if (width === 1280) expect(m.statusHeight, state).toBeLessThanOrEqual(28);
       expect(m.overflow, state).toBeLessThanOrEqual(0);
     };
 
@@ -175,13 +198,22 @@ for (const language of ['de', 'en'] as const) {
       }
     }
 
+    // „2 Tags (alle)“ ist der längste Text des Tagfelds. Die Statuszeile darf mit den Chips wachsen.
+    for (const name of fixture.tagNames) await chooseTag(page, name);
+    const tagged = await measure();
+    console.log(`B3 ${width} ${language} zwei Tags: ${JSON.stringify(tagged)}`);
+    expect(tagged.clipped).toEqual([]);
+    expect(tagged.room).toBeGreaterThanOrEqual(0);
+    if (width === 1280) expect(tagged.rowHeight).toBeLessThanOrEqual(36);
+
     // Ein selbst vergebener, überlanger Name kürzt nur sein eigenes Feld; der Chip darunter nennt ihn.
     await page.locator('.board__priority .select__trigger').click();
     await page.getByRole('option', { name: longPriority }).click();
     await expect(filtersOf(page).locator('.filter-chip').last()).toContainText(longPriority);
     const long = await measure();
-    console.log(`B3 ${language} langer Prioritätsname: ${JSON.stringify(long)}`);
-    expect(long.rowHeight).toBeLessThanOrEqual(36);
+    console.log(`B3 ${width} ${language} langer Prioritätsname: ${JSON.stringify(long)}`);
+    if (width === 1280) expect(long.rowHeight).toBeLessThanOrEqual(36);
+    expect(long.room).toBeGreaterThanOrEqual(0);
     expect(long.overflow).toBeLessThanOrEqual(0);
     expect(long.clipped.filter((value) => !value.includes('F62-Priorität'))).toEqual([]);
   });

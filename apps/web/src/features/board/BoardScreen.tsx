@@ -26,17 +26,16 @@ import { useTimer } from "../timer/TimerContext";
 import { clearTodoDone, markTodoDone } from "../todos/api";
 import { TodoFormDialog } from "../todos/TodoFormDialog";
 import { undoDoneAction } from "../todos/undoDone";
-import { getBoard } from "./api";
+import { getBoard, type BoardColumnView } from "./api";
 import { BoardColumn } from "./BoardColumn";
 import { BoardEmptyState } from "./BoardEmptyState";
-import { BoardFilterBar } from "./BoardFilterBar";
+import { BoardFilterBar, focusBoardSearch } from "./BoardFilterBar";
 import { BoardStage } from "./BoardStage";
 import { BoardSetupDialog } from "./BoardSetupDialog";
 import { MoveCardDialog } from "./MoveCardDialog";
 import { useBoardFilters } from "./useBoardFilters";
 import { useCardDrop } from "./useCardDrop";
 import { QuickAdd } from "./QuickAdd";
-import { quickAddPlan } from "./quickAddPlan";
 import { useCollapsedColumns } from "./useCollapsedColumns";
 import { useQuickAdd } from "./useQuickAdd";
 import { hasDropAction } from "../../lib/dropAction";
@@ -124,7 +123,12 @@ interface CreateDraft {
 
 /** Der Weg über das Formular ohne Schnelleingabe: Tags der Regel und ein eindeutiger Status. */
 function formDraftOf(column: Pool): CreateDraft {
-  return { title: "", tagIds: seedTagsOf(column), statusId: quickAddPlan(column)?.statusId ?? null, fromQuickAdd: null };
+  return { title: "", tagIds: seedTagsOf(column), statusId: onlyStatusOf(column), fromQuickAdd: null };
+}
+
+/** Der Status, wenn die Regel genau einen nennt. */
+function onlyStatusOf(column: Pool): Id | null {
+  return column.statusIds.length === 1 ? (column.statusIds[0] ?? null) : null;
 }
 
 /** Dieselbe Frage für eine ganze Spalte. */
@@ -218,6 +222,10 @@ export function BoardScreen() {
   const closeQuickAdd = (columnId: Id) => {
     if (!quickAdd.close(columnId)) return;
     document.querySelector<HTMLElement>(`[data-column-id="${CSS.escape(columnId)}"] .kcolumn__add`)?.focus();
+  };
+  const resetFilters = () => {
+    focusBoardSearch();
+    filters.reset();
   };
   const { collapsed, toggle: toggleCollapsed } = useCollapsedColumns(boardColumnIds);
   const partial = boardData?.columns.some((view) => view.todos.length < view.total) ?? false;
@@ -424,7 +432,7 @@ export function BoardScreen() {
   );
 
   const columnMenu = useCallback(
-    (column: Pool): readonly MenuEntry[] => {
+    ({ column, quickAdd: plan }: BoardColumnView): readonly MenuEntry[] => {
       const text = boardTexts();
       return [
       /*
@@ -433,13 +441,13 @@ export function BoardScreen() {
        * sonst kaputt; hier steht stattdessen, warum Takt die Tags für diese
        * Regel nicht raten kann.
        */
-      seedTagsOf(column).length === 0 && quickAddPlan(column) === null
+      seedTagsOf(column).length === 0 && plan === null
         ? {
             id: "add",
             label: text.addInColumn,
             icon: "plus",
             disabled: true,
-            disabledReason: text.addOnlyFolders,
+            disabledReason: onlyStatusOf(column) === null ? text.addOnlyFolders : text.addNotInColumn,
             onSelect: () => undefined,
           }
         : {
@@ -622,12 +630,12 @@ export function BoardScreen() {
                     .join()}
                 >
                   {value.board.columns.map((view) => {
-                    const plan = quickAddPlan(view.column);
+                    const plan = view.quickAdd;
                     const draft = quickAdd.draftOf(view.column.id);
                     return (
                     <BoardColumn
                     priorities={priorityList}
-                    {...(filters.active.length === 0 ? {} : { onResetFilters: filters.reset })}
+                    {...(filters.active.length === 0 ? {} : { onResetFilters: resetFilters })}
                       key={view.column.id}
                       view={view}
                       collapsed={collapsed.includes(view.column.id)}
@@ -638,14 +646,15 @@ export function BoardScreen() {
                       highlighted={highlighted}
                       seedTagIds={seedTagsOf(view.column)}
                       lookup={lookup}
-                      entries={columnMenu(view.column)}
+                      entries={columnMenu(view)}
                       onEditRule={() => setRuleForm({ pool: view.column })}
                       onAdd={() => {
-                        if (plan === null) setCreateIn(formDraftOf(view.column));
-                        else if (draft.open) closeQuickAdd(view.column.id);
+                        if (draft.open) closeQuickAdd(view.column.id);
+                        else if (plan === null) setCreateIn(formDraftOf(view.column));
                         else quickAdd.open(view.column.id);
                       }}
-                      {...(plan === null ? {} : {
+                      // Eine offene Eingabe bleibt stehen, auch wenn die Regel inzwischen keine mehr zulässt.
+                      {...(plan === null && !draft.open ? {} : {
                         quickAdd: {
                           open: draft.open,
                           content: (
@@ -655,7 +664,7 @@ export function BoardScreen() {
                               draft={draft}
                               onChange={(patch) => quickAdd.change(view.column.id, patch)}
                               onSubmit={(values) => void quickAdd.submit(view.column.id, values)}
-                              onOpenForm={(values) => setCreateIn({ ...values, title: draft.title, fromQuickAdd: view.column.id })}
+                              onOpenForm={(values) => setCreateIn({ ...formDraftOf(view.column), ...values, title: draft.title, fromQuickAdd: view.column.id })}
                               onClose={() => closeQuickAdd(view.column.id)}
                               onOpenTodo={(todoId) => navigate("todo", todoId)}
                               takeFocusRequest={() => quickAdd.takeFocusRequest(view.column.id)}

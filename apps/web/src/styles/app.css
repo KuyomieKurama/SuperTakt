@@ -5567,25 +5567,31 @@ body:has(.scrim) .toast {
 }
 .board__filter-fields {
   display: flex;
+  /* Eine Zeile, solange alles passt; sonst rutschen Felder in die naechste. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   min-inline-size: 0;
   min-block-size: var(--control-height-md);
 }
 .board__filter-fields > * { flex: 0 0 auto; }
+.board__filter-fields > .filter-toggle { gap: var(--space-1); padding-inline-end: var(--space-2); }
 .board__filter-fields > .board__search {
-  flex: 1 1 10rem;
-  min-inline-size: 10rem;
+  flex: 1 1 10.25rem;
+  min-inline-size: 10.25rem;
+  gap: var(--space-1);
   max-inline-size: 24rem;
   min-block-size: var(--control-height-md);
 }
-.board__filter-fields > .board__tags { inline-size: 9rem; }
+:is(.board__search .search__input, .board__tags .taginput__input) { font-size: var(--text-sm); }
+.board__filter-fields > .board__tags { inline-size: 9.5rem; }
+.board__tags .taginput__control { gap: var(--space-1); }
 .board__filter-fields .select__trigger { padding-inline: var(--space-2); }
 /* Frist und Sortierung sind so breit wie ihr Wert: Deutsch und Englisch brauchen verschieden viel. */
 :is(.board__due, .board__sort) .select { inline-size: fit-content; }
-/* Prioritaet waechst mit dem gewaehlten Namen (REQ-045 R2, S4), gibt bei Platzmangel aber nach. */
-.board__filter-fields > .board__priority { flex: 0 1 auto; min-inline-size: 9.5rem; max-inline-size: 15rem; }
-.board__priority .select { inline-size: 100%; }
+/* Prioritaet waechst vor der Suche mit dem gewaehlten Namen (REQ-045 R2, S4), loest aber keinen Umbruch aus. */
+.board__filter-fields > .board__priority { flex: 1000 1 9.5rem; min-inline-size: 9.5rem; max-inline-size: max-content; }
+.board__priority .select { inline-size: 100%; max-inline-size: 15rem; }
 .board__filter-status {
   display: flex;
   flex-wrap: wrap;
@@ -5768,14 +5774,19 @@ body:has(.scrim) .toast {
 .kcard[draggable="true"] :is(button, a, summary, [role="button"]) { cursor: pointer; }
 .kcard--dragging { outline: 2px dashed var(--border-accent); outline-offset: 2px; }
 .board--dragging .kcolumn { transition: none; }
-/* Schnelleingabe unter dem Spaltenkopf (A-27.16). */
+/* Schnelleingabe unter dem Spaltenkopf (A-27.16). Der Kasten zeigt, was ✕ schliesst. */
 .quick-add {
   flex: none;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-1) var(--space-3) var(--space-2);
+  margin: 0 var(--space-2) var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
 }
+.quick-add__hint, .quick-add__gone { margin: 0; color: var(--text-secondary); font-size: var(--text-xs); }
 .quick-add .field__input { inline-size: 100%; }
 .quick-add__values {
   display: flex;
@@ -5854,10 +5865,10 @@ body:has(.scrim) .toast {
 .detail__deadline-time { margin-block-start: var(--space-2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 @media (max-width: 1120px) {
   .board--single { grid-auto-columns: 100%; }
-  .board__filter-fields { flex-wrap: wrap; }
   .board__filter-fields > .board__search { flex-basis: 100%; max-inline-size: none; }
   .board__filter-fields > .field { flex: 1 1 10rem; }
-  .board__filter-fields > .field .select { inline-size: 100%; }
+  .board__filter-fields > .field .select { inline-size: 100%; max-inline-size: none; }
+  .board__filter-fields > .board__priority { max-inline-size: 15rem; }
 }
 
 /* Groups of the global search by kind of hit (C-22, T-393 K-9/K-10). */

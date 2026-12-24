@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { type KeyboardEvent, useId, useMemo, useState } from "react";
 import { Combobox as Ark, createListCollection } from "@ark-ui/react/combobox";
 import { Portal } from "@ark-ui/react/portal";
 import { normalizeTagName, tagNameKey } from "@takt/domain";
@@ -96,6 +96,8 @@ interface TagInputBaseProps {
   /** Ohne Chips über dem Feld, wenn der Aufrufer die gewählten Tags selbst entfernbar anzeigt. */
   readonly hideChips?: boolean;
   readonly hint?: string;
+  /** Steht über den Vorschlägen, solange die Liste offen ist, und beschreibt das Feld. */
+  readonly listHint?: string;
   readonly placeholder?: string;
   readonly disabled?: boolean;
   readonly size?: ControlSize;
@@ -145,6 +147,7 @@ export function TagCombobox(props: TagComboboxProps) {
     hideLabel = false,
     hideChips = false,
     hint,
+    listHint,
     placeholder = tagTexts().tagInputPlaceholder,
     disabled = false,
     size = "md",
@@ -152,6 +155,7 @@ export function TagCombobox(props: TagComboboxProps) {
     tags: allTags,
     loading = false,
   } = props;
+  const listHintId = useId();
 
   const allowCreate = props.allowCreate === true;
   const newNames = props.allowCreate === true ? props.newNames : [];
@@ -343,6 +347,7 @@ export function TagCombobox(props: TagComboboxProps) {
           className="taginput__input"
           placeholder={ready ? placeholder : tagTexts().tagsLoadingDots}
           autoComplete="off"
+          {...(listHint === undefined ? {} : { "aria-describedby": listHintId })}
           onKeyDown={onKeyDown}
         />
         {ready ? (
@@ -357,6 +362,7 @@ export function TagCombobox(props: TagComboboxProps) {
       <Portal>
         <Ark.Positioner className="popover-layer">
           <Ark.Content className="combobox__content">
+            {listHint === undefined ? null : <p className="combobox__more" id={listHintId}>{listHint}</p>}
             <Ark.List>
               {suggestions.length > 0 ? (
                 <Ark.ItemGroup>

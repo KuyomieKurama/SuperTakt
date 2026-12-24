@@ -5531,11 +5531,11 @@ die Standardeingabe prüfen die `proof:`-Skripte).
 
 | Punkt | Geprüft | Wo |
 |---|---|---|
-| K1 | Neun Spalten bei 1280 px: in einem Zug von der ersten in die letzte Spalte, zurück nach links, lange Spalte ab und auf; Ende bei Verlassen der Randzone, Loslassen, Esc und Streckenende; Tempo stufenlos 160 bis 720 px/s | `tests/e2e/kanban-drag-scroll.spec.ts`, `apps/web/test/features/board/dragScroll.test.ts` |
+| K1 | Neun Spalten bei 1280 px: in einem Zug von der ersten in die letzte Spalte, zurück nach links, lange Spalte ab und auf; Ende bei Verlassen der Randzone oder des Fensters, Loslassen, Esc und Streckenende; Tempo stufenlos 160 bis 720 px/s | `tests/e2e/kanban-drag-scroll.spec.ts`, `apps/web/test/features/board/dragScroll.test.ts` |
 | K2 | Maus, Tastatur, Fokus, Breite, Ablageziel; Neustart des Dienstes; Datenarchiv Fassung 17 und ältere | `tests/e2e/kanban-collapse.spec.ts`, `kanban-collapse-restart.spec.ts` (eigene Konfiguration `playwright.attachment-persistence.config.ts`), `tests/integration/a-service/persistence.test.ts`, `data-transfer.test.ts` |
 | K3, K4 | Sichtbare Spalten bei 1280, 1440 und 1920 px, Breite und Abstand; Pfeil und Anzahl je Seite, neben dem Board, mit der Tastatur bis zum Ende | `tests/e2e/kanban-overview.spec.ts` |
-| K5 | Jede Regelform; Anlegen in Folge, Tag-Auswahl, Esc, Fehler, doppeltes Enter, Weg ins Formular, Todo außerhalb der Spalte oder vom Filter verdeckt | `apps/web/test/features/board/quickAddPlan.test.ts`, `tests/e2e/kanban-quick-add.spec.ts` |
-| K6 | Treffer jenseits der ersten Seite, Nachladen, Anzahl im Spaltenkopf, Zurücksetzen, leere Spalte; Filterleiste einzeilig in Deutsch und Englisch | `apps/local-api/test/usecases/board-filters.test.ts`, `tests/e2e/kanban-filters.spec.ts` |
+| K5 | Jede Regelform samt Ausschluss, Standard-Tags und Standardstatus, jeweils wirklich angelegt; Anlegen in Folge, Tag-Auswahl, Esc, Fehler, doppeltes Enter, Weg ins Formular, Todo außerhalb der Spalte oder vom Filter verdeckt | `apps/local-api/test/usecases/board-quick-add.test.ts`, `tests/e2e/kanban-quick-add.spec.ts` |
+| K6 | Treffer jenseits der ersten Seite, Nachladen, Anzahl im Spaltenkopf, Zurücksetzen, leere Spalte; Fokus nach dem Entfernen; Filterleiste bei 1121, 1200 und 1280 px in Deutsch und Englisch ohne abgeschnittenes Feld, bei 1280 px einzeilig | `apps/local-api/test/usecases/board-filters.test.ts`, `tests/e2e/kanban-filters.spec.ts` |
 
 Die Fälle zu K1 ziehen bis 30 px an den Rand, nicht näher: Chromium scrollt beim Ziehen ganz außen von selbst
 und würde ein fehlendes Mitscrollen verdecken.

@@ -1,14 +1,14 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   createPool, createStatus, createTag, createTagFolder, deletePoolByName, deleteTag, deleteTagFolder, deleteTodo, deleteTodoStatus,
-  loadTodoDetail, searchTodos, setUiLanguage,
+  excludeTagsInPool, listDefaultTags, loadTodoDetail, searchTodos, setDefaultTags, setUiLanguage,
 } from './support/api';
 import { columnById } from './support/board';
 import { gotoBoard } from './support/nav';
 
 /**
  * REQ-062 K5 (A-27.16): Schnelleingabe in der Spalte. Welche Regelform was ableitet, prüft
- * `quickAddPlan.test.ts` vollständig; hier stehen Bedienung und Auskunft gegen den echten Dienst.
+ * `board-quick-add.test.ts` am Dienst vollständig; hier stehen Bedienung und Auskunft gegen den echten Dienst.
  */
 
 let run: string;
@@ -62,6 +62,8 @@ test('K5: zeigt Status und Tag, legt mit Enter an und bleibt für das nächste T
   const target = await openQuickAdd(page, pool.id);
   await expect(target.locator('.quick-add__values')).toContainText(a.name);
   await expect(target.locator('.quick-add__values')).toContainText(s.name);
+  await expect(target.locator('.quick-add__hint')).toHaveText('Enter legt an · Esc schließt');
+  await expect(field(target)).toHaveAccessibleDescription(/Enter legt an · Esc schließt/);
 
   for (const title of [`Erstes ${run}`, `Zweites ${run}`]) {
     await page.keyboard.type(title);
@@ -170,17 +172,43 @@ test('K5: der Weg ins Formular nimmt Titel, Tag und Status mit; danach ist der T
   await expect(field(target)).toHaveValue('');
 });
 
-test('K5: erscheint das Todo nicht in der Spalte, sagt Takt das und führt hin', async ({ page }) => {
+test('K5: wird die Regel erst nach dem Öffnen geändert, sagt Takt, dass das Todo nicht erscheint, und führt hin', async ({ page }) => {
   const a = await tag('Gesperrt');
-  // Verlangt und schließt dasselbe Tag aus: ableitbar, aber nie Mitglied. Das weiß nur der Dienst.
-  const pool = await column('Woanders', { requiredTagIds: [a.id], excludedTagIds: [a.id] });
+  const pool = await column('Woanders', { requiredTagIds: [a.id] });
   await gotoBoard(page);
   const target = await openQuickAdd(page, pool.id);
   await page.keyboard.type(`Fort ${run}`);
+  await excludeTagsInPool(pool.id, [a.id]);
   await page.keyboard.press('Enter');
   await expect(target.getByRole('status')).toContainText('erscheint aber nicht in');
+  // Mit dem neu geladenen Board gibt es hier keine Schnelleingabe mehr; der Fokus bleibt in der Eingabe.
+  await expect(target).toContainText('Eine Schnelleingabe ist hier nicht mehr möglich');
+  await expect(field(target)).toHaveCount(0);
+  await expect(target.getByRole('button', { name: 'Im Formular ergänzen' })).toBeFocused();
   await target.getByRole('button', { name: 'Todo öffnen' }).click();
   await expect(page.getByRole('heading', { name: `Fort ${run}` })).toBeVisible();
+});
+
+test('K5: käme das Todo wegen Ausschluss oder Standardtag nicht in die Spalte, gibt es keine Schnelleingabe', async ({ page }) => {
+  const [a, b, standard] = [await tag('A'), await tag('B'), await tag('Standard')];
+  const blocked = await column('Gesperrt', { requiredTagIds: [a.id], excludedTagIds: [a.id] });
+  const byDefault = await column('Standardtag', { requiredTagIds: [a.id], excludedTagIds: [standard.id] });
+  const oneLeft = await column('EinesBleibt', { requiredTagIds: [a.id, b.id], matchMode: 'any', excludedTagIds: [a.id] });
+  const before = (await listDefaultTags()).map((entry) => entry.tagId);
+  undo.push(async () => { await setDefaultTags(before); });
+  await setDefaultTags([...before, standard.id]);
+  await gotoBoard(page);
+  for (const pool of [blocked, byDefault]) {
+    await columnById(page, pool.id).locator('.kcolumn__add').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.locator('.quick-add')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  const target = await openQuickAdd(page, oneLeft.id);
+  await expect(target.locator('.quick-add__values')).toContainText(b.name);
+  await expect(target.locator('.quick-add__values')).not.toContainText(a.name);
+  await expect(target.locator('.quick-add__choice')).toHaveCount(0);
 });
 
 test('K5: blendet ein aktiver Filter das neue Todo aus, nennt die Meldung den Filter', async ({ page }) => {
@@ -224,6 +252,8 @@ test('K7: Schnelleingabe auf Englisch mit zugänglichen Namen', async ({ page })
   const target = await openQuickAdd(page, pool.id);
   await expect(field(target)).toHaveAccessibleName(new RegExp(`^Title for todo in .*${pool.name}`));
   await expect(target).toContainText('Will be created with:');
+  await expect(target.locator('.quick-add__hint')).toHaveText('Enter creates · Esc closes');
+  await expect(field(target)).toHaveAccessibleDescription(/Enter creates · Esc closes/);
   await expect(target.getByRole('button', { name: 'Continue in form' })).toBeVisible();
   await expect(target.getByRole('button', { name: `Close quick add in ${pool.name}` })).toBeVisible();
 });

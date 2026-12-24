@@ -397,6 +397,11 @@ export async function createPool(input: {
   });
 }
 
+/** Ändert die Regel an der Oberfläche vorbei, wie es ein zweites Fenster täte. */
+export async function excludeTagsInPool(id: string, tagIds: readonly string[]): Promise<void> {
+  await call(`/pools/${id}`, { method: 'PATCH', body: JSON.stringify({ excludedTags: tagIds.map((tagId) => ({ kind: 'tag', tagId })) }) });
+}
+
 export async function deletePool(id: string): Promise<void> {
   await call<void>(`/pools/${id}`, { method: 'DELETE' });
 }

@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { arbeitsbereichWurzel, paketQuelle } from './source-resolve.mjs';
 import { parseYaml } from './openapi-reader.mjs';
 import { createMatcher } from './schema-match.mjs';
+import { DATA_ARCHIVE_FORMAT, DATA_ARCHIVE_VERSION } from '../src/features/data-transfer/data-transfer.ts';
 import { BOARD_COLUMNS, INTERNAL_NOTE, STATUS_COLOR, runScenario } from './service-scenario.mjs';
 import { compose } from '../src/composition.ts';
 import { API_BASE_PATH } from '../src/config.ts';
@@ -684,6 +685,13 @@ check(
     noteBearing.includes('putTodoNote') &&
     archiveRecord?.body?.data?.format === 'supertakt-encrypted-archive',
   `${noteBearing.length}: ${noteBearing.join(', ')}; Archiv: ${archiveRecord?.body?.data?.format}`,
+);
+/* Die Antwort ist verschlüsselt, die Gestaltprüfung sieht die Fassung darin nicht. Deshalb der direkte Vergleich. */
+const describedArchive = doc.components.schemas.DataArchive.properties;
+check(
+  'die Beschreibung nennt Format und Fassung, die der Dienst ins Datenarchiv schreibt',
+  describedArchive.format.const === DATA_ARCHIVE_FORMAT && describedArchive.schemaVersion.const === DATA_ARCHIVE_VERSION,
+  `beschrieben ${describedArchive.format.const} ${describedArchive.schemaVersion.const}, Dienst ${DATA_ARCHIVE_FORMAT} ${DATA_ARCHIVE_VERSION}`,
 );
 check(
   'der interne Vermerk steht nur in der Vermerksroute (A-7.2); die vollständige Datensicherung trägt ihn verschlüsselt',

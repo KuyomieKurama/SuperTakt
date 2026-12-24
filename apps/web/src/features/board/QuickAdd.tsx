@@ -10,7 +10,7 @@ import { Button, IconButton } from "../../shared/ui/Primitives";
 import { Select } from "../../shared/ui/Select";
 import { ServiceText } from "../../shared/ui/ServiceText";
 import { todoTexts } from "../todos/texts";
-import type { QuickAddPlan } from "./quickAddPlan";
+import type { QuickAddPlan } from "./api";
 import { boardTexts } from "./texts";
 import type { QuickAddDraft, QuickAddResult } from "./useQuickAdd";
 
@@ -21,11 +21,13 @@ export interface QuickAddValues {
 
 interface QuickAddProps {
   readonly columnName: ForeignText;
-  readonly plan: QuickAddPlan;
+  /** `null`: Die Regel hat sich geändert, während die Eingabe offen war. */
+  readonly plan: QuickAddPlan | null;
   readonly draft: QuickAddDraft;
   readonly onChange: (patch: Partial<QuickAddDraft>) => void;
   readonly onSubmit: (values: QuickAddValues) => void;
-  readonly onOpenForm: (values: QuickAddValues) => void;
+  /** Ohne Werte gelten die Angaben der Regel. */
+  readonly onOpenForm: (values: QuickAddValues | null) => void;
   readonly onClose: () => void;
   readonly onOpenTodo: (todoId: Id) => void;
   readonly takeFocusRequest: () => boolean;
@@ -39,15 +41,25 @@ export function QuickAdd({
   const text = boardTexts();
   const words = todoTexts();
   const id = useId();
+  const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const typing = useRef(false);
 
   useEffect(() => {
     if (takeFocusRequest()) input.current?.focus();
   }, [takeFocusRequest]);
 
+  const gone = plan === null;
+  useEffect(() => {
+    // Mit dem Feld verschwände sonst der Fokus.
+    if (!gone || !typing.current) return;
+    typing.current = false;
+    box.current?.querySelector("button")?.focus();
+  }, [gone]);
+
   const tagName = (tagId: Id): ForeignText => structure.tagInfo(tagId)?.tag.name ?? words.unknown;
-  const chosen = plan.choices.find((tagId) => tagId === draft.choice) ?? plan.choices[0];
-  const values: QuickAddValues = {
+  const chosen = plan?.choices.find((tagId) => tagId === draft.choice) ?? plan?.choices[0];
+  const values: QuickAddValues | null = plan === null ? null : {
     tagIds: chosen === undefined ? plan.tagIds : [...plan.tagIds, chosen],
     statusId: plan.statusId,
   };
@@ -55,6 +67,7 @@ export function QuickAdd({
 
   return (
     <div
+      ref={box}
       className="quick-add"
       onKeyDown={(event) => {
         // Die aufgeklappte Tag-Liste liegt in einem Portal; ihr Esc schließt nur die Liste.
@@ -63,6 +76,7 @@ export function QuickAdd({
         onClose();
       }}
     >
+      {plan === null || values === null ? <p className="quick-add__gone">{text.quickAddGone}</p> : <>
       <label className="visually-hidden" htmlFor={id}>{text.quickAddTitle(quotedName(columnName))}</label>
       <input
         ref={input}
@@ -74,7 +88,9 @@ export function QuickAdd({
         autoComplete="off"
         readOnly={draft.busy}
         aria-invalid={error !== null}
-        aria-describedby={`${id}-values ${id}-error`}
+        aria-describedby={`${id}-values ${id}-hint ${id}-error`}
+        onFocus={() => { typing.current = true; }}
+        onBlur={() => { typing.current = false; }}
         onChange={(event) => onChange({ title: event.target.value, error: null })}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
@@ -120,6 +136,8 @@ export function QuickAdd({
           />
         )}
       </div>
+      <p className="quick-add__hint" id={`${id}-hint`}>{text.quickAddKeys}</p>
+      </>}
 
       <div className="quick-add__actions">
         <Button size="sm" variant="ghost" disabled={draft.busy} onClick={() => onOpenForm(values)}>

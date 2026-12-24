@@ -57,6 +57,7 @@ import { boardAppearances } from '@takt/domain';
 import { type AppContext, read } from '../../context.ts';
 import { type PoolWithResolution, poolWithResolution } from '../structure/structure.ts';
 import type { CardFilter } from '../todos/filter.ts';
+import { type BoardQuickAdd, quickAddOf } from './quick-add.ts';
 
 /** Eine Spalte mit ihrer ersten Seite (E-054). */
 export interface BoardColumnView {
@@ -81,6 +82,8 @@ export interface BoardColumnView {
   readonly nextCursor: string | null;
   /** Vollständige Zahl der Mitglieder, nicht die der geladenen Karten. */
   readonly total: number;
+  /** Womit die Schnelleingabe hier anlegt; `null`: ein so angelegtes Todo käme nicht in diese Spalte (A-27.16). */
+  readonly quickAdd: BoardQuickAdd | null;
 }
 
 export interface BoardView {
@@ -167,6 +170,11 @@ export function loadBoard(context: AppContext, request: BoardRequest): Promise<B
     const filterFor = (column: Pool): TodoFilter =>
       ({ ...(showsCompleted(column) ? {} : { onlyOpen: true }), ...request.filter });
 
+    const creationDefaults = {
+      tags: await unit.defaultTags.list(),
+      statusId: (await unit.statuses.defaultStatus()).id,
+    };
+
     const views: BoardColumnView[] = [];
     const rules: BoardColumnRule[] = [];
 
@@ -184,13 +192,7 @@ export function loadBoard(context: AppContext, request: BoardRequest): Promise<B
       const ruleTagIds = axes.required.tagIds;
       const excludedTagIds = axes.excluded.tagIds;
       const view = poolWithResolution(column, axes);
-      views.push({
-        column: view,
-        todos: page.items,
-        nextCursor: page.nextCursor,
-        total: page.total,
-      });
-      rules.push({
+      const rule: BoardColumnRule = {
         columnId: column.id,
         ruleTagIds,
         matchMode: column.matchMode,
@@ -228,6 +230,14 @@ export function loadBoard(context: AppContext, request: BoardRequest): Promise<B
          * wo sie stünde, wenn man anders hinsähe.
          */
         includeCompleted: showsCompleted(column),
+      };
+      rules.push(rule);
+      views.push({
+        column: view,
+        todos: page.items,
+        nextCursor: page.nextCursor,
+        total: page.total,
+        quickAdd: quickAddOf(column, rule, creationDefaults),
       });
     }
 

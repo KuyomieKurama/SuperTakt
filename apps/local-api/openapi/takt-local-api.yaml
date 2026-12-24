@@ -5706,7 +5706,7 @@ components:
         format: { type: string, const: de.supertakt.data-archive }
         schemaVersion:
           type: integer
-          const: 16
+          const: 17
           description: |
             Version 16 (REQ-041, A-6.10) allows `todo_id: null` in `time_entry`
             and `timer_idle` (time without a todo); versions 1 to 17 are read.
@@ -7244,7 +7244,7 @@ components:
         Eine Spalte mit ihrer ersten Seite. `column` ist ein vollständiger
         `Pool` — mit seiner Regel, damit die Oberfläche sagen kann, **warum**
         eine Karte hier steht, ohne sie nachzuladen.
-      required: [column, todos, nextCursor, total]
+      required: [column, todos, nextCursor, total, quickAdd]
       properties:
         column: { $ref: '#/components/schemas/PoolWithResolution' }
         todos:
@@ -7259,6 +7259,32 @@ components:
           type: integer
           minimum: 0
           description: Alle Mitglieder der Spalte, nicht nur die geladenen.
+        quickAdd:
+          oneOf: [{ $ref: '#/components/schemas/BoardQuickAdd' }, { type: 'null' }]
+          description: |
+            Womit die Schnelleingabe in dieser Spalte anlegt (A-27.16). `null`:
+            Aus der Regel ist nichts ableitbar, oder das Todo käme mit den
+            Standardtags und dem Standardstatus nicht in die Spalte.
+
+    BoardQuickAdd:
+      type: object
+      description: |
+        Angaben für `POST /todos`. Standardtags und, bei `statusId: null`, der
+        Standardstatus sind geprüft, aber nicht aufgeführt.
+      required: [tagIds, choices, statusId]
+      properties:
+        tagIds:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+          description: Diese Tags werden immer gesetzt.
+        choices:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+          description: |
+            Bei „mindestens eines“: eines dieser Tags kommt dazu. Leer, wenn es
+            nichts zu wählen gibt.
+        statusId:
+          oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
 
     BoardAppearance:
       type: object

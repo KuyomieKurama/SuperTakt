@@ -26,6 +26,20 @@ interface BoardFilterBarProps {
   readonly actions: ReactNode;
 }
 
+/** Das Suchfeld ist immer da und nimmt den Fokus auf, wenn sein bisheriger Platz verschwindet. */
+export function focusBoardSearch(): void {
+  document.querySelector<HTMLInputElement>(".board__search input")?.focus();
+}
+
+/** Vor dem Entfernen: Fokus auf den nächsten Filterchip, sonst den vorigen, sonst ins Suchfeld. */
+function passFocusOn(button: HTMLElement): void {
+  const all = [...(button.closest("ul")?.querySelectorAll<HTMLElement>(".filter-chip__remove") ?? [])];
+  const index = all.indexOf(button);
+  const next = all[index + 1] ?? all[index - 1];
+  if (next === undefined) focusBoardSearch();
+  else next.focus();
+}
+
 /**
  * Suche und Filter des Boards (A-27.16): eine Zeile Felder, darunter eine niedrige Statuszeile mit
  * Trefferzahl und aktiven Filtern. Die Etiketten der Felder sind nur für Hilfsmittel da, weil jeder
@@ -37,9 +51,9 @@ export function BoardFilterBar({ filters, priorities, result, busy, actions }: B
   return (
     <section className="board__filters" aria-label={text.filtersLabel}>
       <div className="board__filter-fields">
-        <SearchField className="board__search" label={words.searchTodos} placeholder={text.searchCards}
+        <SearchField className="board__search" label={text.searchBoard} placeholder={text.searchCards}
           value={filters.search} onChange={filters.setSearch} busy={busy && filters.search !== ""} />
-        <TagInput className="board__tags" hideLabel hideChips label={text.tagsFilter}
+        <TagInput className="board__tags" hideLabel hideChips label={text.tagsFilter} listHint={text.tagsMustAllMatch}
           placeholder={filters.tagIds.length === 0 ? text.allTags : text.tagsChosen(filters.tagIds.length)}
           value={filters.tagIds} onChange={filters.setTagIds} />
         <Select<DueState | ""> className="board__due" hideLabel label={words.deadline}
@@ -72,7 +86,11 @@ export function BoardFilterBar({ filters, priorities, result, busy, actions }: B
                 <span className="filter-chip">
                   <span className="filter-chip__field">{filter.field}:</span>
                   <Foreign className="filter-chip__value" value={filter.value} />
-                  <button type="button" className="filter-chip__remove" onClick={filter.onRemove}
+                  <button type="button" className="filter-chip__remove"
+                    onClick={(event) => {
+                      passFocusOn(event.currentTarget);
+                      filter.onRemove();
+                    }}
                     aria-label={labels().filterBar.removeFilter(filter.field, foreignText(filter.value))}>
                     <Icon name="x" size={12} />
                   </button>
@@ -80,7 +98,11 @@ export function BoardFilterBar({ filters, priorities, result, busy, actions }: B
               </li>
             ))}
             <li>
-              <Button variant="ghost" size="sm" onClick={filters.reset}>{labels().filterBar.resetAll}</Button>
+              <Button variant="ghost" size="sm"
+                onClick={() => {
+                  focusBoardSearch();
+                  filters.reset();
+                }}>{labels().filterBar.resetAll}</Button>
             </li>
           </ul>
         )}
