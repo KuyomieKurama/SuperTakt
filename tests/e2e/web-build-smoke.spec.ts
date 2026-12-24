@@ -128,6 +128,7 @@ const RENDERED_TEXT_FIXTURES_ROOT = fileURLToPath(
 );
 const OHNE_VERSTOSS_DIR = `${RENDERED_TEXT_FIXTURES_ROOT}ohne-verstoss`;
 const MIT_VERSTOSS_DIR = `${RENDERED_TEXT_FIXTURES_ROOT}mit-verstoss`;
+const VERDECKTER_VERSTOSS_DIR = `${RENDERED_TEXT_FIXTURES_ROOT}verdeckter-verstoss`;
 
 /**
  * Wörtlich aus `apps/web/src/showcase/Showcase.tsx` (`aria-label` der
@@ -325,6 +326,17 @@ test.describe('Gegenprobe zur Feldbezeichnung "Frist" — das Sieb bleibt scharf
       expect(faelligAm.file).toBe('assets/RealFaelligAmViolation-h4sh05.js');
       expect(faelligAm.snippet).toContain('fällig am');
     }
+  });
+
+  test('Positivkontrolle: ein Verstoß hinter einem Regex mit Anführungszeichen oder in einem Vorlage-Ausdruck bleibt nicht verdeckt (REQ-063)', () => {
+    expect(distContainsRenderedText('Deadline', VERDECKTER_VERSTOSS_DIR)).toEqual({
+      file: 'assets/NachRegex-h4sh07.js',
+      snippet: 'Deadline',
+    });
+    expect(distContainsRenderedText('Fälligkeitsdatum', VERDECKTER_VERSTOSS_DIR)).toEqual({
+      file: 'assets/ImVorlageAusdruck-h4sh08.js',
+      snippet: 'Fälligkeitsdatum',
+    });
   });
 });
 

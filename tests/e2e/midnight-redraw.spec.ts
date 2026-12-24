@@ -1,4 +1,4 @@
-import { localDayFromToday, todayAt } from './support/local-time';
+import { localDayFromToday, localInstant } from './support/local-time';
 /**
  * Die gefälschte Browser-Uhr beeinflusst den Dienst nicht: Zeilenmarken wechseln über
  * Mitternacht, der serverseitige Filter folgt seiner echten Uhr.
@@ -14,11 +14,9 @@ import {
 } from './support/api';
 import { gotoDashboard, gotoTime, gotoTodos } from './support/nav';
 
-/** 23:59 Ortszeit heute — derselbe Ausgangspunkt wie `deadline-computed-state.spec.ts`. */
-function nearMidnight(): Date {
-  const clockTime = new Date();
-  clockTime.setHours(23, 59, 0, 0);
-  return clockTime;
+/** Browser clock at 23:59 local time on a fixed day; only the browser crosses this midnight. */
+function nearMidnight(day: string): Date {
+  return new Date(localInstant(day, 23, 59));
 }
 
 test.describe('TP-FRIST-11 — Zeilen-Marke der Todo-Liste zeichnet über Mitternacht neu, der serverseitige Fristfilter nicht (E-070 Punkt 3, T-172 Fall M1/M2/M3)', () => {
@@ -28,9 +26,11 @@ test.describe('TP-FRIST-11 — Zeilen-Marke der Todo-Liste zeichnet über Mitter
     test.setTimeout(60_000);
 
     const title = `E2E-MIDNIGHT-ROW-${Date.now()}`;
-    const todo = await createTodo({ title, dueDate: localDayFromToday(0) });
+    // Due after the service's real "today": its filter stays empty even if the real midnight passes during the run.
+    const day = localDayFromToday(2);
+    const todo = await createTodo({ title, dueDate: day });
 
-    await page.clock.install({ time: nearMidnight() });
+    await page.clock.install({ time: nearMidnight(day) });
     await gotoTodos(page, { q: title });
 
     const row = page.locator('.todo-row', { hasText: title });
@@ -60,9 +60,10 @@ test.describe('TP-FRIST-12 — die „Erfasst"-Kachel der Zeiterfassung zeichnet
 
     const note = `E2E-MIDNIGHT-TIME-${Date.now()}`;
     const todo = await createTodo({ title: `E2E-MIDNIGHT-TIME-TODO-${Date.now()}` });
-    await createTimeEntry({ todoId: todo.id, startedAt: todayAt(10, 0), endedAt: todayAt(10, 30), note });
+    const day = localDayFromToday(-2);
+    await createTimeEntry({ todoId: todo.id, startedAt: localInstant(day, 10, 0), endedAt: localInstant(day, 10, 30), note });
 
-    await page.clock.install({ time: nearMidnight() });
+    await page.clock.install({ time: nearMidnight(day) });
     await gotoTime(page);
 
     const entryRow = page.locator('.entry-row', { hasText: note });
@@ -83,9 +84,10 @@ test.describe('TP-FRIST-13 — die „Heute erfasst"-Kachel des Dashboards zeich
 
     const note = `E2E-MIDNIGHT-DASH-${Date.now()}`;
     const todo = await createTodo({ title: `E2E-MIDNIGHT-DASH-TODO-${Date.now()}` });
-    await createTimeEntry({ todoId: todo.id, startedAt: todayAt(11, 0), endedAt: todayAt(11, 30), note });
+    const day = localDayFromToday(-2);
+    await createTimeEntry({ todoId: todo.id, startedAt: localInstant(day, 11, 0), endedAt: localInstant(day, 11, 30), note });
 
-    await page.clock.install({ time: nearMidnight() });
+    await page.clock.install({ time: nearMidnight(day) });
     await gotoDashboard(page);
 
     const entryRow = page.locator('.entry-row', { hasText: note });

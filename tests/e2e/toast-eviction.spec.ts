@@ -144,6 +144,8 @@ test.describe('Toast-Stapel: eine Meldung mit Rückweg wird nicht verdrängt (W-
       // Uhr der Seite, und erst nachdem sie geladen hat.
       await page.clock.install({ time: new Date() });
       await gotoBoard(page);
+      // Only pause once the app is up: under a paused clock its startup retry timer never fires.
+      await expect(page.getByRole('button', { name: `Spalte ${undoColumnName} verwalten` })).toBeVisible();
       await page.clock.pauseAt(new Date(Date.now() + 2000));
 
       // Meldung mit Rückweg — „Vom Board nehmen" fragt seit E-059 nicht mehr

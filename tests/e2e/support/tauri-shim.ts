@@ -52,6 +52,10 @@ export function installTauriShim(args: TauriShimArgs): void {
     // gegen den Entwicklungsserver in anderen Spezifikationsdateien.
     takt_shell_state: () => ({ directory: null, problems: [], service_exit: null }),
     takt_quit: () => null,
+    // Jeder Timerstart fragt vorher die Inaktivität ab (`TimerContext.tsx#guardIdle`)
+    // und bleibt aus, wenn die Hülle den Befehl nicht kennt. Die echte Hülle kennt
+    // ihn immer (`idle.rs`); hier meldet sie „nicht unterstützt", wie in `shell-shim.ts`.
+    takt_idle_activity: () => ({ supported: false, sampledAtMs: Date.now(), lastInputAtMs: Date.now(), periods: [] }),
   };
 
   (globalThis as Record<string, unknown>)['__TAURI_INTERNALS__'] = {
@@ -63,7 +67,7 @@ export function installTauriShim(args: TauriShimArgs): void {
       return handler();
     },
     // `transformCallback` wird von `@tauri-apps/api/core`s `Channel`-Klasse
-    // gebraucht; keiner der drei oben genutzten Befehle sendet einen Kanal,
+    // gebraucht; keiner der oben genutzten Befehle sendet einen Kanal,
     // aber `core.js` ruft die Funktion beim Modulladen nicht auf — nur bei
     // tatsächlicher Nutzung. Ein Platzhalter reicht, damit ein unerwarteter
     // Aufruf einen lesbaren Fehler wirft statt `undefined is not a function`.
