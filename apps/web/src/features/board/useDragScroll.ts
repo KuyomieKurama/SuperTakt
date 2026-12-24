@@ -92,11 +92,14 @@ export function useDragScroll(
       frame = requestAnimationFrame(step);
     };
 
+    // Beim Wechsel auf ein neues Element kommt nur `dragenter`; ohne es bliebe die Stelle veraltet.
+    document.addEventListener("dragenter", follow);
     document.addEventListener("dragover", follow);
     document.addEventListener("dragleave", leaveWindow);
     frame = requestAnimationFrame(step);
     return () => {
       cancelAnimationFrame(frame);
+      document.removeEventListener("dragenter", follow);
       document.removeEventListener("dragover", follow);
       document.removeEventListener("dragleave", leaveWindow);
     };

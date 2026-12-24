@@ -6,7 +6,11 @@ import { gotoBoard } from './support/nav';
 /**
  * REQ-062 K1 (A-27.16): Das Board läuft beim Ziehen mit. Neun Spalten bei 1280 px, vier passen ins
  * Fenster. Gewartet wird auf Zustände, nie auf eine feste Zeit.
+ *
+ * Gezogen wird auf 30 px Abstand zum Rand: Chromium scrollt beim Ziehen ganz außen von selbst. Näher am
+ * Rand bliebe ein Test auch dann grün, wenn das Mitscrollen des Boards fehlte (Gegenprobe im Bericht).
  */
+const IN_ZONE = 30;
 
 let board: WideBoard;
 
@@ -48,7 +52,7 @@ test('K1: in einem Zug von der ersten in die letzte, anfangs unsichtbare Spalte'
   expect(await insideBoard(page, last)).toBe(false);
   const todo = newestCard();
   await grabCard(page, todo.title);
-  const edge = await rightEdge(page, 10);
+  const edge = await rightEdge(page, IN_ZONE);
   await dragTo(page, edge.x, edge.y);
   await expectInsideBoard(page, last);
 
@@ -66,11 +70,11 @@ test('K1: in einem Zug von der ersten in die letzte, anfangs unsichtbare Spalte'
 
 test('K1: läuft nach links zurück', async ({ page }) => {
   await grabCard(page, newestCard().title);
-  const edge = await rightEdge(page, 10);
+  const edge = await rightEdge(page, IN_ZONE);
   await dragTo(page, edge.x, edge.y);
   await expect.poll(() => left(page)).toBeGreaterThan(200);
   const area = (await boardArea(page).boundingBox())!;
-  await dragTo(page, area.x + 10, edge.y);
+  await dragTo(page, area.x + IN_ZONE, edge.y);
   await expect.poll(() => left(page)).toBe(0);
 });
 
@@ -79,20 +83,20 @@ test('K1: in einer langen Spalte nach unten und wieder nach oben', async ({ page
   await grabCard(page, newestCard().title);
   const box = (await list.boundingBox())!;
   const middle = box.x + box.width / 2;
-  await dragTo(page, middle, box.y + box.height - 8);
+  await dragTo(page, middle, box.y + box.height - IN_ZONE);
   await expect.poll(() => list.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop)).toBeLessThanOrEqual(1);
   expect(await top(list)).toBeGreaterThan(200);
   expect(await left(page)).toBe(0);
-  await dragTo(page, middle, box.y + 8);
+  await dragTo(page, middle, box.y + IN_ZONE);
   await expect.poll(() => top(list)).toBe(0);
 });
 
 test('K1: endet beim Verlassen der Randzone', async ({ page }) => {
   await grabCard(page, newestCard().title);
-  const edge = await rightEdge(page, 10);
+  const edge = await rightEdge(page, IN_ZONE);
   await dragTo(page, edge.x, edge.y);
   await expect.poll(() => left(page)).toBeGreaterThan(50);
-  await dragTo(page, edge.x - 60, edge.y);
+  await dragTo(page, edge.x - 40, edge.y);
   const stopped = await left(page);
   expect(stopped).toBeLessThan(await longest(page));
   expect(await movedDuringFrames(page, '.board', 'scrollLeft')).toBe(0);
