@@ -35,7 +35,10 @@ import { BoardSetupDialog } from "./BoardSetupDialog";
 import { MoveCardDialog } from "./MoveCardDialog";
 import { useBoardFilters } from "./useBoardFilters";
 import { useCardDrop } from "./useCardDrop";
+import { QuickAdd } from "./QuickAdd";
+import { quickAddPlan } from "./quickAddPlan";
 import { useCollapsedColumns } from "./useCollapsedColumns";
+import { useQuickAdd } from "./useQuickAdd";
 import { hasDropAction } from "../../lib/dropAction";
 
 /**
@@ -98,6 +101,7 @@ const PAGE_SIZE = 25;
 
 /** Feste Kennung, solange die Prioritäten noch laden. */
 const NO_PRIORITIES: Awaited<ReturnType<typeof listPriorities>> = [];
+const NO_TAGS: readonly Id[] = [];
 
 /**
  * Die ausdrücklich genannten Tags einer Regel.
@@ -108,6 +112,19 @@ const NO_PRIORITIES: Awaited<ReturnType<typeof listPriorities>> = [];
  */
 function seedTagIds(rule: readonly PoolRuleTerm[]): readonly Id[] {
   return rule.flatMap((term) => (term.kind === "tag" ? [term.tagId] : []));
+}
+
+/** Womit das Formular „Todo anlegen“ aufgeht. */
+interface CreateDraft {
+  readonly title: string;
+  readonly tagIds: readonly Id[];
+  readonly statusId: Id | null;
+  readonly fromQuickAdd: Id | null;
+}
+
+/** Der Weg über das Formular ohne Schnelleingabe: Tags der Regel und ein eindeutiger Status. */
+function formDraftOf(column: Pool): CreateDraft {
+  return { title: "", tagIds: seedTagsOf(column), statusId: quickAddPlan(column)?.statusId ?? null, fromQuickAdd: null };
 }
 
 /** Dieselbe Frage für eine ganze Spalte. */
@@ -170,7 +187,8 @@ export function BoardScreen() {
    * versehentlich die ganze Regel neu schreiben.
    */
   const [renaming, setRenaming] = useState<Pool | null>(null);
-  const [createIn, setCreateIn] = useState<Pool | null>(null);
+  /** Vorbelegung des offenen Formulars; `columnId` nennt die Schnelleingabe, aus der sie stammt. */
+  const [createIn, setCreateIn] = useState<CreateDraft | null>(null);
   const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
   const [highlighted, setHighlighted] = useState<Id | null>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -196,6 +214,11 @@ export function BoardScreen() {
   useEffect(() => setPerColumn(PAGE_SIZE), [filters.query]);
   const boardData = data.state.status === "ready" ? data.state.value.board : null;
   const boardColumnIds = useMemo(() => boardData?.columns.map((view) => view.column.id) ?? [], [boardData]);
+  const quickAdd = useQuickAdd(filters.query, filters.active.length > 0);
+  const closeQuickAdd = (columnId: Id) => {
+    if (!quickAdd.close(columnId)) return;
+    document.querySelector<HTMLElement>(`[data-column-id="${CSS.escape(columnId)}"] .kcolumn__add`)?.focus();
+  };
   const { collapsed, toggle: toggleCollapsed } = useCollapsedColumns(boardColumnIds);
   const partial = boardData?.columns.some((view) => view.todos.length < view.total) ?? false;
   const refreshing = data.state.status === "ready" && data.state.refreshing;
@@ -410,7 +433,7 @@ export function BoardScreen() {
        * sonst kaputt; hier steht stattdessen, warum Takt die Tags für diese
        * Regel nicht raten kann.
        */
-      seedTagsOf(column).length === 0
+      seedTagsOf(column).length === 0 && quickAddPlan(column) === null
         ? {
             id: "add",
             label: text.addInColumn,
@@ -421,9 +444,9 @@ export function BoardScreen() {
           }
         : {
             id: "add",
-            label: text.addWithTags,
+            label: seedTagsOf(column).length === 0 ? text.addWithStatus : text.addWithTags,
             icon: "plus",
-            onSelect: () => setCreateIn(column),
+            onSelect: () => setCreateIn(formDraftOf(column)),
           },
       /*
        * „Umbenennen" steht **vor** „Regel bearbeiten" und trägt den Stift
@@ -470,11 +493,6 @@ export function BoardScreen() {
       ];
     },
     [setPlacement],
-  );
-
-  const createInTags = useMemo(
-    () => (createIn === null ? [] : seedTagIds(createIn.requiredTags)),
-    [createIn],
   );
 
   const text = boardTexts();
@@ -603,7 +621,10 @@ export function BoardScreen() {
                     .map((view) => `${view.column.id}${collapsed.includes(view.column.id) ? "-" : "+"}`)
                     .join()}
                 >
-                  {value.board.columns.map((view) => (
+                  {value.board.columns.map((view) => {
+                    const plan = quickAddPlan(view.column);
+                    const draft = quickAdd.draftOf(view.column.id);
+                    return (
                     <BoardColumn
                     priorities={priorityList}
                     {...(filters.active.length === 0 ? {} : { onResetFilters: filters.reset })}
@@ -619,7 +640,29 @@ export function BoardScreen() {
                       lookup={lookup}
                       entries={columnMenu(view.column)}
                       onEditRule={() => setRuleForm({ pool: view.column })}
-                      onAdd={() => setCreateIn(view.column)}
+                      onAdd={() => {
+                        if (plan === null) setCreateIn(formDraftOf(view.column));
+                        else if (draft.open) closeQuickAdd(view.column.id);
+                        else quickAdd.open(view.column.id);
+                      }}
+                      {...(plan === null ? {} : {
+                        quickAdd: {
+                          open: draft.open,
+                          content: (
+                            <QuickAdd
+                              columnName={view.column.name}
+                              plan={plan}
+                              draft={draft}
+                              onChange={(patch) => quickAdd.change(view.column.id, patch)}
+                              onSubmit={(values) => void quickAdd.submit(view.column.id, values)}
+                              onOpenForm={(values) => setCreateIn({ ...values, title: draft.title, fromQuickAdd: view.column.id })}
+                              onClose={() => closeQuickAdd(view.column.id)}
+                              onOpenTodo={(todoId) => navigate("todo", todoId)}
+                              takeFocusRequest={() => quickAdd.takeFocusRequest(view.column.id)}
+                            />
+                          ),
+                        },
+                      })}
                       onOpenTodo={(todo) => navigate("todo", todo.id)}
                       onEditTodo={setEditingTodo}
                       onToggleDone={toggleDone}
@@ -653,7 +696,8 @@ export function BoardScreen() {
                       onDropOn={dropOn}
                       onMove={(todo, columnId) => setMoving({ todo, fromColumnId: columnId })}
                     />
-                  ))}
+                    );
+                  })}
                 </BoardStage>
               </ScreenFrame>
             </>
@@ -750,7 +794,13 @@ export function BoardScreen() {
       */}
       <TodoFormDialog
         open={createIn !== null}
-        presetTagIds={createInTags}
+        presetTitle={createIn?.title ?? ""}
+        presetTagIds={createIn?.tagIds ?? NO_TAGS}
+        {...(createIn === null || createIn.statusId === null ? {} : { presetStatusId: createIn.statusId })}
+        onSaved={() => {
+          // Der Titel ist verbraucht; die Schnelleingabe bietet ihn nicht noch einmal an.
+          if (createIn?.fromQuickAdd != null) quickAdd.change(createIn.fromQuickAdd, { title: "", error: null, result: null });
+        }}
         onClose={() => setCreateIn(null)}
       />
 

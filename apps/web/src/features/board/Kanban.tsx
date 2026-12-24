@@ -372,6 +372,8 @@ export interface KanbanColumnProps {
   readonly rule?: ReactNode;
   readonly entries: readonly MenuEntry[];
   readonly onAdd?: () => void;
+  /** Schnelleingabe unter dem Kopf (A-27.16). `undefined`: das Pluszeichen öffnet das Formular. */
+  readonly quickAdd?: { readonly open: boolean; readonly content: ReactNode };
   /** Beschriftung des Pluszeichens, falls "Todo in X anlegen" nicht passt. */
   readonly addLabel?: string;
   readonly children: ReactNode;
@@ -413,6 +415,7 @@ export function KanbanColumn({
   rule,
   entries,
   onAdd,
+  quickAdd,
   addLabel,
   children,
   dropSummary,
@@ -513,8 +516,10 @@ export function KanbanColumn({
             {onAdd !== undefined ? (
               <IconButton
                 label={addLabel ?? text.addInTitle(foreignText(title))}
+                className="kcolumn__add"
                 icon="plus"
                 size="sm"
+                {...(quickAdd === undefined ? {} : { "aria-expanded": quickAdd.open })}
                 onClick={onAdd}
               />
             ) : null}
@@ -550,6 +555,7 @@ export function KanbanColumn({
           )}
           {/* Die Regel steht nur im Fehlerfall da (REQ-045, F3): ohne Bedingung, leerer Ordner. */}
           {rule === undefined ? null : <div className="kcolumn__rule">{rule}</div>}
+          {quickAdd?.open === true ? quickAdd.content : null}
           <div className="kcolumn__body">{children}</div>
         </>
       )}

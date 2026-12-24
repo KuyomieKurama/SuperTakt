@@ -1,4 +1,4 @@
-import type { DragEvent } from "react";
+import type { DragEvent, ReactNode } from "react";
 import { EMPTY_SUMMARY } from "../../app/exportSummary";
 import { navigate } from "../../app/router";
 import { useStructure } from "../../app/StructureContext";
@@ -74,6 +74,8 @@ interface BoardColumnProps {
   readonly entries: readonly MenuEntry[];
   readonly onEditRule: () => void;
   readonly onAdd: () => void;
+  /** Schnelleingabe (A-27.16); fehlt sie, öffnet das Pluszeichen wie bisher das Formular. */
+  readonly quickAdd?: { readonly open: boolean; readonly content: ReactNode };
   readonly onOpenTodo: (todo: Todo) => void;
   readonly onEditTodo: (todo: Todo) => void;
   readonly onToggleDone: (todo: Todo) => void;
@@ -113,6 +115,7 @@ export function BoardColumn({
   entries,
   onEditRule,
   onAdd,
+  quickAdd,
   onOpenTodo,
   onEditTodo,
   onToggleDone,
@@ -188,7 +191,9 @@ export function BoardColumn({
       columnId={column.id}
       collapsed={collapsed}
       onToggleCollapsed={onToggleCollapsed}
-      {...(seedTagIds.length === 0
+      {...(quickAdd !== undefined
+        ? { onAdd, quickAdd, addLabel: boardTexts().quickAddOpen(quotedName(column.name)) }
+        : seedTagIds.length === 0
         ? {}
         : {
             onAdd,
