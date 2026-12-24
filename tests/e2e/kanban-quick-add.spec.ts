@@ -184,6 +184,18 @@ test('K5: wird die Regel erst nach dem Öffnen geändert, sagt Takt, dass das To
   await excludeTagsInPool(pool.id, [a.id]);
   await page.keyboard.press('Enter');
   await expect(target.getByRole('status')).toContainText('erscheint aber nicht in');
+  // Symbol und Text stehen in einer Zeile, das Symbol davor (REQ-062 R3).
+  const line = await target.locator('.quick-add__result p').evaluate((message) => {
+    const range = document.createRange();
+    range.selectNodeContents(message);
+    range.setStartAfter(message.querySelector('svg')!);
+    const first = [...range.getClientRects()].find((part) => part.width > 5)!;
+    const icon = message.querySelector('svg')!.getBoundingClientRect();
+    return { middle: icon.top + icon.height / 2, top: first.top, bottom: first.bottom, gap: first.left - icon.right };
+  });
+  expect(line.middle).toBeGreaterThan(line.top);
+  expect(line.middle).toBeLessThan(line.bottom);
+  expect(line.gap).toBeGreaterThan(0);
   // Mit dem neu geladenen Board gibt es hier keine Schnelleingabe mehr; der Fokus bleibt in der Eingabe.
   await expect(target).toContainText('Eine Schnelleingabe ist hier nicht mehr möglich');
   await expect(field(target)).toHaveCount(0);

@@ -136,6 +136,11 @@ function seedTagsOf(column: Pool): readonly Id[] {
   return seedTagIds(column.requiredTags);
 }
 
+/** Die Spalte an einer Stelle des Fensters, sonst `null`. */
+function columnIdAt(x: number, y: number): Id | null {
+  return document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-column-id]")?.dataset["columnId"] ?? null;
+}
+
 /**
  * Den Anzeigeort einer Regel ändern.
  *
@@ -272,15 +277,19 @@ export function BoardScreen() {
    * Ende des Ziehens. Ein Loslassen ohne `drop` über einer Spalte ohne
    * Ablage-Aktion meldet den Grund; Esc beendet denselben Browserzustand, ist
    * aber ein Abbruch und bleibt deshalb still.
+   *
+   * Chromium meldet beim Loslassen vor `dragend` noch `dragleave`. Zeichnet React dazwischen neu, ist
+   * `overId` schon leer; dann gilt die Spalte am Loslasspunkt. Außerhalb des Fensters gibt es keine.
    */
   const finishDrag = useCallback(
-    (event: { readonly dataTransfer: DataTransfer }) => {
+    (event: { readonly dataTransfer: DataTransfer; readonly clientX: number; readonly clientY: number }) => {
       const current = drag;
       const cancelled = dragCancelled.current;
       dragCancelled.current = false;
       endDrag();
-      if (cancelled || current === null || current.overId === null || event.dataTransfer.dropEffect !== "none") return;
-      const over = columnsOfBoard.find((column) => column.id === current.overId);
+      if (cancelled || current === null || event.dataTransfer.dropEffect !== "none") return;
+      const overId = current.overId ?? columnIdAt(event.clientX, event.clientY);
+      const over = columnsOfBoard.find((column) => column.id === overId);
       if (over === undefined || over.id === current.fromColumnId || hasDropAction(over.dropAction)) return;
       cardDrop.notTarget(current.todo, over);
     },

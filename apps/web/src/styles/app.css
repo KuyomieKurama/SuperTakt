@@ -5810,6 +5810,9 @@ body:has(.scrim) .toast {
 /* Leere Meldebereiche bleiben fuer die Vorlesehilfe im Baum und heben nur ihren Abstand auf. */
 .quick-add > div:empty { margin-block-start: calc(-1 * var(--space-2)); }
 .quick-add__result p, .quick-add .field__error { margin: 0; }
+.quick-add__result p { display: flex; gap: var(--space-1); }
+/* Das Symbol (12 px) steht mittig zur ersten Textzeile. */
+.quick-add__result p > svg { margin-block-start: calc((1lh - 12px) / 2); }
 
 /* Vorschau der gezogenen Karte (A-27.16). Ihre Lage setzt `useDragScroll` und haelt sie im Fenster. */
 .drag-preview {
@@ -5834,6 +5837,8 @@ body:has(.scrim) .toast {
 /* Das Band je Spalte ist nur waehrend des Ziehens da. Ziel und Nicht-Ziel unterscheiden
    sich in Text, Symbol **und** Linienform — nie nur in der Farbe (SC 1.4.1). Keine Bewegung. */
 .kcolumn__drop {
+  /* Schrumpft nicht: Eine leere Spalte mit hohem Hinweistext drueckte es sonst unter seinen Text. */
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
