@@ -40,6 +40,25 @@ jobs:
       - name: Release-Prüffälle ausführen
         run: pnpm proof:all
 
+ tests:
+    name: Vitest-Suite mit Integrationsstufe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Quelltext holen
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Node bereitstellen
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22.23.2'
+      - name: Abhängigkeiten installieren
+        run: |
+          manager="$(node -p "require('./package.json').packageManager")"
+          npm install --global "$manager"
+          pnpm install --frozen-lockfile
+      - name: Tests ausführen
+        run: pnpm test
+        
   inaktivitaet:
     name: Inaktivität und Rückkehrdialog
     runs-on: ubuntu-24.04
@@ -61,7 +80,7 @@ jobs:
       - name: Chromium bereitstellen
         run: pnpm exec playwright install --with-deps chromium
       - name: Rückkehrdialog und Timer-Einstellung im Browser prüfen
-        run: pnpm exec playwright test --config tests/e2e/playwright.config.ts tests/e2e/idle-recovery.spec.ts tests/e2e/timer-prompt-setting.spec.ts tests/e2e/startup-appearance.spec.ts --retries=0
+        run: pnpm exec playwright test --config tests/e2e/playwright.config.ts tests/e2e/idle-recovery.spec.ts tests/e2e/timer-prompt-setting.spec.ts tests/e2e/startup-appearance.spec.ts tests/e2e/recovery-key-unlock.spec.ts --retries=0
 
       - name: Plattformübergreifenden Zertifikatsdialog prüfen
         run: pnpm test:e2e:outlook-certificate
