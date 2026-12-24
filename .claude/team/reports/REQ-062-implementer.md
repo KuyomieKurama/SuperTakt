@@ -176,3 +176,88 @@ Alle Playwright- und Build-Läufe nutzten `flock /work/e2e.lock` und `TMPDIR=/wo
 | `proof:openapi` | 115 grün |
 
 Die zwei roten Rust-Fälle sind weiterhin `native_linux_flow_installs_only_after_confirmation_and_verifies_tls` und `partial_store_failure_is_reported_and_successful_stores_survive`; `apps/desktop` blieb unverändert. Die 12 selbst angesehenen Bilder liegen in `/work/req062-spec/bau-r2/`: drei Breiten hell, Englisch, feste/wechselbare Schnelleingabe je hell/dunkel, Zielspalte, spätere Meldung sowie Tag-Hinweis/-Mehrfachauswahl.
+
+## Runde 3
+
+Ausgangsstand `75a0404`, geprüfter Codestand `0a3f172`. Danach kam nur dieser Bericht dazu. Kein Push. Protokolle: `/work/tmp-repro/req062/r3-*.log`.
+
+### T1 — Meldung „Kein Ablageziel“ fehlte manchmal
+
+**Produktfehler, Ursache belegt.** Beim Loslassen ohne Ablage meldet Chromium erst `dragleave`, dann `dragend`. `dragleave` leert `overId`. Zeichnet React vor `dragend` neu, weiß `finishDrag` nicht mehr, über welcher Spalte losgelassen wurde, und bleibt still. Das ist Hypothese (b), aber nicht durch Mitscrollen, Ablageband oder Spaltenbreite ausgelöst.
+
+**Hypothese (a) ist ausgeschlossen:** In der Aufzeichnung lief das Ziehen, und die Bänder standen da. In jedem Sondenlauf ohne Meldung kamen mindestens vier `dragover` in der richtigen Spalte an.
+
+**Nicht von REQ-062 verursacht.** Eine Sonde mit demselben Ablauf wie der Test, je Stand gleich oft:
+
+| Bedingung | `main-2026-12-24` ohne Meldung | `75a0404` ohne Meldung | behoben ohne Meldung |
+|---|---|---|---|
+| ohne Last | 0 von 150 | 0 von 150 | nicht gemessen |
+| CPU im Browser 6-fach gedrosselt | 0 von 60 | 0 von 60 | nicht gemessen |
+| 8 Lastprozesse, Aufzeichnung an | 20 von 150 | 17 von 150 | 0 von 150 |
+| `dragend` künstlich um ein Bild verzögert | 20 von 20 | 20 von 20 | 0 von 20 |
+
+Unter Last lagen zwischen `dragleave` und `dragend` in allen Läufen ohne Meldung mindestens 33 ms, in allen mit Meldung höchstens 8,3 ms (beide unbehobenen Stände). Nach der Behebung kam die Meldung auch in den 23 Läufen mit mindestens 33 ms.
+
+**Behebung:** Ist `overId` leer, bestimmt `finishDrag` in `BoardScreen.tsx` die Spalte am Loslasspunkt. Neben den Spalten bleibt es still.
+**Test:** neuer Fall in `kanban-drag.spec.ts`, der den Abstand erzwingt und auch das Loslassen neben den Spalten prüft. Ohne die Behebung rot: `Expected substring: "Kein Ablageziel"`, `element(s) not found`. Der bestehende Fall ist unverändert.
+
+### T2 — Ablageband
+
+Die vermutete Ursache stimmt: `.kcolumn__drop` schrumpfte in einer leeren Spalte. Gemessen bei 1280 × 720 ragte der Text unten 12 px (kurzer Statusname) und 28 px (langer) heraus. Behoben mit `flex: none` in `app.css`. Zwei neue Fälle in `kanban-drag.spec.ts` messen beide Namen; vorher `"unten": 12` und `"unten": 28`, jetzt 0.
+
+### T3 — Meldung „ist angelegt, erscheint aber nicht in …“
+
+Symbol und Text stehen in einer Zeile, Folgezeilen rücken unter den Text. Die Prüfung steht im bestehenden Fall zum Regelwechsel in `kanban-quick-add.spec.ts`; vorher rot (`Expected: > 442.796875, Received: 434.796875`).
+
+### T4 — Richtigstellungen zu Runde 2
+
+**175 oder 185:** Beide Zahlen stimmen, sie zählen verschiedene Specs, jeweils ×5. Die Zeile „geänderte Kanban-Specs“ oben meint nur die linke Spalte. `kanban-collapse` und `kanban-overview` habe ich in Runde 2 nicht wiederholt.
+
+| Spec | mein Lauf `r2/rep.log` | futaba `f5-kanban-repeat.log` |
+|---|---|---|
+| `kanban-drag-scroll` | 45 | 45 |
+| `kanban-filters` | 45 | 45 |
+| `kanban-quick-add` | 55 | 55 |
+| `kanban-req050` | 30 | – |
+| `kanban-collapse` | – | 15 |
+| `kanban-overview` | – | 25 |
+| Summe | 175 | 185 |
+
+**Rote Zwischenläufe.** Sie entstanden während des Baus, vor dem ersten Commit der Runde. Ursachen stammen aus den Protokollen. Die Behebung ist am Diff von `f548b42` abgelesen; in welchem Einzelschritt sie dazukam, ist unbekannt, weil alles in einem Commit liegt.
+
+| Lauf | Test | Ursache | Behoben durch |
+|---|---|---|---|
+| `r2-nach` | `kanban-filters` B3 1121 px de | Statuszeile 60 statt höchstens 28 px bei „Ohne Frist“ | **Test angepasst:** Die 28 px gelten nur noch bei 1280 px, darunter darf die Zeile umbrechen |
+| `r2-nach` | B3 1280 px de | Platzhalter „Titel oder Call-Nummer“ abgeschnitten | kürzerer Text „Titel, Call-Nummer“; dazu kleinere Schrift und breiteres Suchfeld |
+| `r2-nach2` | B3 1121 px de, B3 1200 px de | „2 Tags (alle)“ im 152 px breiten Tagfeld abgeschnitten | kleinere Schrift und engerer Abstand im Tagfeld; welcher Anteil genügte, unbekannt |
+| `r2-nach2` | B3 1280 px de | Felder in zwei Zeilen (72 px) bei „Heute fällig“ | engere Abstände in der Leiste, Prioritätsfeld mit 9,5 rem Grundbreite; welcher Anteil genügte, unbekannt |
+| `r2-nach2` | `kanban-redesign` M1/S4 1280×660 | Prioritätsname gekürzt | Prioritätsfeld wächst vor der Suche (`flex: 1000 1 9.5rem`) |
+| `r2-nach2` | `kanban-req050` H2 1280 px und 1366 px | Test erwartete „Karten mehrfach“, die App zeigt seit S9 „1 Karte mehrfach“ | **Test angepasst** an den verlangten Singular |
+| `r2-nach3` | B3 1280 px de | Felder in zwei Zeilen (72 px) bei „Später fällig“ | wie bei „Heute fällig“; genauer Schritt unbekannt |
+
+`r2-nach4.log` war danach mit 28 von 28 grün.
+
+### Läufe auf `0a3f172`
+
+| Lauf | Ergebnis |
+|---|---|
+| `pnpm check`, ohne Pipe | EXIT=101 bei `test:rust`: 104 grün, 2 rot (die zwei bekannten Zertifikatstests). Schritte davor grün, `test:coverage` 2873 grün, 2 übersprungen |
+| `build` und `audit`, durch den Abbruch nicht gelaufen, danach einzeln | jeweils EXIT=0 |
+| Hauptkonfiguration, `--retries=0` | 341 grün, 0 rot |
+| `kanban-drag.spec.ts` ×20, `--retries=0` | 220 grün |
+| `kanban-drag.spec.ts` und `kanban-quick-add.spec.ts` ×5, `--retries=0` | 110 grün |
+
+`web-build`, `outlook-build` und `attachment-persistence` liefen in dieser Runde nicht.
+
+### Bilder
+
+`/work/req062-spec/bau-r3/`, sieben Bilder, alle angesehen: Ziehen mit kurzem und langem Statusnamen, Meldung aus T3, Everfrost hell und dunkel, eingeklappte Spalten hell und in Everfrost dunkel.
+
+### Offen
+
+- T1 ist nur in Chromium unter Linux geprüft. Ob `dragend` in der Desktop-App den Loslasspunkt genauso liefert, ist nicht gemessen. Liefert es ihn nicht, fehlt im seltenen Fall weiterhin die Meldung, oder sie nennt eine falsche Spalte; Daten ändern sich dadurch nicht.
+- Fensterverlassen und V1 bis V3 blieben wie entschieden unverändert.
+
+### Rückweg
+
+`git revert 0a3f172`. Keine Datenänderung, keine Migration.
