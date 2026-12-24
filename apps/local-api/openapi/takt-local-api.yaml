@@ -1581,6 +1581,9 @@ paths:
           in: query
           description: Höchste Gewichtung zuerst, ohne Priorität zuletzt; dieselbe Option beim Weiterblättern verwenden.
           schema: { type: boolean, default: false }
+        - { $ref: '#/components/parameters/CardSearch' }
+        - { $ref: '#/components/parameters/CardTagId' }
+        - { $ref: '#/components/parameters/CardDueState' }
       responses:
         '200':
           description: Mitglieder des Pools.
@@ -1601,6 +1604,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/OriginRejected' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
   # ---------------------------------------------------------------------------
   /board:
@@ -1648,6 +1652,9 @@ paths:
           in: query
           description: Höchste Gewichtung zuerst, ohne Priorität zuletzt; dieselbe Option beim Weiterblättern verwenden.
           schema: { type: boolean, default: false }
+        - { $ref: '#/components/parameters/CardSearch' }
+        - { $ref: '#/components/parameters/CardTagId' }
+        - { $ref: '#/components/parameters/CardDueState' }
         - { $ref: '#/components/parameters/Limit' }
         - name: includeCompleted
           in: query
@@ -1670,6 +1677,7 @@ paths:
         '400': { $ref: '#/components/responses/TokenInUrl' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/OriginRejected' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
   # ---------------------------------------------------------------------------
   /priorities:
@@ -5389,6 +5397,32 @@ components:
       in: query
       description: Freitextsuche (A-13.7).
       schema: { type: string, maxLength: 256 }
+    CardSearch:
+      name: search
+      in: query
+      description: |
+        Text in Titel oder Call-Nummer (A-27.16). Wirkt vor Zählung und Seitenbegrenzung; beim
+        Weiterblättern denselben Wert verwenden.
+      schema: { type: string, maxLength: 256 }
+    CardTagId:
+      name: tagId
+      in: query
+      description: Tagkennungen, durch Komma getrennt. Eine Karte muss **alle** tragen (A-27.16).
+      schema: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/Id' } }
+      style: form
+      explode: false
+    CardDueState:
+      name: dueState
+      in: query
+      description: |
+        Fristzustände, durch Komma getrennt; mehrere wirken als Vereinigung, wie bei `GET /todos`.
+        Ein unbekannter Wert ist ein `422`.
+      schema:
+        type: array
+        maxItems: 4
+        items: { type: string, enum: [overdue, due_today, due_later, no_due_date] }
+      style: form
+      explode: false
     Cursor:
       name: cursor
       in: query

@@ -45,6 +45,7 @@ import {
 import type { Page, Pagination, PoolAxesResolution, UnitOfWork } from '@takt/storage';
 
 import { type AppContext, type UseCaseResult, now } from '../../context.ts';
+import type { CardFilter } from '../todos/filter.ts';
 
 // Tags und Ordner (A-4.*)
 
@@ -483,7 +484,7 @@ export async function listPoolMembers(
   id: PoolId,
   includeCompleted: boolean,
   pagination: Pagination,
-  priorities: Pick<TodoFilter, "priorityIds" | "withoutPriority" | "sortByPriority"> = {},
+  cards: CardFilter = {},
 ): Promise<UseCaseResult<Page<Todo>>> {
   return context.transactions.inTransaction(async (unit) => {
     const pool = await unit.pools.load(id);
@@ -491,7 +492,7 @@ export async function listPoolMembers(
 
     const filter: TodoFilter =
       pool.completion !== 'any' ? {} : includeCompleted ? {} : { onlyOpen: true };
-    return ok(await unit.pools.members(id, { ...filter, ...priorities }, pagination));
+    return ok(await unit.pools.members(id, { ...filter, ...cards }, pagination));
   });
 }
 

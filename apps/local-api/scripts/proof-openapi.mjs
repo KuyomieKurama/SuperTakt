@@ -983,7 +983,7 @@ check('und es gibt überhaupt Beispiele', examplesChecked >= 8, String(examplesC
  * hat; dieselbe Sorte Fund ist hier möglich.
  */
 /*
- * Die acht Dateien, aus denen dieser Ausschnitt besteht — seit T-249-1 über
+ * Die neun Dateien, aus denen dieser Ausschnitt besteht — seit T-249-1 über
  * ihre **Merkmale** gefunden und nicht über `../src/routes/…`.
  *
  * Der Ausschnitt bleibt bewußt eng: Läse dieser Prüfsatz den ganzen Quellbaum
@@ -1001,6 +1001,7 @@ check('und es gibt überhaupt Beispiele', examplesChecked >= 8, String(examplesC
  */
 const ROUTE_SOURCE_MARKERS = [
   { hinweis: 'src/features/todos/routes.ts', merkmal: 'export function createTodoRoutes' },
+  { hinweis: 'src/features/todos/filter.ts', merkmal: 'export function readCardFilter' },
   { hinweis: 'src/features/structure/routes.ts', merkmal: 'export function createStructureRoutes' },
   { hinweis: 'src/features/board/routes.ts', merkmal: 'export function createBoardRoutes' },
   { hinweis: 'src/features/timer/routes.ts', merkmal: 'export function createTimeEntryRoutes' },

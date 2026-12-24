@@ -56,6 +56,7 @@ import { boardAppearances } from '@takt/domain';
 
 import { type AppContext, read } from '../../context.ts';
 import { type PoolWithResolution, poolWithResolution } from '../structure/structure.ts';
+import type { CardFilter } from '../todos/filter.ts';
 
 /** Eine Spalte mit ihrer ersten Seite (E-054). */
 export interface BoardColumnView {
@@ -104,9 +105,8 @@ export interface BoardView {
 }
 
 export interface BoardRequest {
-  readonly priorityIds?: readonly string[];
-  readonly withoutPriority?: boolean;
-  readonly sortByPriority?: boolean;
+  /** Priorität, Text, Tags und Frist (A-27.16). Wirken vor Zählung und Seitenbegrenzung. */
+  readonly filter?: CardFilter;
   /**
    * Erledigte Karten einblenden (E-039). Vorgabe `false` — dieselbe wie in
    * Pool-Ansichten, und aus demselben Grund: Ein Timerstart, der „Erledigt"
@@ -165,11 +165,7 @@ export function loadBoard(context: AppContext, request: BoardRequest): Promise<B
       column.completion !== 'any' || request.includeCompleted;
 
     const filterFor = (column: Pool): TodoFilter =>
-      ({ ...(showsCompleted(column) ? {} : { onlyOpen: true }),
-        ...(request.priorityIds ? { priorityIds: request.priorityIds } : {}),
-        ...(request.withoutPriority ? { withoutPriority: true } : {}),
-        ...(request.sortByPriority ? { sortByPriority: true } : {}),
-      });
+      ({ ...(showsCompleted(column) ? {} : { onlyOpen: true }), ...request.filter });
 
     const views: BoardColumnView[] = [];
     const rules: BoardColumnRule[] = [];
