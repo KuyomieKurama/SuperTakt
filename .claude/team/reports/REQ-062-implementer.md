@@ -133,3 +133,46 @@ Außerdem kennt `proof-openapi.mjs` die neue Datei `todos/filter.ts`. `docs/date
 ## Rückweg
 
 Branch nicht zusammenführen oder die Commits zurücknehmen. Wurde Migration 0037 schon ausgeführt, entfernt die Rückwärtsrichtung die Spalte; verloren geht nur, welche Spalten eingeklappt waren.
+
+## Runde 2
+
+Ausgangsstand war `d8770c3a`; der geforderte konfliktfreie Merge von `main-2026-12-24` (`893c119`) ist `a32d22f`. Abschluss dieser Runde ist `f77ac7a` (kein Push). Der Dienst leitet die Schnelleingabe nun in `quick-add.ts` aus den **tatsächlichen** Anlagewerten ab und prüft sie mit der vorhandenen Domänenfunktion `matchesPool`; die Oberfläche erhält nur `BoardColumnView.quickAdd` und wertet die Regel nicht noch einmal aus.
+
+| Punkt | Umsetzung | Beleg |
+|---|---|---|
+| S0 | `main-2026-12-24` ohne Rebase gemergt | `a32d22f`; E2E-Hauptkonfiguration 338 grün |
+| S1 | Direkte/Ordner-Ausschlüsse, Auswahl bei „mindestens eines“, Standardtags und Standardstatus sind vor der Schnelleingabe geprüft; nach einem Regelwechsel bleibt die Meldung „erscheint aber nicht in …“. | `board-quick-add.test.ts`: 34 Regelfälle, jeder Vorschlag wird angelegt und in der Spalte gesucht; Browserfall für Regelwechsel. |
+| S2 | OpenAPI-Fassung 17; `proof-openapi` vergleicht Beschreibung direkt mit den Archivkonstanten des Dienstes. | Mutation Fassung 16: `FEHL die Beschreibung nennt Format und Fassung … beschrieben … 16, Dienst … 17`. |
+| S3 | Filterleiste bricht bei Platzmangel um und bleibt bei 1280 px einzeilig. | 1121/1200/1280 px × DE/EN ohne abgeschnittenes Feld; ohne Umbruch: `Expected: >= 0, Received: -119` (weitere -136/-40/-57). |
+| S4 | `Enter legt an · Esc schließt` / `Enter creates · Esc closes`, sichtbar und in `aria-describedby`. | Ohne den Hinweis: `Expected pattern: /Enter … Esc …/`, Hinweis fehlte in `Received string`. |
+| S5 | Board-Suche heißt `Titel, Call-Nummer` und durchsucht genau diese beiden Felder; die globale Suche bleibt die Suche mit Vermerk. | Speicherabfrage und S3-Browsermessung. |
+| S6 | `2 Tags (alle)` sowie sichtbarer Hinweis „Eine Karte muss alle gewählten Tags tragen.“ | Browsertest und Bild `tagliste-alle.png`. |
+| S7 | Schnelleingabe ist ein Kasten inklusive Schließen-Schaltfläche. | Ohne den korrigierten Leerselektor: `Expected: >= 8, Received: 1`; Bilder hell/dunkel. |
+| S8 | Reset fokussiert die Board-Suche; Chip-Entfernen fokussiert Nachbarchip bzw. Suche. | Ohne Übergabe: `Expected: focused, Received: inactive`. |
+| S9 | Singular: `1 Karte mehrfach` und `1 card in multiple columns`. | `multipleCards.test.ts`. |
+| S10 | `dragleave` ohne neues Ziel stoppt Vorschau und Mitscrollen beim Fensterverlassen. | Ohne Listener: `Expected: hidden, Received: visible`. |
+
+### Regelformen, aktualisiert
+
+| Regel | Schnelleingabe |
+|---|---|
+| ein Tag / alle Tags / ein Status | nur wenn die tatsächlichen Anlagewerte in die Spalte passen |
+| mindestens eines | nur die passenden Tags; bleibt keines, keine Schnelleingabe |
+| mehrere Status mit Tag | nur wenn der Standardstatus zur Spalte gehört |
+| Ausschluss direkt oder über Ordner | keine Schnelleingabe, wenn Pflicht- oder Standardtag ausgeschlossen ist |
+| Tag und Ordner, alle | nur wenn Standardtags den Ordner tatsächlich erfüllen |
+| nur Ordner, nur Ausschlüsse, nur mehrere Status ohne Standardstatus, erledigt, Export oder wirkungslos | keine Schnelleingabe |
+
+Alle Playwright- und Build-Läufe nutzten `flock /work/e2e.lock` und `TMPDIR=/work/tmp-repro/req062/tmp`:
+
+| Lauf | Ergebnis |
+|---|---|
+| `pnpm check` ohne Pipe | EXIT=101 ausschließlich bei den zwei bekannten Rust-Zertifikatstests; davor 2873 grün, 2 übersprungen |
+| danach `build`, `audit` | jeweils EXIT=0; Audit: `No known vulnerabilities found` |
+| Hauptkonfiguration, `--retries=0` | 338 grün |
+| `web-build`, `outlook-build`, `attachment-persistence`, jeweils `--retries=0` | 10, 7 bzw. 3 grün |
+| Kanban-Layout | 1 grün |
+| geänderte Kanban-Specs, `--repeat-each=5 --retries=0` | 175 grün |
+| `proof:openapi` | 115 grün |
+
+Die zwei roten Rust-Fälle sind weiterhin `native_linux_flow_installs_only_after_confirmation_and_verifies_tls` und `partial_store_failure_is_reported_and_successful_stores_survive`; `apps/desktop` blieb unverändert. Die 12 selbst angesehenen Bilder liegen in `/work/req062-spec/bau-r2/`: drei Breiten hell, Englisch, feste/wechselbare Schnelleingabe je hell/dunkel, Zielspalte, spätere Meldung sowie Tag-Hinweis/-Mehrfachauswahl.
