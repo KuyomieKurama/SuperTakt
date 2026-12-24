@@ -87,6 +87,11 @@ test.describe('TP-NOTE-02/03 — Volltextprüfung, Klartext und base64, über me
     const fixture = await seedNoteFixture('STD', run);
 
     // --- Vorschau in S-14 mit der Standardvorlage --------------------------
+    // The preview shows at most six day groups of all open bookings (`PREVIEW_GROUP_LIMIT`). Narrow its
+    // booking query to this case's todo; the service still answers and renders for real.
+    await page.route(/\/api\/v1\/time-entries\?.*exportStatus=open/, (route) =>
+      route.continue({ url: `${route.request().url()}&todoId=${fixture.todoId}` }),
+    );
     await gotoTemplates(page);
     await expect(page.getByRole('heading', { name: 'Standardvorlage' })).toBeVisible();
     // Berichtigt (das Erzeugnis hat sich geändert, nicht der Anspruch dieses
@@ -110,6 +115,7 @@ test.describe('TP-NOTE-02/03 — Volltextprüfung, Klartext und base64, über me
     expect(previewText).toContain(fixture.bookingMarkerB);
     await previewDialog.getByRole('button', { name: 'Schließen' }).click();
     await expect(previewDialog).toBeHidden();
+    await page.unrouteAll();
 
     // --- Tatsächlicher Export mit der Standardvorlage -----------------------
     await gotoExport(page);
