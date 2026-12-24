@@ -18,7 +18,7 @@ import { poolPlacementMessage } from "../../lib/labels";
 import { boardTexts } from "./texts";
 import { doneMovementSentence, withMovement } from "../../lib/movement";
 import { AsyncBoundary } from "../../shared/ui/AsyncBoundary";
-import { ScreenBody, ScreenFrame, runAreaSurface } from "../../shared/ui/ScreenBody";
+import { ScreenBody, ScreenFrame } from "../../shared/ui/ScreenBody";
 import { RefreshHint, ScreenHeader } from "../../shared/ui/ScreenHeader";
 import { PoolFormDialog } from "../structure/PoolFormDialog";
 import { PoolRenameDialog } from "../structure/PoolRenameDialog";
@@ -30,6 +30,7 @@ import { getBoard } from "./api";
 import { BoardColumn } from "./BoardColumn";
 import { BoardEmptyState } from "./BoardEmptyState";
 import { BoardFilterBar } from "./BoardFilterBar";
+import { BoardStage } from "./BoardStage";
 import { BoardSetupDialog } from "./BoardSetupDialog";
 import { MoveCardDialog } from "./MoveCardDialog";
 import { useBoardFilters } from "./useBoardFilters";
@@ -592,7 +593,11 @@ export function BoardScreen() {
                 kein neuer Oberflaechentext (A-25.7).
               */}
               <ScreenFrame>
-                <div className={`board${value.board.columns.length === 1 ? " board--single" : ""}${drag === null ? "" : " board--dragging"}`} {...runAreaSurface(text.screenTitle, true)}>
+                <BoardStage
+                  single={value.board.columns.length === 1}
+                  dragging={drag !== null}
+                  layoutKey={value.board.columns.map((view) => view.column.id).join()}
+                >
                   {value.board.columns.map((view) => (
                     <BoardColumn
                     priorities={priorityList}
@@ -642,9 +647,7 @@ export function BoardScreen() {
                       onMove={(todo, columnId) => setMoving({ todo, fromColumnId: columnId })}
                     />
                   ))}
-                </div>
-
-
+                </BoardStage>
               </ScreenFrame>
             </>
           );

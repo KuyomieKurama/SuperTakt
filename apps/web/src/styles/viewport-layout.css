@@ -752,8 +752,15 @@
  * laufen soll (T-322 4.4: **R-3 gilt auch hier**; der Rueckfall ist dort die
  * bessere Bedienung und keine Regression, sondern eine Rueckkehr).
  */
-.screen__body--frame > .board {
+.screen__body--frame > .board-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
   min-block-size: calc(12rem + var(--space-3));
+}
+.board-stage > .board {
+  flex: 1 1 auto;
+  min-block-size: 0;
   align-items: stretch;
   overflow-y: hidden;
   overscroll-behavior: contain;

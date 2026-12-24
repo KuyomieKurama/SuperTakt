@@ -4348,7 +4348,8 @@ body:has(.scrim) .toast {
 .board {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: var(--board-column-width);
+  /* Die Breite traegt die Spalte selbst; so schrumpft die Spur beim Einklappen mit (A-27.16). */
+  grid-auto-columns: auto;
   justify-content: start;
   gap: var(--board-column-gap);
   align-items: start;
@@ -5609,7 +5610,33 @@ body:has(.scrim) .toast {
 }
 /* Der Hinweis „Wird aktualisiert“ nimmt in Ruhe keinen Platz und keinen Zwischenraum (wie im Todo-Kopf). */
 .board__filter-actions > .refresh-hint[aria-hidden="true"] { display: none; }
+.board > .kcolumn { inline-size: var(--board-column-width); }
 .board--single { grid-auto-columns: min(100%, 42rem); }
+.board--single > .kcolumn { inline-size: 100%; }
+
+/* Hinweis auf verdeckte Spalten (A-27.16). Er steht im Seitenrand neben dem Board und liegt damit nie
+   ueber einer Karte. Pfeil, Zahl und Name sagen es, nicht nur die Farbe. */
+.board-edge {
+  position: absolute;
+  inset-block: 0 var(--space-3);
+  inline-size: var(--screen-inset);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.board-edge--start { inset-inline-start: calc(var(--screen-inset) * -1); }
+.board-edge--end { inset-inline-end: calc(var(--screen-inset) * -1); }
+.board-edge:hover { background-color: var(--bg-hover); color: var(--text-primary); }
+.board-edge:focus-visible { outline-offset: calc(var(--focus-ring-width) * -1); }
 
 /* Kanban-Seite (REQ-045, F10): Der dunklere Seitenton gilt nur auf diesem Bildschirm. */
 .screen--board { background-color: var(--board-page-bg); }
@@ -5744,7 +5771,6 @@ body:has(.scrim) .toast {
 .kcolumn__drop-summary > span { min-inline-size: 0; overflow-wrap: anywhere; }
 .detail__deadline-time { margin-block-start: var(--space-2); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 @media (max-width: 1120px) {
-  .board { grid-auto-columns: min(85vw, 21.25rem); }
   .board--single { grid-auto-columns: 100%; }
   .board__filter-fields { flex-wrap: wrap; }
   .board__filter-fields > .board__search { flex-basis: 100%; max-inline-size: none; }

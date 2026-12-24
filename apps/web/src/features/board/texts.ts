@@ -18,6 +18,8 @@ const de = {
   searchCards: "Suchen …",
   tagsChosen: (count: number) => (count === 1 ? "1 Tag" : `${String(count)} Tags`),
   activeFilters: "Aktive Filter",
+  moreColumnsStart: (count: number) => (count === 1 ? "1 weitere Spalte links" : `${String(count)} weitere Spalten links`),
+  moreColumnsEnd: (count: number) => (count === 1 ? "1 weitere Spalte rechts" : `${String(count)} weitere Spalten rechts`),
   resultCount: (cards: number, columns: number) =>
     `${String(cards)} ${cards === 1 ? "Karte" : "Karten"} in ${String(columns)} ${columns === 1 ? "Spalte" : "Spalten"}`,
   doneHidden: "Erledigte sind ausgeblendet; passende Spalten zeigen sie trotzdem.",
@@ -169,6 +171,8 @@ const en: typeof de = {
   searchCards: "Search …",
   tagsChosen: (count: number) => (count === 1 ? "1 tag" : `${String(count)} tags`),
   activeFilters: "Active filters",
+  moreColumnsStart: (count: number) => (count === 1 ? "1 more column to the left" : `${String(count)} more columns to the left`),
+  moreColumnsEnd: (count: number) => (count === 1 ? "1 more column to the right" : `${String(count)} more columns to the right`),
   resultCount: (cards: number, columns: number) =>
     `${String(cards)} ${cards === 1 ? "card" : "cards"} in ${String(columns)} ${columns === 1 ? "column" : "columns"}`,
   doneHidden: "Done todos are hidden; matching columns still show them.",

@@ -150,7 +150,7 @@ test.describe('REQ-045 — Kanban-Redesign', () => {
     }
   });
 
-  test('K5/K6 Spalte 300–340 px, Abstand 16 px; Karte: Radius 10 px, Priorität-Balken 4 px über die volle Höhe', async ({ page }) => {
+  test('K5/K6 Spalte 236–260 px, Abstand 12 px (A-27.16); Karte: Radius 10 px, Priorität-Balken 4 px über die volle Höhe', async ({ page }) => {
     const fx = await setup();
     try {
       await page.setViewportSize({ width: 1600, height: 800 });
@@ -163,9 +163,9 @@ test.describe('REQ-045 — Kanban-Redesign', () => {
         const box = await columns.nth(index).boundingBox();
         expect(box).not.toBeNull();
         expect(count).toBeGreaterThan(1);
-        expect(box!.width).toBeGreaterThanOrEqual(299.5);
-        expect(box!.width).toBeLessThanOrEqual(340.5);
-        if (previousRight !== null) expect(Math.abs(box!.x - previousRight - 16)).toBeLessThanOrEqual(1);
+        expect(box!.width).toBeGreaterThanOrEqual(235.5);
+        expect(box!.width).toBeLessThanOrEqual(260.5);
+        if (previousRight !== null) expect(Math.abs(box!.x - previousRight - 12)).toBeLessThanOrEqual(1);
         previousRight = box!.x + box!.width;
       }
       const style = await card.evaluate((el) => {
@@ -388,7 +388,8 @@ test.describe('REQ-045 — Kanban-Redesign', () => {
         }
         if (width <= 1120 && width >= 320) {
           const box = await page.locator('.board .kcolumn').first().boundingBox();
-          expect(Math.abs(box!.width - Math.min(width * 0.85, 340))).toBeLessThanOrEqual(1.5);
+          // A-27.16: Auch schmale Fenster bekommen das Maß der mehrspaltigen Boards, hier die Untergrenze.
+          expect(Math.abs(box!.width - 236)).toBeLessThanOrEqual(1.5);
         }
       } finally {
         await fx.cleanup();
