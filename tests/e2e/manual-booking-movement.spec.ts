@@ -50,9 +50,8 @@
  * **Zur Ortszeit der Eingabefelder.** `Anfang`/`Ende` sind
  * `datetime-local`-Felder; `fromLocalInputValue` (`apps/web/src/lib/
  * format.ts`) liest sie in der **Ortszeit des Browsers**. Wie in
- * `calendar-day-boundary.spec.ts` festgehalten, läuft diese Maschine in
- * `Europe/Berlin` — derselben Zone, die `playwright.config.ts`
- * (`timezoneId`) dem Browser vorgibt —, und `localInputValue` unten benutzt
+ * `calendar-day-boundary.spec.ts`, bekommt der Browser dieses Falls die Zone
+ * des Dienstes (`serviceTimeZone`), und `localInputValue` unten benutzt
  * deshalb bewusst die lokalen `Date`-Zugriffe (`getHours`, `getMinutes`)
  * statt einer Explizitzone.
  */
@@ -70,7 +69,16 @@ import {
   markTodoDone,
   type CreatedTimeEntryResult,
 } from './support/api';
+import { localDayFromToday, localInstant, serviceTimeZone } from './support/local-time';
 import { gotoTodo } from './support/nav';
+
+// The browser must use the zone of the service, as in an installation; `playwright.shared.ts` pins Europe/Berlin.
+test.use({ timezoneId: serviceTimeZone });
+
+/** A fixed past day for all bookings of one case: no case depends on the hour of the run. */
+function yesterdayAt(day: string, hour: number): Date {
+  return new Date(localInstant(day, hour, 0));
+}
 
 function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -115,8 +123,7 @@ test.describe('Buchung von Hand liefert die Poolbewegung (E-061 Nachtrag, O-V)',
       const dialog = page.getByRole('dialog', { name: 'Zeit von Hand erfassen' });
       await expect(dialog).toBeVisible();
 
-      const start = new Date();
-      start.setHours(start.getHours() - 3, 0, 0, 0);
+      const start = yesterdayAt(localDayFromToday(-1), 9);
       const end = new Date(start.getTime() + 45 * 60 * 1000);
       await dialog.getByLabel('Anfang').fill(localInputValue(start));
       await dialog.getByLabel('Ende').fill(localInputValue(end));
@@ -178,8 +185,8 @@ test.describe('Buchung von Hand liefert die Poolbewegung (E-061 Nachtrag, O-V)',
     // schon eine offene, abgeschlossene Buchung — `presence.hasOpen` ist
     // beim zweiten Anlegen bereits wahr, `movementOfBooking` liefert dann
     // `null` (`usecases/timer.ts`), ohne überhaupt eine Regel aufzulösen.
-    const earlier = new Date();
-    earlier.setHours(earlier.getHours() - 5, 0, 0, 0);
+    const day = localDayFromToday(-1);
+    const earlier = yesterdayAt(day, 7);
     await createTimeEntry({
       todoId: todo.id,
       startedAt: isoNoMillis(earlier),
@@ -196,8 +203,7 @@ test.describe('Buchung von Hand liefert die Poolbewegung (E-061 Nachtrag, O-V)',
       const dialog = page.getByRole('dialog', { name: 'Zeit von Hand erfassen' });
       await expect(dialog).toBeVisible();
 
-      const start = new Date();
-      start.setHours(start.getHours() - 2, 0, 0, 0);
+      const start = yesterdayAt(day, 10);
       const end = new Date(start.getTime() + 15 * 60 * 1000);
       await dialog.getByLabel('Anfang').fill(localInputValue(start));
       await dialog.getByLabel('Ende').fill(localInputValue(end));
@@ -256,8 +262,7 @@ test.describe('Buchung von Hand liefert die Poolbewegung (E-061 Nachtrag, O-V)',
       const dialog = page.getByRole('dialog', { name: 'Zeit von Hand erfassen' });
       await expect(dialog).toBeVisible();
 
-      const start = new Date();
-      start.setHours(start.getHours() - 3, 0, 0, 0);
+      const start = yesterdayAt(localDayFromToday(-1), 9);
       const end = new Date(start.getTime() + 30 * 60 * 1000);
       await dialog.getByLabel('Anfang').fill(localInputValue(start));
       await dialog.getByLabel('Ende').fill(localInputValue(end));
