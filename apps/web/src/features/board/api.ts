@@ -8,6 +8,7 @@ import type {
   Timestamp,
   Todo,
 } from "../../api/types";
+import type { DueState } from "../todos/api";
 
 /** `total` zählt alle Mitglieder, `todos` nur die geladene Seite. */
 export interface BoardColumnView {
@@ -30,32 +31,44 @@ export interface BoardView {
   readonly generatedAt: Timestamp;
 }
 
+/** Filter der Karten (A-27.16). Der Dienst wendet sie vor Zählung und Seitenbegrenzung an. */
+export interface BoardCardFilter {
+  readonly search?: string;
+  /** Eine Karte muss alle genannten Tags tragen. */
+  readonly tagIds?: readonly Id[];
+  readonly dueState?: DueState;
+  readonly priorityId?: string;
+  readonly withoutPriority?: boolean;
+  readonly sortByPriority?: boolean;
+  readonly includeCompleted?: boolean;
+}
+
+function cardFilterQuery(filter: BoardCardFilter): Record<string, string | boolean> {
+  return {
+    ...(filter.search ? { search: filter.search } : {}),
+    ...(filter.tagIds !== undefined && filter.tagIds.length > 0 ? { tagId: filter.tagIds.join(",") } : {}),
+    ...(filter.dueState === undefined ? {} : { dueState: filter.dueState }),
+    ...(filter.priorityId ? { priorityId: filter.priorityId } : {}),
+    ...(filter.withoutPriority ? { withoutPriority: true } : {}),
+    ...(filter.sortByPriority ? { sortByPriority: true } : {}),
+    ...(filter.includeCompleted === true ? { includeCompleted: "true" } : {}),
+  };
+}
+
 /** `limit` gilt je Spalte. Weitere Seiten lädt `listPoolTodos` mit dem jeweiligen `nextCursor`. */
-export function getBoard(
-  options: { includeCompleted?: boolean; limit?: number; priorityId?: string; withoutPriority?: boolean; sortByPriority?: boolean } = {},
-): Promise<BoardView> {
+export function getBoard(options: BoardCardFilter & { readonly limit?: number } = {}): Promise<BoardView> {
   return request<BoardView>("/board", {
     query: {
-      ...(options.priorityId ? { priorityId: options.priorityId } : {}),
-      ...(options.withoutPriority ? { withoutPriority: true } : {}),
-      ...(options.sortByPriority ? { sortByPriority: true } : {}),
-      ...(options.includeCompleted === true ? { includeCompleted: "true" } : {}),
+      ...cardFilterQuery(options),
       ...(options.limit === undefined ? {} : { limit: options.limit }),
     },
   });
 }
 
-export function listPoolTodos(
-  id: Id,
-  options: { includeCompleted?: boolean; priorityId?: string; withoutPriority?: boolean; sortByPriority?: boolean } = {},
-  page: Pagination = {},
-): Promise<Page<Todo>> {
+export function listPoolTodos(id: Id, options: BoardCardFilter = {}, page: Pagination = {}): Promise<Page<Todo>> {
   return request<Page<Todo>>(`/pools/${encodeURIComponent(id)}/todos`, {
     query: {
-      ...(options.priorityId ? { priorityId: options.priorityId } : {}),
-      ...(options.withoutPriority ? { withoutPriority: true } : {}),
-      ...(options.sortByPriority ? { sortByPriority: true } : {}),
-      ...(options.includeCompleted === true ? { includeCompleted: "true" } : {}),
+      ...cardFilterQuery(options),
       ...(page.limit === undefined ? {} : { limit: page.limit }),
       ...(page.cursor === undefined ? {} : { cursor: page.cursor }),
     },

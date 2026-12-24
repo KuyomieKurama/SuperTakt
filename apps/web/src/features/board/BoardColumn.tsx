@@ -49,12 +49,10 @@ import { boardTexts } from "./texts";
 interface BoardColumnProps {
   readonly priorities?: readonly { id: string; name: string; weight: number; color?: PriorityColor }[];
   /**
-   * A priority filter is active (A-27.3). An empty column then does not mean "no todo meets
-   * the rule" — the filter may hide them — and the empty state says so (E-133 point 4).
+   * Gesetzt, solange ein Filter wirkt (A-27.3, A-27.16). Eine leere Spalte heißt dann nicht „kein
+   * Todo erfüllt die Regel“; der Leerzustand sagt das und bietet das Zurücksetzen an.
    */
-  readonly priorityFiltered?: boolean;
-  /** Clears the priority filter; offered by the filtered empty state. */
-  readonly onClearPriorityFilter?: () => void;
+  readonly onResetFilters?: () => void;
   readonly view: BoardColumnView;
   /**
    * Spaltenname je Kennung — **fremder Text** (O-AT, T-133). Bis dahin
@@ -100,8 +98,7 @@ interface BoardColumnProps {
 
 export function BoardColumn({
   priorities = [],
-  priorityFiltered = false,
-  onClearPriorityFilter,
+  onResetFilters,
   view,
   columnName,
   appearances,
@@ -197,7 +194,7 @@ export function BoardColumn({
           reach={reach}
           onEditRule={onEditRule}
           onOpenTags={() => navigate("settings", undefined, { bereich: "tags" })}
-          {...(priorityFiltered && onClearPriorityFilter !== undefined ? { onClearPriorityFilter } : {})}
+          {...(onResetFilters === undefined ? {} : { onResetFilters })}
         />
       ) : (
         view.todos.map((todo) => {
@@ -293,12 +290,12 @@ export function BoardColumnEmpty({
   reach,
   onEditRule,
   onOpenTags,
-  onClearPriorityFilter,
+  onResetFilters,
 }: {
   readonly reach: RuleReach;
   readonly onEditRule: () => void;
-  /** Set while a priority filter is active: the empty column is then the filter's doing. */
-  readonly onClearPriorityFilter?: () => void;
+  /** Gesetzt, solange ein Filter wirkt: Dann ist die Spalte seinetwegen leer. */
+  readonly onResetFilters?: () => void;
   /**
    * Zu den Tags — der Ort, an dem der leere Ordner gefüllt wird. Freiwillig,
    * weil die Musterseite keine Navigation hat.
@@ -348,7 +345,7 @@ export function BoardColumnEmpty({
     );
   }
 
-  if (onClearPriorityFilter !== undefined) {
+  if (onResetFilters !== undefined) {
     return (
       <EmptyState
         compact
@@ -356,8 +353,8 @@ export function BoardColumnEmpty({
         title={text.filteredTitle}
         description={text.filteredBody}
         action={
-          <Button size="sm" variant="secondary" onClick={onClearPriorityFilter}>
-            {text.showAllPriorities}
+          <Button size="sm" variant="secondary" onClick={onResetFilters}>
+            {text.resetFilters}
           </Button>
         }
       />

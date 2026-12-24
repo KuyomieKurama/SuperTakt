@@ -93,6 +93,8 @@ interface TagInputBaseProps {
   readonly value: readonly Id[];
   readonly onChange: (next: readonly Id[]) => void;
   readonly hideLabel?: boolean;
+  /** Ohne Chips über dem Feld, wenn der Aufrufer die gewählten Tags selbst entfernbar anzeigt. */
+  readonly hideChips?: boolean;
   readonly hint?: string;
   readonly placeholder?: string;
   readonly disabled?: boolean;
@@ -141,6 +143,7 @@ export function TagCombobox(props: TagComboboxProps) {
     value,
     onChange,
     hideLabel = false,
+    hideChips = false,
     hint,
     placeholder = tagTexts().tagInputPlaceholder,
     disabled = false,
@@ -288,7 +291,7 @@ export function TagCombobox(props: TagComboboxProps) {
     </>
   );
 
-  const hasChips = value.length > 0 || newNames.length > 0;
+  const hasChips = !hideChips && (value.length > 0 || newNames.length > 0);
 
   return (
     <Ark.Root

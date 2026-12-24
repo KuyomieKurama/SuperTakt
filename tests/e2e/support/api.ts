@@ -417,6 +417,11 @@ export async function setIdleThresholdMinutes(minutes: number): Promise<number> 
   return view.settings.idleThresholdMinutes;
 }
 
+/** Sprache der Oberfläche; Texte in Deutsch und Englisch werden über den echten Weg geprüft. */
+export async function setUiLanguage(uiLanguage: 'de' | 'en'): Promise<void> {
+  await call('/settings', { method: 'PATCH', body: JSON.stringify({ uiLanguage }) });
+}
+
 export async function getSettings(): Promise<{
   promptOnTimerStop: boolean;
   exportDirectory: string | null;

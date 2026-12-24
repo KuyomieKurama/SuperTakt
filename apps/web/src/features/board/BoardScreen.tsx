@@ -1,4 +1,3 @@
-import { Select } from "../../shared/ui/Select";
 import { listPriorities } from "../settings/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage, isServiceError } from "../../api/client";
@@ -11,7 +10,6 @@ import { useRuleLookup, useStructure } from "../../app/StructureContext";
 import { useToasts } from "../../app/ToastContext";
 import { useAsync } from "../../app/useAsync";
 import { useToday } from "../../app/useToday";
-import { FilterToggle } from "../../shared/ui/FilterBar";
 import type { MenuEntry } from "../../shared/ui/Menu";
 import { Button } from "../../shared/ui/Primitives";
 import { quotedName } from "../../lib/foreign";
@@ -31,8 +29,10 @@ import { undoDoneAction } from "../todos/undoDone";
 import { getBoard } from "./api";
 import { BoardColumn } from "./BoardColumn";
 import { BoardEmptyState } from "./BoardEmptyState";
+import { BoardFilterBar } from "./BoardFilterBar";
 import { BoardSetupDialog } from "./BoardSetupDialog";
 import { MoveCardDialog } from "./MoveCardDialog";
+import { useBoardFilters } from "./useBoardFilters";
 import { useCardDrop } from "./useCardDrop";
 import { hasDropAction } from "../../lib/dropAction";
 
@@ -94,6 +94,9 @@ import { hasDropAction } from "../../lib/dropAction";
 /** Karten je Spalte beim ersten Laden. Eine Bildschirmhöhe, nicht mehr. */
 const PAGE_SIZE = 25;
 
+/** Feste Kennung, solange die Prioritäten noch laden. */
+const NO_PRIORITIES: Awaited<ReturnType<typeof listPriorities>> = [];
+
 /**
  * Die ausdrücklich genannten Tags einer Regel.
  *
@@ -145,9 +148,13 @@ export function BoardScreen() {
   const { version, bump } = useRefresh();
 
   const priorities = useAsync(listPriorities, [], [version]);
-  const [priority, setPriority] = useState("");
-  const [prioritySort, setPrioritySort] = useState("priority");
-  const [showDone, setShowDone] = useState(false);
+  const priorityList = priorities.state.status === "ready" ? priorities.state.value : NO_PRIORITIES;
+  const priorityName = useCallback(
+    (id: Id) => priorityList.find((priority) => priority.id === id)?.name,
+    [priorityList],
+  );
+  const filters = useBoardFilters(priorityName);
+  const { showDone } = filters;
   const [perColumn, setPerColumn] = useState(PAGE_SIZE);
   const [setupOpen, setSetupOpen] = useState(false);
   /** Offener Regel-Dialog: `null` zu, sonst anlegen (`pool` fehlt) oder ändern. */
@@ -178,11 +185,13 @@ export function BoardScreen() {
 
   const data = useAsync(async () => {
     const [board, summaries] = await Promise.all([
-      getBoard({ includeCompleted: showDone, limit: perColumn, sortByPriority: prioritySort === "priority", ...(priority === "none" ? { withoutPriority: true } : priority ? { priorityId: priority } : {}) }),
+      getBoard({ ...filters.query, limit: perColumn }),
       loadExportSummaries(),
     ]);
     return { board, summaries };
-  }, [showDone, perColumn, priority, prioritySort], [version]);
+    // Filter erneuern das Board, ohne es zu verwerfen: Scrollstand und offene Eingaben bleiben stehen.
+  }, [], [version, filters.query, perColumn]);
+  useEffect(() => setPerColumn(PAGE_SIZE), [filters.query]);
   const boardData = data.state.status === "ready" ? data.state.value.board : null;
   const partial = boardData?.columns.some((view) => view.todos.length < view.total) ?? false;
   const refreshing = data.state.status === "ready" && data.state.refreshing;
@@ -490,20 +499,15 @@ export function BoardScreen() {
         </Button>}
       />
       <div className="screen__bar">
-        <section className="board__filters" aria-label={text.filtersLabel}>
-          <div className="board__filter-fields">
-            <Select label={text.priority} value={priority} onChange={value => { setPriority(value); setPerColumn(PAGE_SIZE); }} options={[
-              { value: "", label: text.allPriorities }, { value: "none", label: text.noPriority },
-              ...(priorities.state.status === "ready" ? priorities.state.value.map(item => ({ value: item.id, label: `${item.name} · ${item.weight}` })) : []),
-            ]} />
-            <Select label={text.sorting} value={prioritySort} onChange={setPrioritySort} options={[{ value: "priority", label: text.sortPriority }, { value: "updated", label: text.sortUpdated }]} />
-            <FilterToggle
-              label={text.showDone}
-              pressed={showDone}
-              onChange={setShowDone}
-            />
-          </div>
-          <div className="board__filter-actions">
+        <BoardFilterBar
+          filters={filters}
+          priorities={priorityList}
+          busy={refreshing}
+          result={boardData === null ? null : text.resultCount(
+            boardData.columns.reduce((sum, view) => sum + view.total, 0),
+            boardData.columns.length,
+          )}
+          actions={<>
             {boardData !== null ? (
               <p className="board__stamp">
                 {boardData.appearances.length === 0 ? (
@@ -528,8 +532,8 @@ export function BoardScreen() {
             <Button size="sm" variant="ghost" iconStart="rotate-ccw" onClick={data.reload}>
               {text.recalculate}
             </Button>
-          </div>
-        </section>
+          </>}
+        />
       </div>
 
       <p role="alert">{priorities.state.status === "error" ? priorities.state.message : null}</p>
@@ -591,9 +595,8 @@ export function BoardScreen() {
                 <div className={`board${value.board.columns.length === 1 ? " board--single" : ""}${drag === null ? "" : " board--dragging"}`} {...runAreaSurface(text.screenTitle, true)}>
                   {value.board.columns.map((view) => (
                     <BoardColumn
-                    priorities={priorities.state.status === "ready" ? priorities.state.value : []}
-                    priorityFiltered={priority !== ""}
-                    onClearPriorityFilter={() => setPriority("")}
+                    priorities={priorityList}
+                    {...(filters.active.length === 0 ? {} : { onResetFilters: filters.reset })}
                       key={view.column.id}
                       view={view}
                       columnName={columnName}
