@@ -208,13 +208,34 @@ test.describe('A-10.11 — gebautes Formular mit Office- und API-Mocks', () => {
     await page.getByLabel('Frist', { exact: true }).fill('2026-10-25');
     await page.getByLabel('Uhrzeit der Frist (optional)').fill('02:30');
     await expect(page.getByLabel('Zeitschätzung in Minuten')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Kunden', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Nord', exact: true })).toHaveCount(0);
+    const kundenToggle = page.getByRole('button', { name: 'Kunden', exact: true });
+    const nordToggle = page.getByRole('button', { name: 'Nord', exact: true });
+    const kundenGroup = page.getByRole('group', { name: 'Kunden', exact: true });
+    const nordGroup = page.getByRole('group', { name: 'Kunden › Nord', exact: true });
+    // Beide Ebenen zuklappen: Die Suche muss auch den Ordner öffnen, in dem das Tag liegt.
+    await nordToggle.click();
+    await expect(nordToggle).toHaveAttribute('aria-expanded', 'false');
+    await kundenToggle.click();
+    await expect(kundenToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(nordToggle).toHaveCount(0);
     await page.getByLabel('Tags', { exact: true }).fill('Wartung');
-    await expect(page.getByRole('button', { name: 'Kunden', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Nord', exact: true })).toBeVisible();
+    // Während der Suche ist jeder Trefferordner offen und nicht zuklappbar: Er ist
+    // eine Gruppenbeschriftung, kein Umschalter (`TagPicker.tsx`). Die Hierarchie
+    // bleibt sichtbar (A-10.16), auch bei zuvor zugeklappten Ordnern.
+    await expect(kundenGroup.getByText('Kunden', { exact: true })).toBeVisible();
+    await expect(nordGroup.getByText('Nord', { exact: true })).toBeVisible();
+    await expect(nordGroup.getByRole('checkbox', { name: 'Wartung', exact: true })).toBeVisible();
+    await expect(kundenToggle).toHaveCount(0);
+    await expect(nordToggle).toHaveCount(0);
+    // Ohne Suche sind die Ordner wieder Umschalter, im Zustand von vorher.
     await page.getByLabel('Tags', { exact: true }).fill('');
-    await page.getByRole('button', { name: 'Kunden', exact: true }).click();
+    await expect(kundenToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(nordToggle).toHaveCount(0);
+    await kundenToggle.click();
+    await expect(kundenToggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(nordToggle).toHaveAttribute('aria-expanded', 'false');
+    await nordToggle.click();
+    await expect(nordToggle).toHaveAttribute('aria-expanded', 'true');
     await page.getByRole('button', { name: 'Referenzdaten neu laden' }).click();
     await expect(page.getByLabel('Titel', { exact: true })).toHaveValue('Bewusste Neuanlage');
     await expect(page.getByLabel('Frist', { exact: true })).toHaveValue('2026-10-25');
