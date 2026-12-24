@@ -1,4 +1,4 @@
-import { todayAt } from './support/local-time';
+import { localDayFromToday, localInstant } from './support/local-time';
 /**
  * Kurz nach Mitternacht in Europe/Berlin unterscheiden sich UTC- und Ortstag. Der Abendfall
  * allein würde diesen Fehler nicht erkennen.
@@ -7,39 +7,39 @@ import { test, expect } from '@playwright/test';
 
 import { createTimeEntry, createTodo, deleteTimeEntry, listTimeEntriesByTodo } from './support/api';
 
-/** Der Ortstag (YYYY-MM-DD) eines Datums, in derselben Zone wie der Dienst (Systemzone). */
-function localCalendarDay(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${String(year)}-${month}-${day}`;
-}
-
 test.describe('Tagesgrenze in Ortszeit (T-041, Nachtrag T-048)', () => {
   test('Buchung kurz nach Mitternacht Ortszeit gehört zum laufenden Ortstag, nicht zum UTC-Vortag', async ({
     page,
   }) => {
     const title = `E2E-MIDNIGHT-${Date.now()}`;
     const todo = await createTodo({ title });
+    // Fixed past days, computed once: the run may cross midnight without moving the case.
+    const day = localDayFromToday(-2);
+    const previousDay = localDayFromToday(-3);
     // 00:30 Ortszeit: in UTC+2 (Sommerzeit) ist das 22:30 UTC des Vortags —
-    // `date(started_at)` läse "gestern", `toCalendarDay` in Ortszeit "heute".
+    // `date(started_at)` läse den Vortag, `toCalendarDay` in Ortszeit den Tag selbst.
     await createTimeEntry({
       todoId: todo.id,
-      startedAt: todayAt(0, 30),
-      endedAt: todayAt(0, 45),
+      startedAt: localInstant(day, 0, 30),
+      endedAt: localInstant(day, 0, 45),
       note: 'Kurz nach Mitternacht Ortszeit',
     });
+    // Control booking of another length on the previous day: each filter must show exactly its own.
+    await createTimeEntry({
+      todoId: todo.id,
+      startedAt: localInstant(previousDay, 12, 0),
+      endedAt: localInstant(previousDay, 12, 30),
+      note: 'Vortag',
+    });
 
-    const today = localCalendarDay(new Date());
-    const yesterday = localCalendarDay(new Date(Date.now() - 24 * 60 * 60 * 1000));
-
-    // Gefiltert auf "heute" (Ortstag) muss die Buchung erscheinen.
+    // Gefiltert auf den Ortstag muss genau die Nachtbuchung erscheinen (0,25 h).
     await page.goto(
-      `/#/buchungen?${new URLSearchParams({ von: today, bis: today, todo: todo.id }).toString()}`,
+      `/#/buchungen?${new URLSearchParams({ von: day, bis: day, todo: todo.id }).toString()}`,
     );
-    await expect(page.locator('.export-todo__head', { hasText: title })).toBeVisible();
+    const head = page.locator('.export-todo__head', { hasText: title });
+    await expect(head).toContainText('0,25 h');
 
-    // Gefiltert auf "gestern" darf sie nicht erscheinen — der UTC-Bug hätte
+    // Gefiltert auf den Vortag darf sie nicht erscheinen — der UTC-Bug hätte
     // sie genau dort gezeigt. Über die Felder "Ab Tag"/"Bis Tag" statt eines
     // zweiten `page.goto()`: Ein reiner Hash-Wechsel auf derselben Seite ist
     // eine dokumentbezogene Navigation und lädt `BookingsScreen` nicht neu —
@@ -47,9 +47,15 @@ test.describe('Tagesgrenze in Ortszeit (T-041, Nachtrag T-048)', () => {
     // und würden bei einem zweiten `goto()` auf denselben Bildschirm stehen
     // bleiben, statt sich zu ändern (in der ersten Fassung dieses Falls dazu
     // fälschlich rot geworden).
-    await page.getByLabel('Ab Tag').fill(yesterday);
-    await page.getByLabel('Bis Tag').fill(yesterday);
-    await expect(page.locator('.export-todo__head', { hasText: title })).toHaveCount(0);
+    const shownPreviousDay = previousDay.split('-').reverse().join('.');
+    for (const name of ['Ab Tag', 'Bis Tag']) {
+      const field = page.getByRole('textbox', { name });
+      await field.fill(shownPreviousDay);
+      await field.press('Enter');
+      await expect(field).toHaveValue(shownPreviousDay);
+    }
+    // Only the control booking: 0,5 h. With the night booking included it would read 0,75 h.
+    await expect(head).toContainText('0,5 h');
 
     // Aufräumen: keine offene Buchung im gemeinsamen Bestand zurücklassen
     // (export-end-to-end.spec.ts exportiert sonst "alle offenen Buchungen"
@@ -61,15 +67,15 @@ test.describe('Tagesgrenze in Ortszeit (T-041, Nachtrag T-048)', () => {
     page,
   }) => {
     const title = `E2E-2330-${Date.now()}`;
+    const today = localDayFromToday(0);
     const todo = await createTodo({ title });
     await createTimeEntry({
       todoId: todo.id,
-      startedAt: todayAt(23, 30),
-      endedAt: todayAt(23, 45),
+      startedAt: localInstant(today, 23, 30),
+      endedAt: localInstant(today, 23, 45),
       note: '23:30 Ortszeit',
     });
 
-    const today = localCalendarDay(new Date());
     await page.goto(
       `/#/buchungen?${new URLSearchParams({ von: today, bis: today, todo: todo.id }).toString()}`,
     );

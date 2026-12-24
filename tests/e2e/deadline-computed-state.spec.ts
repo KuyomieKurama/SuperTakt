@@ -1,4 +1,4 @@
-import { localDayFromToday, todayAt } from './support/local-time';
+import { localDayFromToday, localInstant } from './support/local-time';
 /**
  * Die Browser-Uhr vor der Navigation installieren, damit auch der Mitternachtszeitgeber
  * kontrolliert läuft. Das Todo selbst bleibt unverändert.
@@ -25,9 +25,7 @@ test.describe('TP-FRIST-09 — Der Zustand wird gerechnet, nicht gespeichert (E-
     // bei jedem `page.clock`-Fall in diesem Bestand (`shell-quit-failure
     // .spec.ts`). So bleibt bis Mitternacht ein bekannter, kurzer Abstand,
     // unabhängig davon, zu welcher echten Uhrzeit dieser Testfall läuft.
-    const clockTime = new Date();
-    clockTime.setHours(22, 0, 0, 0);
-    await page.clock.install({ time: clockTime });
+    await page.clock.install({ time: new Date(localInstant(today, 22, 0)) });
 
     await gotoTodo(page, todo.id);
     const deadlineCard = deadlineCardOn(page);
@@ -35,7 +33,8 @@ test.describe('TP-FRIST-09 — Der Zustand wird gerechnet, nicht gespeichert (E-
 
     // Die Uhr über Mitternacht rücken — **ohne** das Todo anzufassen. Der
     // einzige Schreibzugriff dieses Testfalls war `createTodo` oben.
-    await page.clock.fastForward('03:00:00');
+    // 00:30 local time is still the previous day in UTC, in winter as in summer.
+    await page.clock.fastForward('02:30:00');
 
     await expect(deadlineCard.locator('.deadline')).not.toContainText('Überfällig');
     await expect(deadlineCard.locator('.deadline')).toHaveClass(/deadline--overdue/);
@@ -48,9 +47,12 @@ test.describe('TP-FRIST-10 — derselbe Tagesbegriff wie die Tagesgruppierung de
   test('eine Buchung um 00:10 Ortszeit und eine Frist auf denselben Tag meinen denselben Kalendertag', async ({
     page,
   }) => {
-    const today = localDayFromToday(0);
+    // A fixed day and a fixed browser clock on it: "today" cannot move while the case runs.
+    // At 00:30 local time the UTC day is still the previous one.
+    const day = localDayFromToday(-1);
+    await page.clock.setFixedTime(new Date(localInstant(day, 0, 30)));
     const title = `E2E-FRIST-SAMEDAY-${Date.now()}`;
-    const todo = await createTodo({ title, dueDate: today });
+    const todo = await createTodo({ title, dueDate: day });
 
     // Dieselbe Fehlerzone wie in `calendar-day-boundary.spec.ts`: eine
     // Buchung kurz nach Mitternacht Ortszeit liegt in UTC (bei positivem
@@ -58,8 +60,8 @@ test.describe('TP-FRIST-10 — derselbe Tagesbegriff wie die Tagesgruppierung de
     // abweichender Tagesbegriff sichtbar würde.
     await createTimeEntry({
       todoId: todo.id,
-      startedAt: todayAt(0, 10),
-      endedAt: todayAt(0, 20),
+      startedAt: localInstant(day, 0, 10),
+      endedAt: localInstant(day, 0, 20),
       note: 'E2E-FRIST-SAMEDAY, kurz nach Mitternacht Ortszeit',
     });
 
@@ -72,9 +74,12 @@ test.describe('TP-FRIST-10 — derselbe Tagesbegriff wie die Tagesgruppierung de
     // Ortstag — nicht im (UTC-)Vortag. Derselbe Filter, dieselbe Erwartung
     // wie in `calendar-day-boundary.spec.ts`.
     await page.goto(
-      `/#/buchungen?${new URLSearchParams({ von: today, bis: today, todo: todo.id }).toString()}`,
+      `/#/buchungen?${new URLSearchParams({ von: day, bis: day, todo: todo.id }).toString()}`,
     );
-    await expect(page.locator('.table__row', { hasText: title })).toBeVisible();
+    await expect(page.locator('.export-todo__head', { hasText: title })).toBeVisible();
+    // The day group carries the same calendar day as the deadline (`Mi., 23.12.`).
+    const [, month, dayOfMonth] = day.split('-');
+    await expect(page.locator('.export-day__head')).toContainText(`${dayOfMonth}.${month}.`);
 
     const entries = await listTimeEntriesByTodo(todo.id);
     for (const entry of entries) await deleteTimeEntry(entry.id);

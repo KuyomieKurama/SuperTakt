@@ -1,4 +1,5 @@
 import { killChildTree } from './child-process';
+import { E2E_TIME_ZONE } from './local-time';
 import { sleep, waitFor } from './wait-for';
 /**
  * Takt — startet den echten lokalen Dienst und die echte Oberfläche für den
@@ -173,7 +174,8 @@ async function spawnLocalApi(): Promise<ChildProcessWithoutNullStreams> {
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     const child = spawn('node', ['tests/e2e/support/version-check-entry.ts'], {
       cwd: REPO_ROOT,
-      env: { ...isolatedAppDataEnv(E2E_DATA_DIR), TAKT_E2E_GITHUB_STUB_URL: githubStubUrl },
+      // Same zone as the browser, as in an installation; the service computes calendar days itself.
+      env: { ...isolatedAppDataEnv(E2E_DATA_DIR), TAKT_E2E_GITHUB_STUB_URL: githubStubUrl, TZ: E2E_TIME_ZONE },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
 
