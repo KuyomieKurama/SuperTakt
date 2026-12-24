@@ -53,7 +53,7 @@ export function BoardFilterBar({ filters, priorities, result, busy, actions }: B
           options={[
             { value: "", label: text.allPriorities },
             { value: "none", label: text.noPriority },
-            ...priorities.map((item) => ({ value: item.id, label: `${item.name} · ${String(item.weight)}` })),
+            ...priorities.map((item) => ({ value: item.id, label: `${foreignText(item.name)} · ${String(item.weight)}` })),
           ]} />
         <Select<BoardSort> className="board__sort" hideLabel label={text.sorting}
           value={filters.sort} onChange={filters.setSort}
