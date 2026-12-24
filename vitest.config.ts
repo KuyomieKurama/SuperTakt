@@ -13,6 +13,8 @@ export default defineConfig({
     include: [
       'packages/*/test/**/*.{test,spec}.{ts,tsx,mts}',
       'apps/*/test/**/*.{test,spec}.{ts,tsx,mts}',
+      // REQ-061: integration stage, its own folder because it connects several apps.
+      'tests/integration/**/*.test.ts',
     ],
     exclude: ['**/node_modules/**', '**/dist/**', 'tests/e2e/**'],
 

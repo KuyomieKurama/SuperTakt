@@ -509,9 +509,9 @@ preisgibt. Die Neuerzeugung eines Tokens macht das alte im selben Moment ungült
 
 ### Werkzeuge
 
-Vitest für Einheiten- und Integrationstests, unter `packages/*/test/` und `apps/*/test/`, neben dem
-Paket, das sie prüfen. Playwright für Ende-zu-Ende-Tests unter `tests/e2e/`. Beide laufen getrennt;
-`vitest.config.ts` schließt `tests/e2e/**` ausdrücklich aus.
+Vitest für Einheitentests unter `packages/*/test/` und `apps/*/test/`, neben dem Paket, das sie prüfen.
+Vitest auch für die Integrationsstufe unter `tests/integration/`. Playwright für Ende-zu-Ende-Tests unter
+`tests/e2e/`. Playwright läuft getrennt; `vitest.config.ts` schließt `tests/e2e/**` ausdrücklich aus.
 
 Ein Vitest-Lauf läuft mit fester Zeitzone (`Europe/Berlin`) und fester Sprache. Das ist kein
 Zufall: Die Tagesgruppierung im Export hängt am Kalendertag der Startzeit, und ein Test, der in
@@ -531,6 +531,36 @@ zeitweise vollständig und spurlos aus der Anzeige, obwohl die zugrunde liegende
 Schwellenprüfung durchgehend richtig waren; nur die gedruckte Tabelle log. Die Konfiguration in
 `vitest.config.ts` setzt deshalb ausdrücklich `skipFull: false` und erklärt im Kommentar, warum
 diese eine Zeile nicht wieder entfernt werden darf.
+
+### Integrationsstufe
+
+Aufruf: `pnpm test:integration`. Eine einzelne Stufe: `pnpm exec vitest run tests/integration/a-service` (oder
+`b-web`, `c-addin`); ein angehängter Name an `pnpm test:integration` grenzt nicht ein. Die Dateien laufen auch
+in `pnpm test` mit. Es braucht weder Browser noch Netz noch feste Ports.
+
+Abgrenzung:
+
+- **Einheitentests** prüfen ein Modul, Nachbarn dürfen Attrappen sein. Unter `apps/*/test/` und
+  `packages/*/test/` gibt es daneben Tests, die schon mehrere Teile gemeinsam prüfen; sie bleiben dort.
+- **Integrationstests** prüfen Schnittstellen und Datenfluss zwischen echten Komponenten: Client-Code des
+  Produkts, Dienst mit Host-, Herkunfts- und Tokenprüfung, migrierte und verschlüsselte Datenbankdatei.
+- **Ende-zu-Ende-Tests** prüfen Abläufe durch die Oberfläche in einem echten Browser.
+
+Aufbau von unten nach oben: `a-service/` (Dienst und Datenbank), `b-web/` (dazu der Client der Oberfläche),
+`c-addin/` (dazu der Client des Add-ins). Welche Schnittstelle wo geprüft ist, steht im Testplan,
+Abschnitt 38.
+
+Regeln für neue Fälle:
+
+- Jeder Test startet seinen eigenen Dienst mit `startIntegrationService()` und beendet ihn mit `stop()`.
+  Bestand, Token-Datei und Exportordner liegen in einem eigenen temporären Ordner.
+- Zeit kommt aus `service.clock`, nie aus der Systemuhr; keine festen Wartezeiten.
+- Nachgebildet wird nur, was außerhalb liegt (Uhr, Schlüsselablage, Tauri-Hülle, Outlook, die vom Browser
+  gesetzten Kopfzeilen). Jede Nachbildung steht im Kopf der Datei in `support/`.
+- Was ein Client schreibt, wird mit `service.rows(...)` aus der Datenbank oder über einen zweiten Leseweg
+  bestätigt.
+- `setConnection` des Web-Clients ist modulweiter Zustand: je Test `connectWebClient(service)`, kein
+  `it.concurrent`.
 
 ### Reihenfolge: Tests vor Umsetzung
 
