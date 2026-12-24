@@ -67,11 +67,12 @@ import { waitFor } from './wait-for';
  * relative/absolute Modulpfade, auch außerhalb von `import`, etwa in Vites
  * Vorlade-Listen).
  *
- * Bekannte Grenze, dokumentiert statt verschwiegen: Der Zerleger unterscheidet
- * nicht zwischen einem echten String-Literal und einem Anführungszeichen
- * innerhalb eines Regex-Literals (`/a"b/`) — für die drei hier geprüften
- * Wörter (mehrsilbige deutsche Begriffe, in keinem Regex dieses Bündels)
- * ohne praktische Wirkung, aber kein Beweis für jeden denkbaren Suchbegriff.
+ * **Seit REQ-063** liest JavaScript der TypeScript-Parser
+ * (`scriptStringLiterals`), nicht mehr der handgeschriebene Zerleger. Dieser
+ * hielt ein Anführungszeichen in einem Regex-Literal für einen Textbeginn. Im
+ * Hauptbündel las er ab `/[\n"\\]/g` versetzt: Schlüssel wie `setDeadline:`
+ * galten als Text (falscher Fund), und von 12 941 echten Textstellen erreichte
+ * er nur 349 (ein echter Verstoß wäre meist unbemerkt geblieben).
  */
 
 import { execFile, spawn, type ChildProcessByStdio } from 'node:child_process';
@@ -79,6 +80,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import type { Readable } from 'node:stream';
 import { promisify } from 'node:util';
+
+import ts from 'typescript';
 
 import { REPO_ROOT, WEB_APP_DIST_DIR, WEB_BUILD_BASE_URL } from './build-check-session';
 
@@ -214,13 +217,38 @@ export function distContainsText(needle: string): boolean {
   return files.some((file) => readFileSync(file, 'utf8').includes(needle));
 }
 
-/** Ein gefundenes String-Literal, samt seiner Position im Ursprungstext. */
-interface StringLiteral {
-  value: string;
-  index: number;
+/**
+ * Alle Textstellen einer JavaScript-Datei, gelesen vom TypeScript-Parser:
+ * String-Literale und die festen Teile von Vorlagen, auch Texte innerhalb von
+ * `${…}`. Bezeichner, unquotierte Schlüssel, Regex-Literale und Kommentare
+ * sind keine Textstellen. Escapes sind dekodiert.
+ *
+ * Eine Datei, die der Parser nicht fehlerfrei liest, wirft: „kein Fund" wäre
+ * dort kein Befund, sondern ein Fehlschlag der Messung.
+ */
+function scriptStringLiterals(file: string, source: string): string[] {
+  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+  // Vom Compiler gesetzt, aber nicht Teil der öffentlichen Typen.
+  const { parseDiagnostics } = parsed as unknown as { parseDiagnostics: readonly unknown[] };
+  if (parseDiagnostics.length > 0) {
+    throw new Error(`${file} ließ sich nicht als JavaScript lesen — die Textsuche wäre hier ohne Aussage.`);
+  }
+  const hits: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isStringLiteralLike(node)) hits.push(node.text);
+    else if (ts.isTemplateExpression(node)) {
+      hits.push(node.head.text + node.templateSpans.map((span) => span.literal.text).join(''));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(parsed);
+  return hits;
 }
 
 /**
+ * Nur für Dateien, die kein JavaScript sind (HTML, CSS, …) — JavaScript liest
+ * {@link scriptStringLiterals}.
+ *
  * Zerlegt `source` in seine JS-String-Literale (`"…"`, `'…'`, `` `…` ``) und
  * gibt deren **entquoteten** Inhalt zurück — alles außerhalb von
  * Anführungszeichen (Bezeichner, Schlüsselwörter, Kommentare, auch der
@@ -231,16 +259,15 @@ interface StringLiteral {
  * der Ausdruck zwischen `${` und der zugehörigen `}` (Klammertiefe gezählt)
  * roh übersprungen; sein Inhalt zählt nicht als Text.
  *
- * Bekannte Grenze (dokumentiert im Kopf dieser Datei): Anführungszeichen
- * innerhalb eines Regex-Literals verwirren den Zustand. Für die hier
- * geprüften Wörter ohne Wirkung, siehe dort.
+ * Bekannte Grenze: Anführungszeichen innerhalb eines Regex-Literals verwirren
+ * den Zustand — deshalb nicht für JavaScript.
  */
-function extractStringLiterals(source: string): StringLiteral[] {
+function extractStringLiterals(source: string): string[] {
   // `.charAt(i)` statt `source[i]`: Liefert für jeden Index innerhalb der
   // Schleifengrenzen einen `string`, nie `undefined` — unter
   // `noUncheckedIndexedAccess` wäre `source[i]` sonst `string | undefined`
   // und jeder Vergleich bräuchte eine eigene Prüfung.
-  const hits: StringLiteral[] = [];
+  const hits: string[] = [];
   let i = 0;
   const n = source.length;
   while (i < n) {
@@ -248,7 +275,6 @@ function extractStringLiterals(source: string): StringLiteral[] {
     if (ch === '"' || ch === "'" || ch === '`') {
       const quote = ch;
       i += 1;
-      const start = i;
       let buf = '';
       while (i < n && source.charAt(i) !== quote) {
         if (source.charAt(i) === '\\' && i + 1 < n) {
@@ -269,7 +295,7 @@ function extractStringLiterals(source: string): StringLiteral[] {
         buf += source.charAt(i);
         i += 1;
       }
-      hits.push({ value: buf, index: start });
+      hits.push(buf);
       i += 1; // schließendes Anführungszeichen
       continue;
     }
@@ -351,13 +377,14 @@ export function distContainsRenderedText(
   }
   for (const file of files) {
     const content = readFileSync(file, 'utf8');
-    for (const literal of extractStringLiterals(content)) {
-      if (looksLikeModulePath(literal.value)) continue;
-      const at = literal.value.indexOf(needle);
+    const literals = /\.[cm]?js$/.test(file) ? scriptStringLiterals(file, content) : extractStringLiterals(content);
+    for (const literal of literals) {
+      if (looksLikeModulePath(literal)) continue;
+      const at = literal.indexOf(needle);
       if (at === -1) continue;
       return {
         file: relative(rootDir, file).split(sep).join('/'),
-        snippet: literal.value.slice(Math.max(0, at - 30), at + needle.length + 30),
+        snippet: literal.slice(Math.max(0, at - 30), at + needle.length + 30),
       };
     }
   }

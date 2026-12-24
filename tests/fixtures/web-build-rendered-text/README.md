@@ -33,3 +33,11 @@ Je eine Datei je verbotenem Wort, mit demselben Rauschen (Importe, Bezeichner) w
 tatsächlich gerendertes `e.jsx("span",{},"Deadline")`. Beweist, dass die Verengung aus T-263 einen
 echten Verstoß weiterhin meldet (E-101/E-103: ein Sieb, das nach der Verengung nicht mehr rot
 werden kann, ist keins) und nennt dabei die Fundstelle.
+
+## Regex und Vorlagen (REQ-063)
+
+`ohne-verstoss/assets/RegexVorSchluessel-h4sh06.js` und `verdeckter-verstoss/` halten die Form fest,
+an der der frühere Zerleger am echten Bündel scheiterte: Ein Anführungszeichen in einem Regex-Literal
+verschob ihn, danach galten Schlüssel wie `setDeadline:` als Text und echte Texte als Code.
+`verdeckter-verstoss/` enthält je einen echten Verstoß hinter einem solchen Regex und innerhalb eines
+Vorlage-Ausdrucks (`${…}`). Beide müssen gemeldet werden.
