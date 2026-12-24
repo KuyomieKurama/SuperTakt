@@ -40,7 +40,7 @@ jobs:
       - name: Release-Prüffälle ausführen
         run: pnpm proof:all
 
- tests:
+  tests:
     name: Vitest-Suite mit Integrationsstufe
     runs-on: ubuntu-24.04
     timeout-minutes: 15
