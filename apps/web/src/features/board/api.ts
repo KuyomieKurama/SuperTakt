@@ -60,8 +60,8 @@ export interface BoardCardFilter {
  */
 
 /** `limit` gilt je Spalte. Weitere Seiten lädt `listPoolTodos` mit dem jeweiligen `nextCursor`. */
-export function getBoard(options: BoardCardFilter & { readonly limit?: number } = {}): Promise<BoardView> {
-  return request<BoardView>("/board", {
+export async function getBoard(options: BoardCardFilter & { readonly limit?: number } = {}): Promise<BoardView> {
+  const board = await request<BoardView>("/board", {
     query: {
       ...(options.search ? { search: options.search } : {}),
       ...(options.tagIds === undefined || options.tagIds.length === 0 ? {} : { tagId: options.tagIds.join(",") }),
@@ -73,6 +73,8 @@ export function getBoard(options: BoardCardFilter & { readonly limit?: number } 
       ...(options.limit === undefined ? {} : { limit: options.limit }),
     },
   });
+  // Services older than REQ-062 do not send `quickAdd`.
+  return { ...board, columns: board.columns.map((column) => ({ ...column, quickAdd: column.quickAdd ?? null })) };
 }
 
 export function listPoolTodos(id: Id, options: BoardCardFilter = {}, page: Pagination = {}): Promise<Page<Todo>> {
