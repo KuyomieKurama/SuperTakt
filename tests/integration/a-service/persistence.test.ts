@@ -83,4 +83,18 @@ describe('encrypted database file', () => {
 
     expect((await call(service, 'GET', '/settings')).data.settings.collapsedColumnIds).toEqual([pool.data.id]);
   });
+
+  it('keeps the board column width across a restart and rejects unknown values (REQ-069, A-27.18)', async () => {
+    const width = async () => (await call(service, 'GET', '/settings')).data.settings.kanbanColumnWidth;
+    expect(await width()).toBe('normal');
+    const saved = await call(service, 'PATCH', '/settings', { kanbanColumnWidth: 'narrow' });
+    expect(saved.status).toBe(200);
+    for (const invalid of ['huge', '', 236, null]) {
+      expect((await call(service, 'PATCH', '/settings', { kanbanColumnWidth: invalid })).status).toBe(422);
+    }
+
+    await service.restart();
+
+    expect(await width()).toBe('narrow');
+  });
 });

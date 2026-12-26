@@ -359,7 +359,7 @@ describe('Takt-Datenarchiv (A-20.4 und A-20.5)', () => {
       title: 'Ohne Nachweis', callNumber: null, statusId: null, tagIds: [], note: '', noEvidence: true, now: NOW,
     }, []));
     const archive = await exportDataArchive(context);
-    expect(archive.schemaVersion).toBe(17);
+    expect(archive.schemaVersion).toBe(18);
     expect((await importDataArchive(context, archive)).ok).toBe(true);
     await database.transactions.inTransaction(async unit => expect((await unit.todos.load(todo.id))?.noEvidence).toBe(true));
     const legacy = { ...archive, schemaVersion: 12, data: { ...archive.data, tables: { ...archive.data.tables,
@@ -376,7 +376,7 @@ describe('Takt-Datenarchiv (A-20.4 und A-20.5)', () => {
       await unit.settings.update({ theme: 'dark', designTheme: 'catppuccin-mocha', density: 'compact', motionIntensity: 'expressive', promptOnTimerStop: false, idleDetectionEnabled: false, idleKeepTimerRunning: false, idleThresholdMinutes: 15, now: NOW });
     });
     const archive = await exportDataArchive(context);
-    expect(archive.schemaVersion).toBe(17);
+    expect(archive.schemaVersion).toBe(18);
     await database.transactions.inTransaction(async (unit) => {
       await unit.settings.update({ theme: 'light', designTheme: 'classic', density: 'comfortable', motionIntensity: 'subtle', promptOnTimerStop: true, idleDetectionEnabled: true, idleKeepTimerRunning: true, idleThresholdMinutes: 5, now: NOW });
     });
@@ -386,14 +386,14 @@ describe('Takt-Datenarchiv (A-20.4 und A-20.5)', () => {
     });
   });
 
-  it('A-28.1/A-28.2: eine Fassung-10-Sicherung liest neue Darstellungswerte als Vorgabe; Fassung 17 überlebt abweichende Werte im Rundlauf; Fassung 18 wird abgewiesen (T-397)', async () => {
+  it('A-28.1/A-28.2: eine Fassung-10-Sicherung liest neue Darstellungswerte als Vorgabe; Fassung 18 überlebt abweichende Werte im Rundlauf; Fassung 19 wird abgewiesen (T-397)', async () => {
     const { database, context } = await setup();
     opened = database;
     await database.transactions.inTransaction(async (unit) => {
       await unit.settings.update({ versionCheckEnabled: false, uiLanguage: 'en', motionIntensity: 'expressive', now: NOW });
     });
     const archive = await exportDataArchive(context);
-    expect(archive.schemaVersion).toBe(17);
+    expect(archive.schemaVersion).toBe(18);
     expect(archive.data.tables.app_setting[0]?.['version_check_enabled']).toBe(0);
     expect(archive.data.tables.app_setting[0]?.['ui_language']).toBe('en');
     expect(archive.data.tables.app_setting[0]?.['motion_intensity']).toBe('expressive');
@@ -431,8 +431,8 @@ describe('Takt-Datenarchiv (A-20.4 und A-20.5)', () => {
       expect(await unit.settings.load()).toMatchObject({ versionCheckEnabled: false, uiLanguage: 'en', motionIntensity: 'expressive' });
     });
 
-    // Fassung 18 liegt über der höchsten lesbaren und wird abgewiesen, nicht geraten.
-    const tooNew = { ...archive, schemaVersion: 18 };
+    // Fassung 19 liegt über der höchsten lesbaren und wird abgewiesen, nicht geraten.
+    const tooNew = { ...archive, schemaVersion: 19 };
     expect((await importDataArchive(context, tooNew)).ok).toBe(false);
   });
 
@@ -462,6 +462,24 @@ describe('Takt-Datenarchiv (A-20.4 und A-20.5)', () => {
     };
     expect((await importDataArchive(context, legacy)).ok).toBe(true);
     expect(await collapsed()).toEqual([]);
+  });
+
+  it('A-27.18: die Breite der Kanban-Spalten überlebt den Rundlauf; eine Fassung-17-Sicherung ergibt „Normal“ (REQ-069)', async () => {
+    const { database, context } = await setup();
+    opened = database;
+    const width = () => database.transactions.inTransaction(async (unit) => (await unit.settings.load()).kanbanColumnWidth);
+    const store = (next: 'narrow' | 'wide') => database.transactions.inTransaction((unit) => unit.settings.update({ kanbanColumnWidth: next, now: NOW }));
+    await store('wide');
+    const archive = await exportDataArchive(context);
+    expect(archive.data.tables.app_setting[0]?.['kanban_column_width']).toBe('wide');
+
+    await store('narrow');
+    expect((await importDataArchive(context, archive)).ok).toBe(true);
+    expect(await width()).toBe('wide');
+
+    const tables = { ...archive.data.tables, app_setting: archive.data.tables.app_setting.map(({ kanban_column_width: _omitted, ...row }) => row) };
+    expect((await importDataArchive(context, { ...archive, schemaVersion: 17, data: { ...archive.data, tables } })).ok).toBe(true);
+    expect(await width()).toBe('normal');
   });
 
   it('T-280/T-279: last_version_check_at nimmt am Round-Trip teil — Export, Bestandsänderung, Import stellen denselben Wert wieder her (A-20.4, Migration 0022)', async () => {
@@ -720,7 +738,7 @@ describe('A-19.34 — die Bytes der übernommenen Dateien reisen mit dem Archiv 
     });
 
     const archive = await exportDataArchive(context);
-    expect(archive.schemaVersion).toBe(17);
+    expect(archive.schemaVersion).toBe(18);
     expect(archive.data.files).toHaveLength(1);
     expect(archive.data.files[0]?.base64).toBe(bytes.toString('base64'));
     // Die Bytes sind da — die Sicherung meldet keinen Verlust.
@@ -824,7 +842,7 @@ describe('T-301/T-305 — die alte Richtung: eine Fassung-6-Sicherung überschre
     });
 
     const archive = await exportDataArchive(context);
-    expect(archive.schemaVersion).toBe(17);
+    expect(archive.schemaVersion).toBe(18);
     expect(archive.data.tables.app_setting[0]?.['idle_keep_timer_running']).toBe(0);
 
     // Der Bestand ändert sich, bevor die Sicherung wieder eingespielt wird —
@@ -859,7 +877,7 @@ describe('parseArchive — die neun Abweisungen aus T-301 Abschnitt 4 (Fassung 6
   type Mutator = (archive: TaktDataArchive) => unknown;
 
   const CASES: readonly (readonly [string, Mutator])[] = [
-    ['Fassung 18 — über der höchsten lesbaren', (a) => ({ ...a, schemaVersion: 18 })],
+    ['Fassung 19 — über der höchsten lesbaren', (a) => ({ ...a, schemaVersion: 19 })],
     ['Fassung 0', (a) => ({ ...a, schemaVersion: 0 })],
     ['die Fassung als Zeichenkette "6" statt einer Zahl', (a) => ({ ...a, schemaVersion: '6' })],
     [

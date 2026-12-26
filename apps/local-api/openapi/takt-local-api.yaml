@@ -4676,6 +4676,7 @@ paths:
                 designTheme: { type: string, enum: [classic, arc, cybr, dark-base, dracula, everfrost, glass, lines, liquid-glass, nord-polar-night, nord-snow-storm, plainspace, rainbow, zen, velvet, catppuccin-latte, catppuccin-frappe, catppuccin-macchiato, catppuccin-mocha, clear] }
                 density: { type: string, enum: [comfortable, compact] }
                 motionIntensity: { type: string, enum: [reduced, subtle, expressive] }
+                kanbanColumnWidth: { type: string, enum: [narrow, normal, wide] }
                 promptOnTimerStop: { type: boolean }
                 idleKeepTimerRunning: { type: boolean, default: true }
                 idleDetectionEnabled: { type: boolean }
@@ -5706,11 +5707,13 @@ components:
         format: { type: string, const: de.supertakt.data-archive }
         schemaVersion:
           type: integer
-          const: 17
+          const: 18
           description: |
             Version 16 (REQ-041, A-6.10) allows `todo_id: null` in `time_entry`
-            and `timer_idle` (time without a todo); versions 1 to 17 are read.
+            and `timer_idle` (time without a todo); versions 1 to 18 are read.
             Version 17 (REQ-062, A-27.16) adds `collapsed_column_ids` to `app_setting`.
+            Version 18 (REQ-069, A-27.18) adds `kanban_column_width` to `app_setting`
+            (older archives use `normal`).
             Always written as the current version; the lines below describe
             the versions up to 12. Version 6 is
             the first with `data.files`; version 11 adds `version_check_enabled`
@@ -8555,7 +8558,7 @@ components:
       description: |
         Das Add-in-Token ist bewusst nicht Teil dieses Objekts (E-009, R-09).
       required:
-        [exportDirectory, activeExportTemplateId, roundingMode, locale, theme, designTheme, density, motionIntensity, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, skippedVersion, versionCheckEnabled, uiLanguage, collapsedColumnIds, updatedAt]
+        [exportDirectory, activeExportTemplateId, roundingMode, locale, theme, designTheme, density, motionIntensity, kanbanColumnWidth, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, skippedVersion, versionCheckEnabled, uiLanguage, collapsedColumnIds, updatedAt]
       properties:
         exportDirectory:
           oneOf: [{ type: string }, { type: 'null' }]
@@ -8567,6 +8570,11 @@ components:
         designTheme: { type: string, enum: [classic, arc, cybr, dark-base, dracula, everfrost, glass, lines, liquid-glass, nord-polar-night, nord-snow-storm, plainspace, rainbow, zen, velvet, catppuccin-latte, catppuccin-frappe, catppuccin-macchiato, catppuccin-mocha, clear] }
         density: { type: string, enum: [comfortable, compact] }
         motionIntensity: { type: string, enum: [reduced, subtle, expressive], default: subtle }
+        kanbanColumnWidth:
+          type: string
+          enum: [narrow, normal, wide]
+          default: normal
+          description: Width of the columns on a board with several columns (A-27.18).
         promptOnTimerStop: { type: boolean }
         idleDetectionEnabled: { type: boolean }
         idleKeepTimerRunning: { type: boolean, default: true }

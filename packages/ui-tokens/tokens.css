@@ -413,6 +413,10 @@
   --icon-md: 16px;
   --icon-lg: 20px;
 }
+/* Breite der Kanban-Spalten (A-27.18); ohne Attribut und bei "normal" gilt der Wert aus `:root`. */
+:root[data-kanban-column-width="narrow"] { --board-column-width: 13rem; /* 208px */ }
+:root[data-kanban-column-width="wide"] { --board-column-width: 22rem; /* 352px */ }
+
 /* Dichte "kompakt" — mehr Zeilen pro Bildschirm                        */
 
 :root[data-density="compact"] {

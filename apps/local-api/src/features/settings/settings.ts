@@ -13,6 +13,7 @@ import type {
   DefaultTag,
   DesignTheme,
   Density,
+  KanbanColumnWidth,
   MotionIntensity,
   ExportDirectoryTrait,
   ExportTemplateId,
@@ -154,6 +155,7 @@ export interface SettingsUpdate {
   readonly designTheme?: DesignTheme;
   readonly density?: Density;
   readonly motionIntensity?: MotionIntensity;
+  readonly kanbanColumnWidth?: KanbanColumnWidth;
   readonly promptOnTimerStop?: boolean;
   readonly idleDetectionEnabled?: boolean;
   readonly idleKeepTimerRunning?: boolean;

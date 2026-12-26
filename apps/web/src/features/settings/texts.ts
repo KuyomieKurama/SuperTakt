@@ -68,6 +68,9 @@ const de = {
 
   rowDensity: "Zeilendichte",
 
+  kanbanColumnWidth: "Breite der Kanban-Spalten",
+  columnWidth: { narrow: "Schmal", normal: "Normal", wide: "Breit" },
+
   motionIntensity: "Bewegung in der Oberfläche",
   motionIntensityHint: "Die Systemeinstellung hat Vorrang.",
   motion: {
@@ -518,6 +521,9 @@ const en: typeof de = {
   themeMode: { dark: "Dark · ", light: "Light · ", auto: "Light & dark · " },
 
   rowDensity: "Row density",
+
+  kanbanColumnWidth: "Kanban column width",
+  columnWidth: { narrow: "Narrow", normal: "Normal", wide: "Wide" },
 
   motionIntensity: "Interface motion",
   motionIntensityHint: "The system setting takes priority.",
