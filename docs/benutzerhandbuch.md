@@ -314,6 +314,11 @@ ein; ein Klick auf den Streifen klappt sie wieder aus. Mit der Tastatur geht bei
 Leertaste. Takt merkt sich das auch über einen Neustart. Eine eingeklappte Spalte mit Ablage-Aktion bleibt
 ein Ablageziel.
 
+**Breite der Spalten.** Unter „Einstellungen“ steht in der Karte „Darstellung“ die Auswahl „Breite der
+Kanban-Spalten“ mit „Schmal“, „Normal“ und „Breit“. Sie gilt für alle Spalten gemeinsam, wirkt sofort und bleibt
+über einen Neustart erhalten; die Datensicherung nimmt sie mit. Voreingestellt ist „Normal“. Eingeklappte Spalten
+und ein Board mit nur einer Spalte behalten ihre Breite.
+
 **Weitere Spalten am Rand.** Liegen links oder rechts Spalten außerhalb des sichtbaren Bereichs, stehen dort
 ein Pfeil und ihre Anzahl. Ein Klick darauf zeigt die nächsten Spalten.
 
