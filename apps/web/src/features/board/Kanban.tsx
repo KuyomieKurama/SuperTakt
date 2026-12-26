@@ -179,8 +179,8 @@ export interface KanbanCardProps {
   readonly onDragEnd?: (event: DragEvent<HTMLElement>) => void;
 }
 
-/** Bedienelemente in der Karte bleiben Klickflächen: Von dort aus beginnt kein Ziehen. */
-const INTERACTIVE = "button, a, summary, input, select, textarea, [role='button']";
+/** No drag starts on the card's controls. The title is the exception: a click opens the todo, a drag moves the card (REQ-065). */
+const INTERACTIVE = "button:not(.kcard__open), a, summary, input, select, textarea, [role='button']";
 
 export function KanbanCard({
   card,

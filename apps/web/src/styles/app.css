@@ -5768,8 +5768,8 @@ body:has(.scrim) .toast {
 .color-tile__check { visibility: hidden; }
 .color-tile:has(input:checked) .color-tile__check { visibility: visible; }
 
-/* Ziehen. Ganze Karte ist Ziehflaeche, aber nur, wenn es ein Ziel gibt (sonst ein
-   Versprechen, das nicht gehalten wird). Innere Bedienelemente bleiben Zeigerflaechen. */
+/* Dragging. The card shows the grab cursor only when there is a target. Its controls keep the
+   pointer cursor, including the title: a click opens the todo, but it can be dragged too (REQ-065). */
 .kcard[draggable="true"] { cursor: grab; }
 .kcard[draggable="true"] :is(button, a, summary, [role="button"]) { cursor: pointer; }
 .kcard--dragging { outline: 2px dashed var(--border-accent); outline-offset: 2px; }
