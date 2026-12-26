@@ -222,17 +222,14 @@ test('B7: die Randanzeige stimmt auch, wenn der Dienst eine andere Breite meldet
  * Alles, was in `root` zu sehen ist, liegt waagerecht in `root`; kein Text ist waagerecht beschnitten;
  * Auslassungspunkte im Auswahlfeld sind gewollt; jedes Bedienelement nimmt in seiner Mitte und an beiden Seiten den Zeiger selbst an.
  */
-async function problemsIn(root: Locator, width: Width): Promise<readonly string[]> {
-  // „Normal“ bleibt, wie es vor REQ-069 war (B3). Dort drückt ein langer Name die Kopfknöpfe zusammen (gemessen: 16,6 px)
-  // und läuft in „Steht auch in …“ aus der Karte. Nur diese beiden Stellen sind in „Normal“ ausgenommen.
-  return root.evaluate((element, { smallest, asBefore }) => {
+async function problemsIn(root: Locator): Promise<readonly string[]> {
+  return root.evaluate((element) => {
     const found: string[] = [];
     const name = (target: Element) => `${target.tagName.toLowerCase()}.${String(target.getAttribute('class') ?? '')}`;
     for (const inner of element.querySelectorAll<HTMLElement>('*')) {
       if (inner.closest('.visually-hidden') !== null || inner.closest('svg') !== null) continue;
       const box = inner.getBoundingClientRect();
       if (box.width === 0 || box.height === 0) continue;
-      if (asBefore !== null && (inner.matches(asBefore) || (inner.matches('.kcolumn__body') && inner.querySelector(asBefore) !== null))) continue;
       const frame = (inner.parentElement?.closest('.kcard, .quick-add') ?? element).getBoundingClientRect();
       if (box.left < frame.left - 0.5 || box.right > frame.right + 0.5) found.push(`ragt heraus: ${name(inner)}`);
       if (inner.tagName !== 'INPUT' && getComputedStyle(inner).overflowX !== 'visible' && getComputedStyle(inner).textOverflow !== 'ellipsis' && inner.scrollWidth > inner.clientWidth + 1) found.push(`beschnitten: ${name(inner)}`);
@@ -240,14 +237,14 @@ async function problemsIn(root: Locator, width: Width): Promise<readonly string[
     for (const control of element.querySelectorAll<HTMLElement>('button, input')) {
       control.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       const box = control.getBoundingClientRect();
-      if (box.width < (control.parentElement?.classList.contains('kcolumn__head') === true ? smallest : 20) - 0.5 || box.height < 16) found.push(`zu klein: ${name(control)} ${box.width.toFixed(1)}x${box.height.toFixed(1)}`);
+      if (box.width < (control.parentElement?.classList.contains('kcolumn__head') === true ? 24 : 20) - 0.5 || box.height < 16) found.push(`zu klein: ${name(control)} ${box.width.toFixed(1)}x${box.height.toFixed(1)}`);
       for (const x of [box.left + 3, box.left + box.width / 2, box.right - 3]) {
         const hit = document.elementFromPoint(x, box.top + box.height / 2);
         if (hit === null || !control.contains(hit)) found.push(`überdeckt: ${name(control)} durch ${hit === null ? 'nichts' : name(hit)}`);
       }
     }
     return found;
-  }, width === 'normal' ? { smallest: 16, asBefore: '.kcard__also > span' } : { smallest: 24, asBefore: null });
+  });
 }
 
 for (const language of ['de', 'en'] as const) {
@@ -263,16 +260,16 @@ for (const language of ['de', 'en'] as const) {
       const column = columnById(page, board.columns[0]!.id);
       await expect(column.locator('.kcard')).toHaveCount(2);
       expectWidth(await widthOf(column), width);
-      for (const { id } of board.columns) expect(await problemsIn(columnById(page, id), width)).toEqual([]);
+      for (const { id } of board.columns) expect(await problemsIn(columnById(page, id))).toEqual([]);
 
       await column.locator('.kcolumn__add').click();
       const quickAdd = column.locator('.quick-add');
       await expect(quickAdd.locator('input').first()).toBeFocused();
       await expect(quickAdd.locator('.quick-add__choice')).toBeVisible();
-      expect(await problemsIn(column, width)).toEqual([]);
+      expect(await problemsIn(column)).toEqual([]);
       await page.keyboard.press('Enter');
       await expect(quickAdd.getByRole('alert')).not.toHaveText('');
-      expect(await problemsIn(column, width)).toEqual([]);
+      expect(await problemsIn(column)).toEqual([]);
       await page.keyboard.press('Escape');
 
       for (const trigger of [column.locator('.kcolumn__menu'), column.locator(`[data-card-id="${board.full.id}"] .kcard__menu`)]) {
