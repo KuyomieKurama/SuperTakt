@@ -795,6 +795,8 @@ export interface AppSettings {
   readonly designTheme: DesignTheme;
   readonly density: Density;
   readonly motionIntensity: 'reduced' | 'subtle' | 'expressive';
+  /** A-27.18. An older service does not send it; read it through `toKanbanColumnWidth`. */
+  readonly kanbanColumnWidth?: 'narrow' | 'normal' | 'wide';
   readonly promptOnTimerStop: boolean;
   readonly idleDetectionEnabled: boolean;
   readonly idleKeepTimerRunning: boolean;
@@ -803,6 +805,8 @@ export interface AppSettings {
   readonly versionCheckEnabled: boolean;
   /** A-28.2: language of the main UI, stored in the Bestand. */
   readonly uiLanguage: UiLanguage;
+  /** Eingeklappte Kanban-Spalten (A-27.16). */
+  readonly collapsedColumnIds: readonly Id[];
   /**
    * Die übersprungene Fassung der Versionsprüfung (A-18.10, R-20). `null`
    * heißt: nichts übersprungen.
@@ -830,12 +834,14 @@ export interface AppSettingsUpdate {
   readonly designTheme?: DesignTheme;
   readonly density?: Density;
   readonly motionIntensity?: 'reduced' | 'subtle' | 'expressive';
+  readonly kanbanColumnWidth?: 'narrow' | 'normal' | 'wide';
   readonly promptOnTimerStop?: boolean;
   readonly idleDetectionEnabled?: boolean;
   readonly idleKeepTimerRunning?: boolean;
   readonly idleThresholdMinutes?: number;
   readonly versionCheckEnabled?: boolean;
   readonly uiLanguage?: UiLanguage;
+  readonly collapsedColumnIds?: readonly Id[];
   /**
    * `null` setzt „nichts übersprungen" zurück, ein Wert überspringt genau
    * diese eine Fassung — nicht die Prüfung (E-064 Punkt 5).

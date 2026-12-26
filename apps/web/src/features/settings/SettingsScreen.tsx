@@ -3,6 +3,7 @@ import { PoolAdministration } from "../tags/PoolAdministration";
 import { PrioritySettings } from "./PrioritySettings";
 import { THEME_PRESETS, themePreset } from "./themePresets";
 import { useEffect } from "react";
+import { KANBAN_COLUMN_WIDTHS } from "@takt/domain";
 import { listSecurityNotices } from "./api";
 import { OutlookSetup } from "./OutlookSetup";
 import { BillingUserFact, DatabaseLocationFact } from "./WorkstationFacts";
@@ -303,7 +304,7 @@ function TimerSettings() {
 }
 
 function DisplaySettings() {
-  const { theme, setTheme, designTheme, setDesignTheme, saving, density, setDensity, motionIntensity, setMotionIntensity, uiLanguage, setUiLanguage } = usePreferences();
+  const { theme, setTheme, designTheme, setDesignTheme, saving, density, setDensity, motionIntensity, setMotionIntensity, kanbanColumnWidth, setKanbanColumnWidth, uiLanguage, setUiLanguage } = usePreferences();
 
   const preset = themePreset(designTheme);
   const text = settingsTexts();
@@ -367,6 +368,14 @@ function DisplaySettings() {
           label: text.density[value],
         }))}
 
+      />
+      <Select
+        className="settings-field-section"
+        label={text.kanbanColumnWidth}
+        value={kanbanColumnWidth}
+        onChange={setKanbanColumnWidth}
+        disabled={saving}
+        options={KANBAN_COLUMN_WIDTHS.map((value) => ({ value, label: text.columnWidth[value] }))}
       />
       <Select
         className="settings-field-section"

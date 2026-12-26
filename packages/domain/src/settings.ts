@@ -17,6 +17,15 @@ export type Density = 'comfortable' | 'compact';
 export const MOTION_INTENSITIES = ['reduced', 'subtle', 'expressive'] as const;
 export type MotionIntensity = (typeof MOTION_INTENSITIES)[number];
 
+/** Width of the columns on a board with several columns (A-27.18). */
+export const KANBAN_COLUMN_WIDTHS = ['narrow', 'normal', 'wide'] as const;
+export type KanbanColumnWidth = (typeof KANBAN_COLUMN_WIDTHS)[number];
+
+/** A missing or unknown value means `normal`: a view setting must not stop a screen from loading. */
+export function toKanbanColumnWidth(value: unknown): KanbanColumnWidth {
+  return KANBAN_COLUMN_WIDTHS.find((width) => width === value) ?? 'normal';
+}
+
 /** Language of the main interface (A-28.2). The add-in and service messages stay German. */
 export const UI_LANGUAGES = ['de', 'en'] as const;
 export type UiLanguage = (typeof UI_LANGUAGES)[number];
@@ -37,6 +46,7 @@ export interface AppSettings {
   readonly designTheme: DesignTheme;
   readonly density: Density;
   readonly motionIntensity: MotionIntensity;
+  readonly kanbanColumnWidth: KanbanColumnWidth;
   readonly promptOnTimerStop: boolean;
   readonly idleDetectionEnabled: boolean;
   readonly idleKeepTimerRunning: boolean;
@@ -50,6 +60,8 @@ export interface AppSettings {
   /** `false`: no version request and no outgoing connection, not even at start (A-28.1). */
   readonly versionCheckEnabled: boolean;
   readonly uiLanguage: UiLanguage;
+  /** Eingeklappte Kanban-Spalten (A-27.16). Unbekannte Kennungen sind wirkungslos. */
+  readonly collapsedColumnIds: readonly string[];
   readonly updatedAt: Timestamp;
 }
 
@@ -63,6 +75,7 @@ export interface AppSettingsUpdate {
   readonly designTheme?: DesignTheme;
   readonly density?: Density;
   readonly motionIntensity?: MotionIntensity;
+  readonly kanbanColumnWidth?: KanbanColumnWidth;
   readonly promptOnTimerStop?: boolean;
   readonly idleDetectionEnabled?: boolean;
   readonly idleKeepTimerRunning?: boolean;
@@ -71,6 +84,8 @@ export interface AppSettingsUpdate {
   readonly skippedVersion?: string | null;
   readonly versionCheckEnabled?: boolean;
   readonly uiLanguage?: UiLanguage;
+  /** Ersetzt die ganze Liste. */
+  readonly collapsedColumnIds?: readonly string[];
   readonly now: Timestamp;
 }
 

@@ -2919,3 +2919,27 @@ installation had before the two switches existed. Pool order (A-28.3) needs no n
   the todo list and pool members keep searching title and call number (C22-03).
   `TodoPort.matchOrigins` returns per todo which of title, call number and note matched —
   flags only, the note body never leaves SQL (K-3).
+
+## Migration 0037 and archive version 17 (REQ-062, A-27.16)
+
+Migration `0037_collapsed_board_columns` adds one column to `app_setting` with `ADD COLUMN`:
+
+| Column | Type | Default | Meaning |
+|---|---|---|---|
+| `collapsed_column_ids` | TEXT, CHECK (JSON array) | `'[]'` | Ids of the collapsed board columns. A column not named is expanded, so new columns start expanded. Ids of deleted columns have no effect and drop out on the next write. |
+
+It is a view setting like density and motion and therefore lives in the same row (E-011). The
+backward direction drops the column; named loss: every column is expanded again.
+This change raised `DATA_ARCHIVE_VERSION` to **17**; versions 1 to 16 are read with an empty list.
+
+## Migration 0038 and archive version 18 (REQ-069, A-27.18)
+
+Migration `0038_kanban_column_width` adds one column to `app_setting` with `ADD COLUMN`:
+
+| Column | Type | Default | Meaning |
+|---|---|---|---|
+| `kanban_column_width` | TEXT, CHECK ('narrow', 'normal', 'wide') | `'normal'` | One width for all columns of multi-column boards. `'normal'` is the width every installation had before. |
+
+It is a view setting like density and motion and therefore lives in the same row (E-011). The
+backward direction drops the column; named loss: every column returns to the normal width.
+`DATA_ARCHIVE_VERSION` is **18**; versions 1 to 17 are read with `kanban_column_width = 'normal'`.

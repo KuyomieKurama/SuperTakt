@@ -137,7 +137,7 @@ export function createExportTemplatePort(conn: SqlConnection, ids: IdSource): Ex
  */
 export function createAppSettingsPort(conn: SqlConnection): AppSettingsPort {
   const COLUMNS =
-    'export_directory, active_export_template_id, rounding_mode, locale, theme, design_theme, density, motion_intensity, prompt_on_timer_stop, idle_detection_enabled, idle_keep_timer_running, idle_threshold_minutes, skipped_version, version_check_enabled, ui_language, updated_at';
+    'export_directory, active_export_template_id, rounding_mode, locale, theme, design_theme, density, motion_intensity, kanban_column_width, prompt_on_timer_stop, idle_detection_enabled, idle_keep_timer_running, idle_threshold_minutes, skipped_version, version_check_enabled, ui_language, collapsed_column_ids, updated_at';
 
   const read = (): AppSettings => {
     const row = conn.prepare(`SELECT ${COLUMNS} FROM app_setting WHERE id = 1`).get();
@@ -200,6 +200,10 @@ export function createAppSettingsPort(conn: SqlConnection): AppSettingsPort {
           sets.push('motion_intensity = ?');
           params.push(input.motionIntensity);
         }
+        if (input.kanbanColumnWidth !== undefined) {
+          sets.push('kanban_column_width = ?');
+          params.push(input.kanbanColumnWidth);
+        }
         if (input.theme !== undefined) {
           sets.push('theme = ?');
           params.push(input.theme);
@@ -224,6 +228,10 @@ export function createAppSettingsPort(conn: SqlConnection): AppSettingsPort {
         if (input.uiLanguage !== undefined) {
           sets.push('ui_language = ?');
           params.push(input.uiLanguage);
+        }
+        if (input.collapsedColumnIds !== undefined) {
+          sets.push('collapsed_column_ids = ?');
+          params.push(JSON.stringify(input.collapsedColumnIds));
         }
         sets.push('updated_at = ?');
         params.push(input.now);
