@@ -27,7 +27,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 # Datei daneben. Reines JSON kann das nicht. Sowohl `tauri-build` (Bauzeit) als
 # auch `tauri` (generate_context!) brauchen die Kennzeichnung; die Kommandozeile
 # beherrscht es von sich aus.
-tauri-build = { version = "2", features = ["config-json5"] }
+# At least 2.7: older versions put the sidecar in the wrong folder with Cargo 1.100 and later.
+tauri-build = { version = "2.7", features = ["config-json5"] }
 
 [dependencies]
 tauri = { version = "2", features = ["config-json5"] }  # siehe oben
