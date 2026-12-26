@@ -114,6 +114,43 @@ async function pressOnFreeSpot(page: Page, card: Locator): Promise<{ x: number; 
   return point;
 }
 
+interface DragImage {
+  readonly tag: string;
+  readonly loaded: boolean;
+  readonly width: number;
+  readonly height: number;
+  readonly transparent: boolean;
+}
+
+/** Records every element the page hands to `setDragImage`, in the state it has at that moment. */
+async function recordDragImages(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const dragImages: DragImage[] = [];
+    Object.assign(window, { dragImagesByTest: dragImages });
+    const original = DataTransfer.prototype.setDragImage;
+    DataTransfer.prototype.setDragImage = function (image, x, y) {
+      const isImage = image instanceof HTMLImageElement;
+      const width = isImage ? image.naturalWidth : 0;
+      const height = isImage ? image.naturalHeight : 0;
+      let transparent = false;
+      if (isImage && width > 0 && height > 0) {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        const pixels = context.getImageData(0, 0, width, height).data;
+        transparent = pixels.every((value, index) => index % 4 !== 3 || value === 0);
+      }
+      dragImages.push({ tag: image.tagName, loaded: isImage && image.complete, width, height, transparent });
+      original.call(this, image, x, y);
+    };
+  });
+}
+
+const recordedDragImages = (page: Page) =>
+  page.evaluate(() => (window as unknown as { dragImagesByTest: DragImage[] }).dragImagesByTest);
+
 async function moveOverColumn(page: Page, columnId: string): Promise<void> {
   const body = (await columnById(page, columnId).locator('.kcolumn__body').boundingBox())!;
   await dragTo(page, body.x + body.width / 2, body.y + 40);
@@ -173,6 +210,24 @@ test('REQ-065 T1: Ziehen am Titel wirkt, meldet und lässt sich zurücknehmen wi
   }
   expect(messages[0]).toBe(messages[1]);
 });
+
+// WebKitGTK ends a drag at once when the drag image is empty, for example a canvas outside the document.
+for (const place of ['am Titel', 'an freier Stelle'] as const) {
+  test(`REQ-066 L3: Ziehen ${place} übergibt ein geladenes, durchsichtiges Ziehbild`, async ({ page }) => {
+    await recordDragImages(page);
+    await openBoard(page);
+    const card = cardIn(page, board.source);
+    if (place === 'am Titel') await pressOn(page, card, titleIn(page, board.source));
+    else await pressOnFreeSpot(page, card);
+    await moveOverColumn(page, board.target);
+    await expect(page.locator('.drag-preview')).toBeVisible();
+    await expect(page.locator('.drag-preview')).toContainText(board.todo.title);
+    expect(await recordedDragImages(page)).toEqual([{ tag: 'IMG', loaded: true, width: 1, height: 1, transparent: true }]);
+    await page.mouse.up();
+    await expect(cardIn(page, board.target)).toBeVisible();
+    expect(await storedStatus()).toBe(board.statusB);
+  });
+}
 
 for (const [name, activate] of [
   ['Klick', (_page: Page, title: Locator) => title.click()],

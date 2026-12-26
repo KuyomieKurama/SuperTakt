@@ -182,6 +182,16 @@ export interface KanbanCardProps {
 /** No drag starts on the card's controls. The title is the exception: a click opens the todo, a drag moves the card (REQ-065). */
 const INTERACTIVE = "button:not(.kcard__open), a, summary, input, select, textarea, [role='button']";
 
+/**
+ * Transparent 1x1 drag image: the board draws its own preview (`BoardStage`), because the browser's image cannot be
+ * kept inside the window. WebKitGTK cancels the drag when the image is empty, so it is loaded before the first drag.
+ * Unit tests import this file without a DOM, where `Image` does not exist.
+ */
+const invisibleDragImage = typeof Image === "undefined" ? null : new Image();
+if (invisibleDragImage !== null) {
+  invisibleDragImage.src = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+}
+
 export function KanbanCard({
   card,
   entries,
@@ -234,9 +244,7 @@ export function KanbanCard({
               event.dataTransfer.effectAllowed = "move";
               // Firefox beginnt ohne Nutzdaten kein Ziehen. Die Kennung wird nirgends gelesen.
               event.dataTransfer.setData("text/plain", card.id);
-              // Das Ziehbild des Browsers ragt am Rand aus dem Fenster und lässt sich nicht begrenzen.
-              // Das Board zeichnet deshalb eine eigene Vorschau (`BoardStage`).
-              event.dataTransfer.setDragImage(document.createElement("canvas"), 0, 0);
+              if (invisibleDragImage !== null) event.dataTransfer.setDragImage(invisibleDragImage, 0, 0);
               onDragStart?.();
             },
             onDragEnd: (event: DragEvent<HTMLElement>) => onDragEnd?.(event),
