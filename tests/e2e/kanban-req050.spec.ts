@@ -37,7 +37,7 @@ async function setup(): Promise<Fixture> {
   await createTimeEntry({ todoId: todo.id, startedAt: '2026-12-01T08:00:00Z', endedAt: '2026-12-01T09:00:00Z' });
   const first = `R50-Sp1-${run}`;
   const second = `R50-Sp2-${run}`;
-  // Zwei Spalten mit derselben Regel: die Karte steht doppelt da, der Stempel zeigt „1 Karten mehrfach“.
+  // Zwei Spalten mit derselben Regel: die Karte steht doppelt da, der Stempel zeigt „1 Karte mehrfach“.
   await createPool({ name: first, placement: 'board', requiredTagIds: [tags[0]!.id] });
   await createPool({ name: second, placement: 'board', requiredTagIds: [tags[0]!.id] });
   return {
@@ -135,12 +135,12 @@ test.describe('REQ-050 V5 — Design-Hinweise', () => {
         await gotoBoard(page);
         await freezeMotion(page);
         const stamp = page.locator('.board__stamp');
-        await expect(stamp).toContainText('Karten mehrfach');
+        await expect(stamp).toContainText('1 Karte mehrfach');
         const lines = await linesOf(stamp);
-        // Die Zahl und ihr Wort stehen immer auf derselben Zeile; ein Umbruch darf nur vor „n Karten mehrfach“ fallen.
-        expect(lines.some((l) => /\d+ Karten mehrfach$/.test(l)), `Zeilen: ${JSON.stringify(lines)}`).toBe(true);
+        // Die Zahl und ihr Wort stehen immer auf derselben Zeile; ein Umbruch darf nur vor „1 Karte mehrfach“ fallen.
+        expect(lines.some((l) => /1 Karte mehrfach$/.test(l)), `Zeilen: ${JSON.stringify(lines)}`).toBe(true);
         expect(lines.some((l) => /·\s*\d+$/.test(l)), `Zeilen: ${JSON.stringify(lines)}`).toBe(false);
-        expect((await stamp.textContent())?.replace(/\s+/g, ' ').trim()).toMatch(/^Stand \d{1,2}:\d{2} · \d+ Karten mehrfach$/);
+        expect((await stamp.textContent())?.replace(/\s+/g, ' ').trim()).toMatch(/^Stand \d{1,2}:\d{2} · 1 Karte mehrfach$/);
       } finally {
         await fx.cleanup();
       }

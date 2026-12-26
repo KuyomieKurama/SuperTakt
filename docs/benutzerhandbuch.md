@@ -141,8 +141,8 @@ den Bildschirm neu berechnet und nicht gespeichert: Ein Todo, das gestern noch �
 zeigt heute von selbst „überfällig", ohne dass irgendjemand etwas angefasst hätte.
 
 Man sieht die Frist an zwei Stellen, ohne das Todo öffnen zu müssen: in der Todo-Liste und auf der
-Kanban-Karte. In der Todo-Liste lässt sich zusätzlich nach der Frist filtern (Überfällig, Heute
-fällig, Später fällig, Ohne Frist) und danach sortieren, welche Frist zuerst oder zuletzt kommt.
+Kanban-Karte. An beiden Stellen lässt sich nach der Frist filtern (Überfällig, Heute fällig, Später
+fällig, Ohne Frist), in der Todo-Liste zusätzlich danach sortieren, welche Frist zuerst oder zuletzt kommt.
 Ein Todo ohne Frist steht dabei in beiden Sortierrichtungen ganz am Ende, statt mit einem
 erfundenen Datum irgendwo mittendrin zu erscheinen.
 
@@ -281,6 +281,11 @@ zum Ablegen"), keines ist („Kein Ablageziel") oder die Ausgangsspalte. Das ste
 nur als Linienform oder Farbe. Auf einer Spalte ohne Ablage-Aktion oder auf der Ausgangsspalte
 ändert Loslassen nichts. Eine Spalte, die kein Ablageziel ist, meldet das nach dem Loslassen.
 
+**Mitlaufen beim Ziehen.** Halten Sie die Karte nahe an den linken oder rechten Rand des Boards, läuft
+das Board in diese Richtung mit, umso schneller, je näher Sie am Rand sind. In einer langen Spalte gilt
+dasselbe am oberen und unteren Rand. So erreichen Sie in einem Zug auch eine Spalte, die anfangs nicht zu
+sehen ist. Das Board hält an, sobald Sie den Rand verlassen, loslassen oder Esc drücken.
+
 **Ohne Ziehen:** Im Kartenmenü gibt es „Verschieben nach …" mit allen Spalten, die eine
 Ablage-Aktion haben. Nichts ist vorgewählt. Das Ergebnis ist dasselbe wie beim Ziehen.
 
@@ -301,6 +306,43 @@ laufenden Timer.
 darauf hin („Gespeichert. Aber …") — zum Beispiel, wenn die Regel ein Tag verlangt, das die
 Aktion nicht setzt. Speichern ist trotzdem möglich; Karten, die hierher gezogen werden, werden dann
 abgelehnt.
+
+### Viele Spalten im Blick behalten
+
+**Einklappen.** Der Pfeil im Spaltenkopf klappt eine Spalte auf einen schmalen Streifen mit Name und Anzahl
+ein; ein Klick auf den Streifen klappt sie wieder aus. Mit der Tastatur geht beides mit Enter oder
+Leertaste. Takt merkt sich das auch über einen Neustart. Eine eingeklappte Spalte mit Ablage-Aktion bleibt
+ein Ablageziel.
+
+**Weitere Spalten am Rand.** Liegen links oder rechts Spalten außerhalb des sichtbaren Bereichs, stehen dort
+ein Pfeil und ihre Anzahl. Ein Klick darauf zeigt die nächsten Spalten.
+
+### Karten suchen und filtern
+
+Über dem Board suchen Sie nach Titel oder Call-Nummer und filtern nach Tags, Frist und Priorität. Wählen Sie mehrere Tags,
+muss eine Karte alle davon tragen. „Erledigte einblenden“ nimmt erledigte Todos dazu. Die Filter gelten für
+alle Karten einer Spalte, auch für die noch nicht geladenen, und die Anzahl im Spaltenkopf zählt nur die
+Treffer. Gesetzte Filter stehen unter der Leiste und lassen sich einzeln oder alle zusammen entfernen. Passt
+in einer Spalte keine Karte, steht das dort. Die Filter gelten, solange das Board offen ist.
+
+### Ein Todo direkt in einer Spalte anlegen
+
+Das Pluszeichen im Spaltenkopf öffnet die Schnelleingabe: Titel eingeben, Enter, fertig. Das Feld bleibt für
+das nächste Todo offen; Esc schließt es. Ein angefangener Titel steht beim nächsten Öffnen wieder da, solange
+Sie auf dem Board bleiben.
+
+Unter dem Feld steht, womit das Todo angelegt wird: die Tags und der Status, die die Regel der Spalte
+eindeutig verlangt. Verlangt sie mindestens eines von mehreren Tags, ist das erste vorausgewählt, und Sie
+können wechseln. „Im Formular ergänzen“ öffnet das vollständige Formular mit Titel, Tags und Status.
+
+Erscheint das neue Todo nicht in der Spalte, etwa weil die Regel inzwischen geändert wurde, oder blendet ein Filter es aus, sagt Takt das und bietet „Todo
+öffnen“ an. Schlägt das Anlegen fehl, bleibt der Titel stehen.
+
+Lässt sich aus der Regel nichts Eindeutiges ableiten, gibt es keine Schnelleingabe, zum Beispiel wenn sie nur
+Ordner oder nur Ausschlüsse nennt oder nur erledigte Todos zeigt. Es gibt sie auch nicht, wenn das neue Todo
+gar nicht in die Spalte käme: weil eines seiner Tags oder eines Ihrer Standard-Tags dort ausgeschlossen ist
+oder weil der Standardstatus nicht zu den verlangten Status gehört. Nennt eine solche Regel einzelne Tags,
+öffnet das Pluszeichen wie bisher das Formular.
 
 ### Prioritätsfarbe
 

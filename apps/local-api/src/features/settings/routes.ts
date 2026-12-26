@@ -50,6 +50,8 @@ const settingsSchema = z.object({
   versionCheckEnabled: z.boolean().optional(),
   /** A-28.2 — language of the main interface. */
   uiLanguage: z.enum(UI_LANGUAGES).optional(),
+  /** A-27.16 — eingeklappte Kanban-Spalten; ersetzt die ganze Liste. */
+  collapsedColumnIds: z.array(idSchema).max(500).optional(),
 });
 
 const defaultTagsSchema = z.object({ tagIds: z.array(idSchema).max(100) });
@@ -102,6 +104,7 @@ export function createSettingsRoutes(context: AppContext): Hono<TaktEnv> {
         : { skippedVersion: parsed.data.skippedVersion ?? null }),
       ...(parsed.data.versionCheckEnabled === undefined ? {} : { versionCheckEnabled: parsed.data.versionCheckEnabled }),
       ...(parsed.data.uiLanguage === undefined ? {} : { uiLanguage: parsed.data.uiLanguage }),
+      ...(parsed.data.collapsedColumnIds === undefined ? {} : { collapsedColumnIds: parsed.data.collapsedColumnIds }),
     });
     return result.ok ? data(c, result.value) : fail(c, result.error);
   });

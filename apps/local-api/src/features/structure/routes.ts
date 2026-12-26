@@ -45,13 +45,13 @@ import {
   updateTag,
 } from './structure.ts';
 import { data, fail, failValidation } from '../../http/problem.ts';
+import { readCardFilter } from '../todos/filter.ts';
 import {
   colorSchema,
   tagColorSchema,
   idSchema,
   nameSchema,
   patchOf,
-  commaSeparatedIds,
   readFlag,
   readJson,
   readPagination,
@@ -469,14 +469,14 @@ export function createStructureRoutes(context: AppContext): {
    * dessen „Erledigt" ein Timerstart aufgehoben hat, ohne Zutun wieder hier.
    */
   pools.get('/:poolId/todos', async (c) => {
-    const priorityIds = commaSeparatedIds.optional().safeParse(c.req.query("priorityId"));
-    if (!priorityIds.success) return failValidation(c, toFieldErrors(priorityIds.error));
+    const cards = readCardFilter(context, c.req.query());
+    if (!cards.success) return failValidation(c, toFieldErrors(cards.error));
     const result = await listPoolMembers(
       context,
       c.req.param('poolId') as PoolId,
       readFlag(c.req.query('includeCompleted')),
       readPagination(c.req.query()),
-      { ...(priorityIds.data ? { priorityIds: priorityIds.data } : {}), withoutPriority: readFlag(c.req.query("withoutPriority")), sortByPriority: readFlag(c.req.query("sortByPriority")) },
+      cards.filter,
     );
     return result.ok ? data(c, result.value) : fail(c, result.error);
   });

@@ -50,6 +50,8 @@ export interface AppSettings {
   /** `false`: no version request and no outgoing connection, not even at start (A-28.1). */
   readonly versionCheckEnabled: boolean;
   readonly uiLanguage: UiLanguage;
+  /** Eingeklappte Kanban-Spalten (A-27.16). Unbekannte Kennungen sind wirkungslos. */
+  readonly collapsedColumnIds: readonly string[];
   readonly updatedAt: Timestamp;
 }
 
@@ -71,6 +73,8 @@ export interface AppSettingsUpdate {
   readonly skippedVersion?: string | null;
   readonly versionCheckEnabled?: boolean;
   readonly uiLanguage?: UiLanguage;
+  /** Ersetzt die ganze Liste. */
+  readonly collapsedColumnIds?: readonly string[];
   readonly now: Timestamp;
 }
 

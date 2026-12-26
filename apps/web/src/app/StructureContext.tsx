@@ -162,7 +162,8 @@ export function StructureProvider({ children }: { readonly children: ReactNode }
       tagTree,
       pools,
       rules,
-      settings: view.settings,
+      // Services older than REQ-062 do not send this field.
+      settings: { ...view.settings, collapsedColumnIds: view.settings.collapsedColumnIds ?? [] },
       exportDirectoryState: view.exportDirectoryState,
       // Ältere Dienststände liefern das Feld nicht; dann ist die Liste leer,
       // und die Oberfläche sagt ohnehin nur „nichts belegt".

@@ -15,7 +15,7 @@ import type {
   Todo,
   TodoId,
 } from '@takt/domain';
-import { CALL_NUMBER_MAX_LENGTH, DUE_STATES, TODO_TAG_IDS_MAX, TODO_TAG_NAMES_MAX, isDueState } from '@takt/domain';
+import { CALL_NUMBER_MAX_LENGTH, TODO_TAG_IDS_MAX, TODO_TAG_NAMES_MAX } from '@takt/domain';
 
 import type { AppContext } from '../../context.ts';
 import {
@@ -57,6 +57,7 @@ import {
 } from '../../http/input.ts';
 import type { TaktEnv } from '../../http/guards.ts';
 import { dropTodoOnPool, undoTodoDrop } from './drop.ts';
+import { dueStateListSchema } from './filter.ts';
 
 const createSchema = z.object({
   title: titleSchema,
@@ -211,35 +212,6 @@ const idListSchema = z.object({
   tagId: commaSeparatedIds.optional(),
   poolId: commaSeparatedIds.optional(),
 });
-
-/**
- * `?dueState=overdue,due_today` — nach der Frist filtern (A-19.20).
- *
- * **Anzeige, keine Achse** (E-074 Punkt 1): Dieser Parameter ordnet eine
- * Liste, er ordnet kein Todo einem Pool zu. Es gibt bewußt keinen
- * entsprechenden Term in `pool_rule` und keine Feldquelle im Vorlageneditor.
- *
- * Die vier Werte kommen aus `DUE_STATES` in der Domäne und werden **wörtlich**
- * verglichen (`isDueState`), ohne Normalisierung. Ein unbekannter Wert ist ein
- * `422` mit Feldangabe und nicht ein stillschweigend übergangener Filter — ein
- * Filter, der nicht greift, sieht aus wie eine Liste ohne Treffer, und der
- * Aufrufer sucht den Fehler bei seinen Daten.
- *
- * Kommagetrennt und als **Vereinigung** wirkend: „überfällig oder heute
- * fällig" ist die Frage, die jemand stellt. Der Schnitt wäre immer leer, weil
- * die vier Zustände einander ausschließen.
- *
- * Die Obergrenze ist die Zahl der Zustände selbst — mehr als vier gibt es
- * nicht, und `DUE_STATES.length` steht hier, damit ein fünfter sie mitnimmt,
- * statt an einer Ziffer aufzulaufen (T-128, E-063 Punkt 4).
- */
-const dueStateListSchema = z.preprocess(
-  (value) => (typeof value === 'string' ? value.split(',') : value),
-  z
-    .array(z.string().refine((entry) => isDueState(entry), { message: 'Unbekannter Fristzustand.' }))
-    .min(1)
-    .max(DUE_STATES.length),
-);
 
 /**
  * `?sortByDueDate=asc|desc` — nach der Frist sortieren (A-19.20).

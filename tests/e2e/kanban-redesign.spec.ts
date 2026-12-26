@@ -150,7 +150,7 @@ test.describe('REQ-045 — Kanban-Redesign', () => {
     }
   });
 
-  test('K5/K6 Spalte 300–340 px, Abstand 16 px; Karte: Radius 10 px, Priorität-Balken 4 px über die volle Höhe', async ({ page }) => {
+  test('K5/K6 Spalte 236–260 px, Abstand 12 px (A-27.16); Karte: Radius 10 px, Priorität-Balken 4 px über die volle Höhe', async ({ page }) => {
     const fx = await setup();
     try {
       await page.setViewportSize({ width: 1600, height: 800 });
@@ -163,9 +163,9 @@ test.describe('REQ-045 — Kanban-Redesign', () => {
         const box = await columns.nth(index).boundingBox();
         expect(box).not.toBeNull();
         expect(count).toBeGreaterThan(1);
-        expect(box!.width).toBeGreaterThanOrEqual(299.5);
-        expect(box!.width).toBeLessThanOrEqual(340.5);
-        if (previousRight !== null) expect(Math.abs(box!.x - previousRight - 16)).toBeLessThanOrEqual(1);
+        expect(box!.width).toBeGreaterThanOrEqual(235.5);
+        expect(box!.width).toBeLessThanOrEqual(260.5);
+        if (previousRight !== null) expect(Math.abs(box!.x - previousRight - 12)).toBeLessThanOrEqual(1);
         previousRight = box!.x + box!.width;
       }
       const style = await card.evaluate((el) => {
@@ -388,7 +388,8 @@ test.describe('REQ-045 — Kanban-Redesign', () => {
         }
         if (width <= 1120 && width >= 320) {
           const box = await page.locator('.board .kcolumn').first().boundingBox();
-          expect(Math.abs(box!.width - Math.min(width * 0.85, 340))).toBeLessThanOrEqual(1.5);
+          // A-27.16: Auch schmale Fenster bekommen das Maß der mehrspaltigen Boards, hier die Untergrenze.
+          expect(Math.abs(box!.width - 236)).toBeLessThanOrEqual(1.5);
         }
       } finally {
         await fx.cleanup();
@@ -490,7 +491,7 @@ test.describe('REQ-045 — Kanban-Redesign', () => {
   });
 
   for (const [width, height] of [[1280, 660], [1366, 768]] as const) {
-    test(`M1/S4 ${width}×${height}: mit „n Karten mehrfach“ bleibt die Filterleiste ≤ 48 px hoch, Felder und Texte ungekürzt`, async ({ page }) => {
+    test(`M1/S4 ${width}×${height}: mit „n Karten mehrfach“ bleiben die Filterfelder in einer Zeile und die Statuszeile ≤ 28 px, Texte ungekürzt`, async ({ page }) => {
       const fx = await setup();
       // S4: ein Name, der länger ist als die Mindestbreite des Feldes (9,5 rem) trägt, ohne die Leiste zu verlängern;
       // bei 1366 px zusätzlich ein Name über der Höchstbreite (15 rem), der erst dort gekürzt wird.
@@ -511,10 +512,12 @@ test.describe('REQ-045 — Kanban-Redesign', () => {
           const rect = (el: Element) => el.getBoundingClientRect();
           const fields = Array.from(bar.querySelectorAll('.board__filter-fields > .field'));
           const stampEl = bar.querySelector('.board__stamp');
-          const trigger = bar.querySelector('.board__filter-fields > .field .select__trigger');
-          const value = bar.querySelector('.board__filter-fields > .field .select__value');
+          const trigger = bar.querySelector('.board__priority .select__trigger');
+          const value = bar.querySelector('.board__priority .select__value');
           return {
-            barHeight: rect(bar).height,
+            // A-27.16: Suche, Tags und Frist kamen dazu; Stempel und Knöpfe stehen deshalb in einer eigenen Zeile.
+            fieldsHeight: rect(bar.querySelector('.board__filter-fields')!).height,
+            statusHeight: rect(bar.querySelector('.board__filter-status')!).height,
             fieldHeights: fields.map((field) => rect(field).height),
             stampClipped: stampEl === null ? false : stampEl.scrollWidth > stampEl.clientWidth + 1,
             triggerWidth: trigger === null ? 0 : rect(trigger).width,
@@ -525,11 +528,12 @@ test.describe('REQ-045 — Kanban-Redesign', () => {
         const choose = async (name: string) => {
           await filters.getByRole('combobox', { name: 'Priorität', exact: true }).click();
           await page.getByRole('option', { name: new RegExp(`^${name}`) }).click();
-          await expect(filters.locator('.board__filter-fields > .field .select__value').first()).toContainText(name);
+          await expect(filters.locator('.board__priority .select__value').first()).toContainText(name);
         };
 
         let m = await measure();
-        expect(m.barHeight, 'Leistenhöhe mit Mehrfachkarten').toBeLessThanOrEqual(48);
+        expect(m.fieldsHeight, 'Leistenhöhe mit Mehrfachkarten').toBeLessThanOrEqual(48);
+        expect(m.statusHeight, 'Statuszeile').toBeLessThanOrEqual(28);
         for (const h of m.fieldHeights) expect(h, 'Feld nicht umgebrochen').toBeLessThanOrEqual(40);
         expect(m.stampClipped, 'Stempeltext gekürzt').toBe(false);
         expect(m.valueClipped, 'Prioritätswert gekürzt').toBe(false);
@@ -540,7 +544,8 @@ test.describe('REQ-045 — Kanban-Redesign', () => {
         m = await measure();
         expect(m.valueClipped, 'Prioritätsname gekürzt').toBe(false);
         expect(m.triggerWidth, 'Feld wächst mit dem Namen').toBeGreaterThan(emptyWidth);
-        expect(m.barHeight, 'Leistenhöhe nach Prioritätswahl').toBeLessThanOrEqual(48);
+        expect(m.fieldsHeight, 'Leistenhöhe nach Prioritätswahl').toBeLessThanOrEqual(48);
+        expect(m.statusHeight, 'Statuszeile').toBeLessThanOrEqual(28);
         expect(m.stampClipped).toBe(false);
 
         if (width >= 1366) {
@@ -548,7 +553,8 @@ test.describe('REQ-045 — Kanban-Redesign', () => {
           m = await measure();
           expect(m.triggerWidth, 'Höchstbreite 15 rem').toBeLessThanOrEqual(15 * m.rem + 1);
           expect(m.triggerWidth, 'Höchstbreite wird ausgenutzt').toBeGreaterThanOrEqual(15 * m.rem - 1);
-          expect(m.barHeight, 'Leistenhöhe mit Höchstbreite').toBeLessThanOrEqual(48);
+          expect(m.fieldsHeight, 'Leistenhöhe mit Höchstbreite').toBeLessThanOrEqual(48);
+          expect(m.statusHeight, 'Statuszeile').toBeLessThanOrEqual(28);
         }
       } finally {
         await fx.cleanup();

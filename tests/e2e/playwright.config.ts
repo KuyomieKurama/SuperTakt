@@ -49,6 +49,7 @@ export default defineConfig({
     'outlook-certificate.spec.ts',
     'version-check-live.spec.ts',
     'attachment-persistence-live.spec.ts',
+    'kanban-collapse-restart.spec.ts',
     'timer-stop-announcement.spec.ts',
   ],
 
