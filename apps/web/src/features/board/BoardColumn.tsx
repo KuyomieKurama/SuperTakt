@@ -1,4 +1,4 @@
-import type { DragEvent } from "react";
+import type { DragEvent, ReactNode } from "react";
 import { EMPTY_SUMMARY } from "../../app/exportSummary";
 import { navigate } from "../../app/router";
 import { useStructure } from "../../app/StructureContext";
@@ -49,13 +49,13 @@ import { boardTexts } from "./texts";
 interface BoardColumnProps {
   readonly priorities?: readonly { id: string; name: string; weight: number; color?: PriorityColor }[];
   /**
-   * A priority filter is active (A-27.3). An empty column then does not mean "no todo meets
-   * the rule" — the filter may hide them — and the empty state says so (E-133 point 4).
+   * Gesetzt, solange ein Filter wirkt (A-27.3, A-27.16). Eine leere Spalte heißt dann nicht „kein
+   * Todo erfüllt die Regel“; der Leerzustand sagt das und bietet das Zurücksetzen an.
    */
-  readonly priorityFiltered?: boolean;
-  /** Clears the priority filter; offered by the filtered empty state. */
-  readonly onClearPriorityFilter?: () => void;
+  readonly onResetFilters?: () => void;
   readonly view: BoardColumnView;
+  readonly collapsed: boolean;
+  readonly onToggleCollapsed: () => void;
   /**
    * Spaltenname je Kennung — **fremder Text** (O-AT, T-133). Bis dahin
    * `ReadonlyMap<Id, string>`: Die Namen fielen beim Eintritt in die Karte aus
@@ -74,6 +74,8 @@ interface BoardColumnProps {
   readonly entries: readonly MenuEntry[];
   readonly onEditRule: () => void;
   readonly onAdd: () => void;
+  /** Schnelleingabe (A-27.16); fehlt sie, öffnet das Pluszeichen wie bisher das Formular. */
+  readonly quickAdd?: { readonly open: boolean; readonly content: ReactNode };
   readonly onOpenTodo: (todo: Todo) => void;
   readonly onEditTodo: (todo: Todo) => void;
   readonly onToggleDone: (todo: Todo) => void;
@@ -100,9 +102,10 @@ interface BoardColumnProps {
 
 export function BoardColumn({
   priorities = [],
-  priorityFiltered = false,
-  onClearPriorityFilter,
+  onResetFilters,
   view,
+  collapsed,
+  onToggleCollapsed,
   columnName,
   appearances,
   summaries,
@@ -112,6 +115,7 @@ export function BoardColumn({
   entries,
   onEditRule,
   onAdd,
+  quickAdd,
   onOpenTodo,
   onEditTodo,
   onToggleDone,
@@ -185,7 +189,11 @@ export function BoardColumn({
       {...(isTarget ? { dropSummary: boardTexts().dropSummary(describeDropAction(column.dropAction, dropNames)) } : {})}
       {...(dropState === undefined ? {} : { drop: dropState })}
       columnId={column.id}
-      {...(seedTagIds.length === 0
+      collapsed={collapsed}
+      onToggleCollapsed={onToggleCollapsed}
+      {...(quickAdd !== undefined
+        ? { onAdd, quickAdd, addLabel: boardTexts().quickAddOpen(quotedName(column.name)) }
+        : seedTagIds.length === 0
         ? {}
         : {
             onAdd,
@@ -197,7 +205,7 @@ export function BoardColumn({
           reach={reach}
           onEditRule={onEditRule}
           onOpenTags={() => navigate("settings", undefined, { bereich: "tags" })}
-          {...(priorityFiltered && onClearPriorityFilter !== undefined ? { onClearPriorityFilter } : {})}
+          {...(onResetFilters === undefined ? {} : { onResetFilters })}
         />
       ) : (
         view.todos.map((todo) => {
@@ -293,12 +301,12 @@ export function BoardColumnEmpty({
   reach,
   onEditRule,
   onOpenTags,
-  onClearPriorityFilter,
+  onResetFilters,
 }: {
   readonly reach: RuleReach;
   readonly onEditRule: () => void;
-  /** Set while a priority filter is active: the empty column is then the filter's doing. */
-  readonly onClearPriorityFilter?: () => void;
+  /** Gesetzt, solange ein Filter wirkt: Dann ist die Spalte seinetwegen leer. */
+  readonly onResetFilters?: () => void;
   /**
    * Zu den Tags — der Ort, an dem der leere Ordner gefüllt wird. Freiwillig,
    * weil die Musterseite keine Navigation hat.
@@ -348,7 +356,7 @@ export function BoardColumnEmpty({
     );
   }
 
-  if (onClearPriorityFilter !== undefined) {
+  if (onResetFilters !== undefined) {
     return (
       <EmptyState
         compact
@@ -356,8 +364,8 @@ export function BoardColumnEmpty({
         title={text.filteredTitle}
         description={text.filteredBody}
         action={
-          <Button size="sm" variant="secondary" onClick={onClearPriorityFilter}>
-            {text.showAllPriorities}
+          <Button size="sm" variant="secondary" onClick={onResetFilters}>
+            {text.resetFilters}
           </Button>
         }
       />

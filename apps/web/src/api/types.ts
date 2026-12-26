@@ -803,6 +803,8 @@ export interface AppSettings {
   readonly versionCheckEnabled: boolean;
   /** A-28.2: language of the main UI, stored in the Bestand. */
   readonly uiLanguage: UiLanguage;
+  /** Eingeklappte Kanban-Spalten (A-27.16). */
+  readonly collapsedColumnIds: readonly Id[];
   /**
    * Die übersprungene Fassung der Versionsprüfung (A-18.10, R-20). `null`
    * heißt: nichts übersprungen.
@@ -836,6 +838,7 @@ export interface AppSettingsUpdate {
   readonly idleThresholdMinutes?: number;
   readonly versionCheckEnabled?: boolean;
   readonly uiLanguage?: UiLanguage;
+  readonly collapsedColumnIds?: readonly Id[];
   /**
    * `null` setzt „nichts übersprungen" zurück, ein Wert überspringt genau
    * diese eine Fassung — nicht die Prüfung (E-064 Punkt 5).

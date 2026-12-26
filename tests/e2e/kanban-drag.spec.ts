@@ -156,6 +156,95 @@ test.describe('D2/D5 — mit der Maus auf eine Spalte mit Ablage-Aktion ziehen',
       await deleteTodoStatus(statusB.id).catch(() => undefined);
     }
   });
+
+  /*
+   * Beim Loslassen ohne Ablage meldet Chromium erst `dragleave`, dann `dragend`. Unter Last lagen über
+   * 30 ms dazwischen; das Board hatte dann schon neu gezeichnet und die überfahrene Spalte vergessen
+   * (REQ-062 R3). Der Fall erzwingt diesen Abstand: `dragend` kommt erst nach dem nächsten Bild an.
+   */
+  test('Loslassen ohne Ablageziel wird auch gemeldet, wenn das Board vor `dragend` neu zeichnet; neben den Spalten nicht', async ({ page }) => {
+    const run = Date.now();
+    const statusA = await createStatus(`E2E-Drag-SA-${run}`);
+    const statusB = await createStatus(`E2E-Drag-SB-${run}`);
+    const source = `E2E-Drag-SQuelle-${run}`;
+    const noTarget = `E2E-Drag-SKeine-${run}`;
+    const other = `E2E-Drag-SAndere-${run}`;
+    const todo = await createTodo({ title: `E2E-DRAG-S-${run}`, statusId: statusA.id });
+    await page.addInitScript(() => {
+      window.addEventListener('dragend', (event) => {
+        if (!event.isTrusted) return;
+        event.stopImmediatePropagation();
+        const { target, clientX, clientY } = event;
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          target?.dispatchEvent(new DragEvent('dragend', { bubbles: true, clientX, clientY, dataTransfer: new DataTransfer() }));
+        }));
+      }, true);
+    });
+    try {
+      await createPool({ name: source, placement: 'board', statusIds: [statusA.id] });
+      await createPool({ name: noTarget, placement: 'board', statusIds: [statusB.id] });
+      await createPool({ name: other, placement: 'board', statusIds: [statusB.id], dropAction: { statusId: statusB.id } });
+      await gotoBoard(page);
+
+      // Über die Spalte hinweg und neben den Spalten losgelassen: kein Ziel, keine Meldung.
+      await dragCard(page, todo.title, source, noTarget, async () => {
+        await expect(page.locator('.board')).toHaveClass(/board--dragging/);
+        const heading = (await page.getByRole('heading', { name: 'Kanban', exact: true }).boundingBox())!;
+        await page.mouse.move(heading.x + 5, heading.y + 5, { steps: 5 });
+      });
+      await expect(page.locator('.board')).not.toHaveClass(/board--dragging/);
+      await expect(page.locator('.toast')).toHaveCount(0);
+
+      await dragCard(page, todo.title, source, noTarget);
+      await expect(page.locator('.board')).not.toHaveClass(/board--dragging/);
+      await expect(page.locator('.toast')).toContainText('Kein Ablageziel');
+      expect((await loadTodoDetail(todo.id)).todo.statusId).toBe(statusA.id);
+    } finally {
+      for (const name of [source, noTarget, other]) await deletePoolByName(name).catch(() => undefined);
+      await deleteTodo(todo.id).catch(() => undefined);
+      await deleteTodoStatus(statusA.id).catch(() => undefined);
+      await deleteTodoStatus(statusB.id).catch(() => undefined);
+    }
+  });
+
+  for (const [kind, extra] of [['kurzem', ''], ['langem', ' wartet auf Rückmeldung der Fachabteilung und Freigabe']] as const) {
+    test(`Das Ablageband einer leeren Spalte zeigt seinen Text ganz, mit ${kind} Statusnamen`, async ({ page }) => {
+      const run = Date.now();
+      const statusA = await createStatus(`E2E-Drag-BA-${run}`);
+      const statusB = await createStatus(`B-${run}${extra}`);
+      const source = `E2E-Drag-BQuelle-${run}`;
+      const empty = `E2E-Drag-BLeer-${run}`;
+      const todo = await createTodo({ title: `E2E-DRAG-B-${run}`, statusId: statusA.id });
+      await page.setViewportSize({ width: 1280, height: 720 });
+      try {
+        await createPool({ name: source, placement: 'board', statusIds: [statusA.id] });
+        await createPool({ name: empty, placement: 'board', statusIds: [statusB.id], dropAction: { statusId: statusB.id } });
+        await gotoBoard(page);
+        await dragCard(page, todo.title, source, empty, async () => {
+          const column = boardColumn(page, empty);
+          await expect(column).toHaveClass(/kcolumn--drop-over/);
+          await expect(column.locator('.kcolumn__drop-what')).toContainText(statusB.name);
+          const cut = await column.locator('.kcolumn__drop').evaluate((band) => {
+            const range = document.createRange();
+            range.selectNodeContents(band);
+            const [text, box, frame] = [range, band, band.closest('.kcolumn')!].map((part) => part.getBoundingClientRect());
+            return {
+              oben: Math.max(0, Math.round(box!.top - text!.top)),
+              unten: Math.max(0, Math.round(text!.bottom - box!.bottom)),
+              bandUnterSpalte: Math.max(0, Math.round(box!.bottom - frame!.bottom)),
+            };
+          });
+          expect(cut).toEqual({ oben: 0, unten: 0, bandUnterSpalte: 0 });
+          await page.keyboard.press('Escape');
+        });
+      } finally {
+        for (const name of [source, empty]) await deletePoolByName(name).catch(() => undefined);
+        await deleteTodo(todo.id).catch(() => undefined);
+        await deleteTodoStatus(statusA.id).catch(() => undefined);
+        await deleteTodoStatus(statusB.id).catch(() => undefined);
+      }
+    });
+  }
 });
 
 test.describe('D4 — der Dienst prüft vor dem Schreiben und schreibt alles oder nichts', () => {

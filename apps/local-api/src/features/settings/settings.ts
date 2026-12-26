@@ -167,6 +167,7 @@ export interface SettingsUpdate {
   readonly skippedVersion?: string | null;
   readonly versionCheckEnabled?: boolean;
   readonly uiLanguage?: UiLanguage;
+  readonly collapsedColumnIds?: readonly string[];
 }
 
 /**

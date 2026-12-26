@@ -96,7 +96,7 @@ const TABLES: Readonly<Record<DataArchiveTable, TableDefinition>> = Object.freez
    * veralteten Zeitpunkten gehört an die Stelle, die sie schreibt, nicht an
    * die, die sie abzieht.
    */
-  app_setting: { columns: ['id', 'export_directory', 'active_export_template_id', 'rounding_mode', 'locale', 'theme', 'updated_at', 'skipped_version', 'design_theme', 'density', 'motion_intensity', 'prompt_on_timer_stop', 'idle_detection_enabled', 'idle_threshold_minutes', 'idle_keep_timer_running', 'last_version_check_at', 'version_check_enabled', 'ui_language'], orderBy: 'id' },
+  app_setting: { columns: ['id', 'export_directory', 'active_export_template_id', 'rounding_mode', 'locale', 'theme', 'updated_at', 'skipped_version', 'design_theme', 'density', 'motion_intensity', 'prompt_on_timer_stop', 'idle_detection_enabled', 'idle_threshold_minutes', 'idle_keep_timer_running', 'last_version_check_at', 'version_check_enabled', 'ui_language', 'collapsed_column_ids'], orderBy: 'id' },
 });
 
 const INSERT_ORDER: readonly DataArchiveTable[] = [

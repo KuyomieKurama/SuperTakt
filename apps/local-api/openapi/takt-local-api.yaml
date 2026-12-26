@@ -1581,6 +1581,9 @@ paths:
           in: query
           description: Höchste Gewichtung zuerst, ohne Priorität zuletzt; dieselbe Option beim Weiterblättern verwenden.
           schema: { type: boolean, default: false }
+        - { $ref: '#/components/parameters/CardSearch' }
+        - { $ref: '#/components/parameters/CardTagId' }
+        - { $ref: '#/components/parameters/CardDueState' }
       responses:
         '200':
           description: Mitglieder des Pools.
@@ -1601,6 +1604,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/OriginRejected' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
   # ---------------------------------------------------------------------------
   /board:
@@ -1648,6 +1652,9 @@ paths:
           in: query
           description: Höchste Gewichtung zuerst, ohne Priorität zuletzt; dieselbe Option beim Weiterblättern verwenden.
           schema: { type: boolean, default: false }
+        - { $ref: '#/components/parameters/CardSearch' }
+        - { $ref: '#/components/parameters/CardTagId' }
+        - { $ref: '#/components/parameters/CardDueState' }
         - { $ref: '#/components/parameters/Limit' }
         - name: includeCompleted
           in: query
@@ -1670,6 +1677,7 @@ paths:
         '400': { $ref: '#/components/responses/TokenInUrl' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/OriginRejected' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
   # ---------------------------------------------------------------------------
   /priorities:
@@ -4685,6 +4693,11 @@ paths:
                     A-28.2. Language of the main interface. Add-in and service
                     messages stay German; the export file is never affected
                     (E-123 point 4).
+                collapsedColumnIds:
+                  type: array
+                  maxItems: 500
+                  items: { $ref: '#/components/schemas/Id' }
+                  description: A-27.16. Eingeklappte Kanban-Spalten. Ersetzt die ganze Liste.
                 skippedVersion:
                   oneOf:
                     - type: string
@@ -5389,6 +5402,32 @@ components:
       in: query
       description: Freitextsuche (A-13.7).
       schema: { type: string, maxLength: 256 }
+    CardSearch:
+      name: search
+      in: query
+      description: |
+        Text in Titel oder Call-Nummer (A-27.16). Wirkt vor Zählung und Seitenbegrenzung; beim
+        Weiterblättern denselben Wert verwenden.
+      schema: { type: string, maxLength: 256 }
+    CardTagId:
+      name: tagId
+      in: query
+      description: Tagkennungen, durch Komma getrennt. Eine Karte muss **alle** tragen (A-27.16).
+      schema: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/Id' } }
+      style: form
+      explode: false
+    CardDueState:
+      name: dueState
+      in: query
+      description: |
+        Fristzustände, durch Komma getrennt; mehrere wirken als Vereinigung, wie bei `GET /todos`.
+        Ein unbekannter Wert ist ein `422`.
+      schema:
+        type: array
+        maxItems: 4
+        items: { type: string, enum: [overdue, due_today, due_later, no_due_date] }
+      style: form
+      explode: false
     Cursor:
       name: cursor
       in: query
@@ -5667,10 +5706,11 @@ components:
         format: { type: string, const: de.supertakt.data-archive }
         schemaVersion:
           type: integer
-          const: 16
+          const: 17
           description: |
             Version 16 (REQ-041, A-6.10) allows `todo_id: null` in `time_entry`
-            and `timer_idle` (time without a todo); versions 1 to 16 are read.
+            and `timer_idle` (time without a todo); versions 1 to 17 are read.
+            Version 17 (REQ-062, A-27.16) adds `collapsed_column_ids` to `app_setting`.
             Always written as the current version; the lines below describe
             the versions up to 12. Version 6 is
             the first with `data.files`; version 11 adds `version_check_enabled`
@@ -7204,7 +7244,7 @@ components:
         Eine Spalte mit ihrer ersten Seite. `column` ist ein vollständiger
         `Pool` — mit seiner Regel, damit die Oberfläche sagen kann, **warum**
         eine Karte hier steht, ohne sie nachzuladen.
-      required: [column, todos, nextCursor, total]
+      required: [column, todos, nextCursor, total, quickAdd]
       properties:
         column: { $ref: '#/components/schemas/PoolWithResolution' }
         todos:
@@ -7219,6 +7259,32 @@ components:
           type: integer
           minimum: 0
           description: Alle Mitglieder der Spalte, nicht nur die geladenen.
+        quickAdd:
+          oneOf: [{ $ref: '#/components/schemas/BoardQuickAdd' }, { type: 'null' }]
+          description: |
+            Womit die Schnelleingabe in dieser Spalte anlegt (A-27.16). `null`:
+            Aus der Regel ist nichts ableitbar, oder das Todo käme mit den
+            Standardtags und dem Standardstatus nicht in die Spalte.
+
+    BoardQuickAdd:
+      type: object
+      description: |
+        Angaben für `POST /todos`. Standardtags und, bei `statusId: null`, der
+        Standardstatus sind geprüft, aber nicht aufgeführt.
+      required: [tagIds, choices, statusId]
+      properties:
+        tagIds:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+          description: Diese Tags werden immer gesetzt.
+        choices:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+          description: |
+            Bei „mindestens eines“: eines dieser Tags kommt dazu. Leer, wenn es
+            nichts zu wählen gibt.
+        statusId:
+          oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
 
     BoardAppearance:
       type: object
@@ -8489,7 +8555,7 @@ components:
       description: |
         Das Add-in-Token ist bewusst nicht Teil dieses Objekts (E-009, R-09).
       required:
-        [exportDirectory, activeExportTemplateId, roundingMode, locale, theme, designTheme, density, motionIntensity, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, skippedVersion, versionCheckEnabled, uiLanguage, updatedAt]
+        [exportDirectory, activeExportTemplateId, roundingMode, locale, theme, designTheme, density, motionIntensity, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, skippedVersion, versionCheckEnabled, uiLanguage, collapsedColumnIds, updatedAt]
       properties:
         exportDirectory:
           oneOf: [{ type: string }, { type: 'null' }]
@@ -8512,6 +8578,12 @@ components:
           type: string
           enum: [de, en]
           description: A-28.2 — default `de`. Stored, survives restart and data archive.
+        collapsedColumnIds:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+          description: |
+            A-27.16 — eingeklappte Kanban-Spalten, Vorgabe leer. Übersteht Neustart und Datenarchiv.
+            Kennungen gelöschter Spalten sind wirkungslos.
         skippedVersion:
           oneOf: [{ $ref: '#/components/schemas/Version' }, { type: 'null' }]
           description: |

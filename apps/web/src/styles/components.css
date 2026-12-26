@@ -1065,6 +1065,7 @@
 
 .kcolumn__head .icon-btn,
 .kcolumn__menu,
+.kcolumn__toggle,
 .kcard__menu {
   width: var(--board-control-size);
   height: var(--board-control-size);
@@ -1073,6 +1074,7 @@
 }
 
 .kcolumn__menu,
+.kcolumn__toggle,
 .kcard__menu {
   display: inline-flex;
   align-items: center;
@@ -1084,6 +1086,7 @@
   cursor: pointer;
 }
 .kcolumn__menu:hover,
+.kcolumn__toggle:hover,
 .kcard__menu:hover {
   background-color: var(--bg-active);
   color: var(--text-primary);

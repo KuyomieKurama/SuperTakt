@@ -1,4 +1,3 @@
-import { Select } from "../../shared/ui/Select";
 import { listPriorities } from "../settings/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage, isServiceError } from "../../api/client";
@@ -11,7 +10,6 @@ import { useRuleLookup, useStructure } from "../../app/StructureContext";
 import { useToasts } from "../../app/ToastContext";
 import { useAsync } from "../../app/useAsync";
 import { useToday } from "../../app/useToday";
-import { FilterToggle } from "../../shared/ui/FilterBar";
 import type { MenuEntry } from "../../shared/ui/Menu";
 import { Button } from "../../shared/ui/Primitives";
 import { quotedName } from "../../lib/foreign";
@@ -20,7 +18,7 @@ import { poolPlacementMessage } from "../../lib/labels";
 import { boardTexts } from "./texts";
 import { doneMovementSentence, withMovement } from "../../lib/movement";
 import { AsyncBoundary } from "../../shared/ui/AsyncBoundary";
-import { ScreenBody, ScreenFrame, runAreaSurface } from "../../shared/ui/ScreenBody";
+import { ScreenBody, ScreenFrame } from "../../shared/ui/ScreenBody";
 import { RefreshHint, ScreenHeader } from "../../shared/ui/ScreenHeader";
 import { PoolFormDialog } from "../structure/PoolFormDialog";
 import { PoolRenameDialog } from "../structure/PoolRenameDialog";
@@ -28,12 +26,18 @@ import { useTimer } from "../timer/TimerContext";
 import { clearTodoDone, markTodoDone } from "../todos/api";
 import { TodoFormDialog } from "../todos/TodoFormDialog";
 import { undoDoneAction } from "../todos/undoDone";
-import { getBoard } from "./api";
+import { getBoard, type BoardColumnView } from "./api";
 import { BoardColumn } from "./BoardColumn";
 import { BoardEmptyState } from "./BoardEmptyState";
+import { BoardFilterBar, focusBoardSearch } from "./BoardFilterBar";
+import { BoardStage } from "./BoardStage";
 import { BoardSetupDialog } from "./BoardSetupDialog";
 import { MoveCardDialog } from "./MoveCardDialog";
+import { useBoardFilters } from "./useBoardFilters";
 import { useCardDrop } from "./useCardDrop";
+import { QuickAdd } from "./QuickAdd";
+import { useCollapsedColumns } from "./useCollapsedColumns";
+import { useQuickAdd } from "./useQuickAdd";
 import { hasDropAction } from "../../lib/dropAction";
 
 /**
@@ -94,6 +98,10 @@ import { hasDropAction } from "../../lib/dropAction";
 /** Karten je Spalte beim ersten Laden. Eine Bildschirmhöhe, nicht mehr. */
 const PAGE_SIZE = 25;
 
+/** Feste Kennung, solange die Prioritäten noch laden. */
+const NO_PRIORITIES: Awaited<ReturnType<typeof listPriorities>> = [];
+const NO_TAGS: readonly Id[] = [];
+
 /**
  * Die ausdrücklich genannten Tags einer Regel.
  *
@@ -105,9 +113,32 @@ function seedTagIds(rule: readonly PoolRuleTerm[]): readonly Id[] {
   return rule.flatMap((term) => (term.kind === "tag" ? [term.tagId] : []));
 }
 
+/** Womit das Formular „Todo anlegen“ aufgeht. */
+interface CreateDraft {
+  readonly title: string;
+  readonly tagIds: readonly Id[];
+  readonly statusId: Id | null;
+  readonly fromQuickAdd: Id | null;
+}
+
+/** Der Weg über das Formular ohne Schnelleingabe: Tags der Regel und ein eindeutiger Status. */
+function formDraftOf(column: Pool): CreateDraft {
+  return { title: "", tagIds: seedTagsOf(column), statusId: onlyStatusOf(column), fromQuickAdd: null };
+}
+
+/** Der Status, wenn die Regel genau einen nennt. */
+function onlyStatusOf(column: Pool): Id | null {
+  return column.statusIds.length === 1 ? (column.statusIds[0] ?? null) : null;
+}
+
 /** Dieselbe Frage für eine ganze Spalte. */
 function seedTagsOf(column: Pool): readonly Id[] {
   return seedTagIds(column.requiredTags);
+}
+
+/** Die Spalte an einer Stelle des Fensters, sonst `null`. */
+function columnIdAt(x: number, y: number): Id | null {
+  return document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-column-id]")?.dataset["columnId"] ?? null;
 }
 
 /**
@@ -145,9 +176,13 @@ export function BoardScreen() {
   const { version, bump } = useRefresh();
 
   const priorities = useAsync(listPriorities, [], [version]);
-  const [priority, setPriority] = useState("");
-  const [prioritySort, setPrioritySort] = useState("priority");
-  const [showDone, setShowDone] = useState(false);
+  const priorityList = priorities.state.status === "ready" ? priorities.state.value : NO_PRIORITIES;
+  const priorityName = useCallback(
+    (id: Id) => priorityList.find((priority) => priority.id === id)?.name,
+    [priorityList],
+  );
+  const filters = useBoardFilters(priorityName);
+  const { showDone } = filters;
   const [perColumn, setPerColumn] = useState(PAGE_SIZE);
   const [setupOpen, setSetupOpen] = useState(false);
   /** Offener Regel-Dialog: `null` zu, sonst anlegen (`pool` fehlt) oder ändern. */
@@ -161,7 +196,8 @@ export function BoardScreen() {
    * versehentlich die ganze Regel neu schreiben.
    */
   const [renaming, setRenaming] = useState<Pool | null>(null);
-  const [createIn, setCreateIn] = useState<Pool | null>(null);
+  /** Vorbelegung des offenen Formulars; `columnId` nennt die Schnelleingabe, aus der sie stammt. */
+  const [createIn, setCreateIn] = useState<CreateDraft | null>(null);
   const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
   const [highlighted, setHighlighted] = useState<Id | null>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -178,12 +214,25 @@ export function BoardScreen() {
 
   const data = useAsync(async () => {
     const [board, summaries] = await Promise.all([
-      getBoard({ includeCompleted: showDone, limit: perColumn, sortByPriority: prioritySort === "priority", ...(priority === "none" ? { withoutPriority: true } : priority ? { priorityId: priority } : {}) }),
+      getBoard({ ...filters.query, limit: perColumn }),
       loadExportSummaries(),
     ]);
     return { board, summaries };
-  }, [showDone, perColumn, priority, prioritySort], [version]);
+    // Filter erneuern das Board, ohne es zu verwerfen: Scrollstand und offene Eingaben bleiben stehen.
+  }, [], [version, filters.query, perColumn]);
+  useEffect(() => setPerColumn(PAGE_SIZE), [filters.query]);
   const boardData = data.state.status === "ready" ? data.state.value.board : null;
+  const boardColumnIds = useMemo(() => boardData?.columns.map((view) => view.column.id) ?? [], [boardData]);
+  const quickAdd = useQuickAdd(filters.query, filters.active.length > 0);
+  const closeQuickAdd = (columnId: Id) => {
+    if (!quickAdd.close(columnId)) return;
+    document.querySelector<HTMLElement>(`[data-column-id="${CSS.escape(columnId)}"] .kcolumn__add`)?.focus();
+  };
+  const resetFilters = () => {
+    focusBoardSearch();
+    filters.reset();
+  };
+  const { collapsed, toggle: toggleCollapsed } = useCollapsedColumns(boardColumnIds);
   const partial = boardData?.columns.some((view) => view.todos.length < view.total) ?? false;
   const refreshing = data.state.status === "ready" && data.state.refreshing;
 
@@ -228,15 +277,19 @@ export function BoardScreen() {
    * Ende des Ziehens. Ein Loslassen ohne `drop` über einer Spalte ohne
    * Ablage-Aktion meldet den Grund; Esc beendet denselben Browserzustand, ist
    * aber ein Abbruch und bleibt deshalb still.
+   *
+   * Chromium meldet beim Loslassen vor `dragend` noch `dragleave`. Zeichnet React dazwischen neu, ist
+   * `overId` schon leer; dann gilt die Spalte am Loslasspunkt. Außerhalb des Fensters gibt es keine.
    */
   const finishDrag = useCallback(
-    (event: { readonly dataTransfer: DataTransfer }) => {
+    (event: { readonly dataTransfer: DataTransfer; readonly clientX: number; readonly clientY: number }) => {
       const current = drag;
       const cancelled = dragCancelled.current;
       dragCancelled.current = false;
       endDrag();
-      if (cancelled || current === null || current.overId === null || event.dataTransfer.dropEffect !== "none") return;
-      const over = columnsOfBoard.find((column) => column.id === current.overId);
+      if (cancelled || current === null || event.dataTransfer.dropEffect !== "none") return;
+      const overId = current.overId ?? columnIdAt(event.clientX, event.clientY);
+      const over = columnsOfBoard.find((column) => column.id === overId);
       if (over === undefined || over.id === current.fromColumnId || hasDropAction(over.dropAction)) return;
       cardDrop.notTarget(current.todo, over);
     },
@@ -269,7 +322,7 @@ export function BoardScreen() {
     if (focusAfter === null || data.state.status !== "ready" || data.state.refreshing) return;
     const column = document.querySelector(`[data-column-id="${CSS.escape(focusAfter.columnId)}"]`);
     const card = column?.querySelector(`[data-card-id="${CSS.escape(focusAfter.todoId)}"] .kcard__open`);
-    const target = card ?? column?.querySelector(".kcolumn__menu");
+    const target = card ?? column?.querySelector(".kcolumn__menu, .kcolumn__strip");
     if (target instanceof HTMLElement) target.focus();
     setFocusAfter(null);
   }, [data.state, focusAfter]);
@@ -388,7 +441,7 @@ export function BoardScreen() {
   );
 
   const columnMenu = useCallback(
-    (column: Pool): readonly MenuEntry[] => {
+    ({ column, quickAdd: plan }: BoardColumnView): readonly MenuEntry[] => {
       const text = boardTexts();
       return [
       /*
@@ -397,20 +450,20 @@ export function BoardScreen() {
        * sonst kaputt; hier steht stattdessen, warum Takt die Tags für diese
        * Regel nicht raten kann.
        */
-      seedTagsOf(column).length === 0
+      seedTagsOf(column).length === 0 && plan === null
         ? {
             id: "add",
             label: text.addInColumn,
             icon: "plus",
             disabled: true,
-            disabledReason: text.addOnlyFolders,
+            disabledReason: onlyStatusOf(column) === null ? text.addOnlyFolders : text.addNotInColumn,
             onSelect: () => undefined,
           }
         : {
             id: "add",
-            label: text.addWithTags,
+            label: seedTagsOf(column).length === 0 ? text.addWithStatus : text.addWithTags,
             icon: "plus",
-            onSelect: () => setCreateIn(column),
+            onSelect: () => setCreateIn(formDraftOf(column)),
           },
       /*
        * „Umbenennen" steht **vor** „Regel bearbeiten" und trägt den Stift
@@ -459,11 +512,6 @@ export function BoardScreen() {
     [setPlacement],
   );
 
-  const createInTags = useMemo(
-    () => (createIn === null ? [] : seedTagIds(createIn.requiredTags)),
-    [createIn],
-  );
-
   const text = boardTexts();
 
   return (
@@ -490,20 +538,15 @@ export function BoardScreen() {
         </Button>}
       />
       <div className="screen__bar">
-        <section className="board__filters" aria-label={text.filtersLabel}>
-          <div className="board__filter-fields">
-            <Select label={text.priority} value={priority} onChange={value => { setPriority(value); setPerColumn(PAGE_SIZE); }} options={[
-              { value: "", label: text.allPriorities }, { value: "none", label: text.noPriority },
-              ...(priorities.state.status === "ready" ? priorities.state.value.map(item => ({ value: item.id, label: `${item.name} · ${item.weight}` })) : []),
-            ]} />
-            <Select label={text.sorting} value={prioritySort} onChange={setPrioritySort} options={[{ value: "priority", label: text.sortPriority }, { value: "updated", label: text.sortUpdated }]} />
-            <FilterToggle
-              label={text.showDone}
-              pressed={showDone}
-              onChange={setShowDone}
-            />
-          </div>
-          <div className="board__filter-actions">
+        <BoardFilterBar
+          filters={filters}
+          priorities={priorityList}
+          busy={refreshing}
+          result={boardData === null ? null : text.resultCount(
+            boardData.columns.reduce((sum, view) => sum + view.total, 0),
+            boardData.columns.length,
+          )}
+          actions={<>
             {boardData !== null ? (
               <p className="board__stamp">
                 {boardData.appearances.length === 0 ? (
@@ -528,8 +571,8 @@ export function BoardScreen() {
             <Button size="sm" variant="ghost" iconStart="rotate-ccw" onClick={data.reload}>
               {text.recalculate}
             </Button>
-          </div>
-        </section>
+          </>}
+        />
       </div>
 
       <p role="alert">{priorities.state.status === "error" ? priorities.state.message : null}</p>
@@ -588,23 +631,56 @@ export function BoardScreen() {
                 kein neuer Oberflaechentext (A-25.7).
               */}
               <ScreenFrame>
-                <div className={`board${value.board.columns.length === 1 ? " board--single" : ""}${drag === null ? "" : " board--dragging"}`} {...runAreaSurface(text.screenTitle, true)}>
-                  {value.board.columns.map((view) => (
+                <BoardStage
+                  single={value.board.columns.length === 1}
+                  draggedTitle={drag === null ? null : drag.todo.title}
+                  layoutKey={value.board.columns
+                    .map((view) => `${view.column.id}${collapsed.includes(view.column.id) ? "-" : "+"}`)
+                    .join()}
+                >
+                  {value.board.columns.map((view) => {
+                    const plan = view.quickAdd;
+                    const draft = quickAdd.draftOf(view.column.id);
+                    return (
                     <BoardColumn
-                    priorities={priorities.state.status === "ready" ? priorities.state.value : []}
-                    priorityFiltered={priority !== ""}
-                    onClearPriorityFilter={() => setPriority("")}
+                    priorities={priorityList}
+                    {...(filters.active.length === 0 ? {} : { onResetFilters: resetFilters })}
                       key={view.column.id}
                       view={view}
+                      collapsed={collapsed.includes(view.column.id)}
+                      onToggleCollapsed={() => toggleCollapsed(view.column.id)}
                       columnName={columnName}
                       appearances={appearances}
                       summaries={value.summaries}
                       highlighted={highlighted}
                       seedTagIds={seedTagsOf(view.column)}
                       lookup={lookup}
-                      entries={columnMenu(view.column)}
+                      entries={columnMenu(view)}
                       onEditRule={() => setRuleForm({ pool: view.column })}
-                      onAdd={() => setCreateIn(view.column)}
+                      onAdd={() => {
+                        if (draft.open) closeQuickAdd(view.column.id);
+                        else if (plan === null) setCreateIn(formDraftOf(view.column));
+                        else quickAdd.open(view.column.id);
+                      }}
+                      // Eine offene Eingabe bleibt stehen, auch wenn die Regel inzwischen keine mehr zulässt.
+                      {...(plan === null && !draft.open ? {} : {
+                        quickAdd: {
+                          open: draft.open,
+                          content: (
+                            <QuickAdd
+                              columnName={view.column.name}
+                              plan={plan}
+                              draft={draft}
+                              onChange={(patch) => quickAdd.change(view.column.id, patch)}
+                              onSubmit={(values) => void quickAdd.submit(view.column.id, values)}
+                              onOpenForm={(values) => setCreateIn({ ...formDraftOf(view.column), ...values, title: draft.title, fromQuickAdd: view.column.id })}
+                              onClose={() => closeQuickAdd(view.column.id)}
+                              onOpenTodo={(todoId) => navigate("todo", todoId)}
+                              takeFocusRequest={() => quickAdd.takeFocusRequest(view.column.id)}
+                            />
+                          ),
+                        },
+                      })}
                       onOpenTodo={(todo) => navigate("todo", todo.id)}
                       onEditTodo={setEditingTodo}
                       onToggleDone={toggleDone}
@@ -638,10 +714,9 @@ export function BoardScreen() {
                       onDropOn={dropOn}
                       onMove={(todo, columnId) => setMoving({ todo, fromColumnId: columnId })}
                     />
-                  ))}
-                </div>
-
-
+                    );
+                  })}
+                </BoardStage>
               </ScreenFrame>
             </>
           );
@@ -737,7 +812,13 @@ export function BoardScreen() {
       */}
       <TodoFormDialog
         open={createIn !== null}
-        presetTagIds={createInTags}
+        presetTitle={createIn?.title ?? ""}
+        presetTagIds={createIn?.tagIds ?? NO_TAGS}
+        {...(createIn === null || createIn.statusId === null ? {} : { presetStatusId: createIn.statusId })}
+        onSaved={() => {
+          // Der Titel ist verbraucht; die Schnelleingabe bietet ihn nicht noch einmal an.
+          if (createIn?.fromQuickAdd != null) quickAdd.change(createIn.fromQuickAdd, { title: "", error: null, result: null });
+        }}
         onClose={() => setCreateIn(null)}
       />
 

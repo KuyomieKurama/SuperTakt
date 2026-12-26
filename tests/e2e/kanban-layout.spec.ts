@@ -21,7 +21,7 @@ test('Kanban keeps filters together and gives a single column readable space; ma
     const url = new URL(route.request().url());
     const path = url.pathname.replace('/priority-fixture', '');
     let data: unknown = [];
-    if (path === '/settings') data = { settings: { idleDetectionEnabled: false }, defaultTags: [], windowsUser: 'Test', exportDirectoryState: 'ok' };
+    if (path === '/settings') data = { settings: { idleDetectionEnabled: false, collapsedColumnIds: [] }, defaultTags: [], windowsUser: 'Test', exportDirectoryState: 'ok' };
     else if (path === '/tag-tree') data = { rootFolders: [], rootTags: [] };
     else if (path === '/todo-statuses') data = [{ id: 'status', name: 'Backlog', position: 0 }];
     else if (path === '/priorities') data = [{ id: 'high', name: 'Hohe Priorität', weight: 100, color: 'red' }];
@@ -41,7 +41,9 @@ test('Kanban keeps filters together and gives a single column readable space; ma
   await expect(filters.getByRole('combobox', { name: 'Priorität', exact: true })).toBeVisible();
   const priorityField = filters.getByRole('combobox', { name: 'Priorität', exact: true }).locator('..');
   const filterActions = filters.locator('.board__filter-actions');
-  expect(Math.abs((await priorityField.boundingBox())!.y - (await filterActions.boundingBox())!.y)).toBeLessThanOrEqual(2);
+  // A-27.16: Mit Suche, Tags und Frist stehen die Aktionen in der Statuszeile direkt unter den Feldern.
+  const fieldBox = (await priorityField.boundingBox())!;
+  expect((await filterActions.boundingBox())!.y - (fieldBox.y + fieldBox.height)).toBeLessThanOrEqual(8);
   expect((await page.locator('.kcolumn').boundingBox())!.width).toBeGreaterThan(450);
   await expect(page.getByRole('button', { name: 'Mehr Karten laden' })).toBeVisible();
   expect(await page.getByRole('button', { name: 'Neu berechnen' }).evaluate(button => button.matches(':focus-visible'))).toBe(false);

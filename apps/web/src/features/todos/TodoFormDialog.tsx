@@ -63,6 +63,8 @@ export interface TodoFormDialogProps {
   readonly open: boolean;
   /** Vorhandenes Todo — dann wird geändert, sonst angelegt. */
   readonly todo?: Todo;
+  /** Vorbelegter Titel beim Anlegen, etwa aus der Schnelleingabe des Boards (A-27.16). */
+  readonly presetTitle?: string;
   /** Vorbelegter Status beim Anlegen. */
   readonly presetStatusId?: Id;
   /**
@@ -79,6 +81,7 @@ export interface TodoFormDialogProps {
 export function TodoFormDialog({
   open,
   todo,
+  presetTitle = "",
   presetStatusId,
   presetTagIds,
   onClose,
@@ -117,7 +120,7 @@ export function TodoFormDialog({
 
   useEffect(() => {
     if (!open) return;
-    setTitle(todo?.title ?? "");
+    setTitle(todo?.title ?? presetTitle);
     setCallNumber(todo?.callNumber ?? "");
     setStatusId(todo?.statusId ?? defaultStatusId);
     setTagIds(todo?.tagIds ?? presetTagIds ?? []);
@@ -131,7 +134,7 @@ export function TodoFormDialog({
     setPriorityId(todo?.priorityId ?? "");
     setTitleTouched(false);
     setAttempted(false);
-  }, [open, todo, defaultStatusId, presetTagIds]);
+  }, [open, todo, presetTitle, defaultStatusId, presetTagIds]);
 
   const text = todoTexts();
   const trimmedTitle = title.trim();

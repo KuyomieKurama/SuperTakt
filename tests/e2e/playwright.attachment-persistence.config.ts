@@ -28,7 +28,8 @@ import { browserUse, chromiumProjects } from './playwright.shared.ts';
 
 export default defineConfig({
   testDir: '.',
-  testMatch: 'attachment-persistence-live.spec.ts',
+  // REQ-062 K2: `kanban-collapse-restart.spec.ts` startet den Dienst ebenfalls mitten im Lauf neu.
+  testMatch: ['attachment-persistence-live.spec.ts', 'kanban-collapse-restart.spec.ts'],
 
   fullyParallel: false,
   workers: 1,

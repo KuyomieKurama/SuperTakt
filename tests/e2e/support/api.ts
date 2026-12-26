@@ -221,6 +221,13 @@ export interface Tag {
   readonly legacyColor: string | null;
 }
 
+/** Todos, deren Titel den Text enthält, erledigte eingeschlossen. */
+export async function searchTodos(search: string): Promise<readonly { readonly id: string; readonly title: string }[]> {
+  const query = new URLSearchParams({ search, includeCompleted: 'true', limit: '50' });
+  const page = await call<{ readonly items: readonly { readonly id: string; readonly title: string }[] }>(`/todos?${query.toString()}`);
+  return page.items;
+}
+
 export async function createTag(name: string, folderId: string | null = null, color?: string | null): Promise<Tag> {
   return call<Tag>('/tags', {
     method: 'POST',
@@ -347,6 +354,8 @@ export async function createPool(input: {
   requiredTagIds?: readonly string[];
   /** Ordnerterme der erforderlichen Achse (E-057, T-096). */
   requiredFolderIds?: readonly string[];
+  matchMode?: 'any' | 'all';
+  excludedTagIds?: readonly string[];
   /** Die Statusachse einer Regel (E-055, T-099) — leer heißt „Alle". */
   statusIds?: readonly string[];
   completion?: 'any' | 'done' | 'open';
@@ -369,6 +378,8 @@ export async function createPool(input: {
         ...(input.requiredTagIds ?? []).map((tagId) => ({ kind: 'tag', tagId })),
         ...(input.requiredFolderIds ?? []).map((folderId) => ({ kind: 'folder', folderId })),
       ],
+      ...(input.matchMode === undefined ? {} : { matchMode: input.matchMode }),
+      ...(input.excludedTagIds === undefined ? {} : { excludedTags: input.excludedTagIds.map((tagId) => ({ kind: 'tag', tagId })) }),
       statusIds: input.statusIds ?? [],
       completion: input.completion ?? 'any',
       exportState: input.exportState ?? 'any',
@@ -384,6 +395,11 @@ export async function createPool(input: {
           }),
     }),
   });
+}
+
+/** Ändert die Regel an der Oberfläche vorbei, wie es ein zweites Fenster täte. */
+export async function excludeTagsInPool(id: string, tagIds: readonly string[]): Promise<void> {
+  await call(`/pools/${id}`, { method: 'PATCH', body: JSON.stringify({ excludedTags: tagIds.map((tagId) => ({ kind: 'tag', tagId })) }) });
 }
 
 export async function deletePool(id: string): Promise<void> {
@@ -415,6 +431,11 @@ export async function setIdleThresholdMinutes(minutes: number): Promise<number> 
   const view = await call<{ settings: { idleThresholdMinutes: number } }>('/settings');
   await call('/settings', { method: 'PATCH', body: JSON.stringify({ idleThresholdMinutes: minutes }) });
   return view.settings.idleThresholdMinutes;
+}
+
+/** Sprache der Oberfläche; Texte in Deutsch und Englisch werden über den echten Weg geprüft. */
+export async function setUiLanguage(uiLanguage: 'de' | 'en'): Promise<void> {
+  await call('/settings', { method: 'PATCH', body: JSON.stringify({ uiLanguage }) });
 }
 
 export async function getSettings(): Promise<{

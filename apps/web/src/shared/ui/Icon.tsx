@@ -20,6 +20,7 @@ export type IconName =
   | "copy"
   | "check-circle"
   | "chevron-down"
+  | "chevron-left"
   | "chevron-right"
   | "circle"
   | "clock"
@@ -88,6 +89,7 @@ const PATHS: Record<IconName, readonly string[]> = {
   ],
   "check-circle": ["M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Z", "M8 12.2l2.8 2.8L16.2 9.6"],
   "chevron-down": ["M6.5 9.5 12 15l5.5-5.5"],
+  "chevron-left": ["M14.5 6.5 9 12l5.5 5.5"],
   "chevron-right": ["M9.5 6.5 15 12l-5.5 5.5"],
   circle: ["M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Z"],
   clock: ["M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Z", "M12 7.2v5.1l3.4 2"],

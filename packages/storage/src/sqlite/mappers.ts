@@ -549,8 +549,20 @@ export function toAppSettings(row: SqlRow): AppSettings {
     // Default on unless explicitly 0; `isEnabled` of the version-check port reads it the same way (E-132 point 4).
     versionCheckEnabled: row['version_check_enabled'] !== 0,
     uiLanguage: row['ui_language'] === 'en' ? 'en' : 'de',
+    collapsedColumnIds: toStringList(row['collapsed_column_ids']),
     updatedAt: asTimestamp(text(row, 'updated_at')),
   };
+}
+
+/** Eine unlesbare Liste heißt „nichts eingeklappt“; eine Ansichtseinstellung hält den Start nicht auf. */
+function toStringList(value: unknown): readonly string[] {
+  if (typeof value !== 'string') return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 function toTheme(value: string): AppSettings['theme'] {
