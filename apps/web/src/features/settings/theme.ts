@@ -76,7 +76,6 @@ export function useDensity(
   return [density, set] as const;
 }
 
-/** Die Bewegungsstärke wirkt über globale CSS-Tokens auf die gesamte Oberfläche. */
 export function useKanbanColumnWidth(
   initial: KanbanColumnWidth = "normal",
 ): readonly [KanbanColumnWidth, (next: KanbanColumnWidth) => void] {
@@ -90,6 +89,7 @@ export function useKanbanColumnWidth(
   return [width, setWidth] as const;
 }
 
+/** Die Bewegungsstärke wirkt über globale CSS-Tokens auf die gesamte Oberfläche. */
 export function useMotionIntensity(
   initial: MotionIntensity = "subtle",
 ): readonly [MotionIntensity, (next: MotionIntensity) => void] {

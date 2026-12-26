@@ -37,8 +37,8 @@ Protokolle: `/work/tmp-repro/req069/{check,build,audit,e2e-new-x5,e2e-haupt}.log
 
 ## Offen
 
-1. **„Normal“ mit langem Spaltennamen verletzt B7.** Kopfknöpfe schrumpfen auf 16,6 px, „Steht auch in …“ läuft aus der Karte. Das CSS für „Normal“ ist gegenüber der Basis unverändert; B3 und der Auftrag untersagen eine Änderung. Der neue Test nimmt genau diese zwei Stellen in „Normal“ aus. Entscheidung beim Coordinator.
-2. `docs/datenmodell.md` hat einen Abschnitt zu Migration 0037, aber keinen zu 0038. Die Datei steht nicht im erlaubten Umfang.
+1. **„Normal“ mit langem Spaltennamen verletzt B7.** Kopfknöpfe schrumpfen auf 16,6 px, „Steht auch in …“ läuft aus der Karte. Das CSS für „Normal“ ist gegenüber der Basis unverändert; B3 und der Auftrag untersagen eine Änderung. Der neue Test nimmt genau diese zwei Stellen in „Normal“ aus. Entschieden (E1, Runde 2): B3 geht vor B7, „Normal“ bleibt unverändert. Der Mangel bestand schon an der Basis, wird nicht in REQ-069 behoben und dem Auftraggeber genannt. Die zwei Ausnahmen im Test bleiben.
+2. Erledigt in Runde 2: `docs/datenmodell.md` hat jetzt einen Abschnitt zu Migration 0038 und Archivfassung 18.
 3. Nach dem Verschieben einer Karte kann die Erfolgsmeldung den rechten Randpfeil verdecken (1280x720, in allen drei Breiten beobachtet). Nicht geändert; der Test prüft den Randpfeil vor dem Ziehen.
 
 ## Nicht geprüft
@@ -47,6 +47,22 @@ Protokolle: `/work/tmp-repro/req069/{check,build,audit,e2e-new-x5,e2e-haupt}.log
 - Die Nebenkonfigurationen von Playwright, auch `kanban-collapse-restart`. Den Neustart des Dienstes prüft der Integrationstest.
 - Andere Grundschriftgrößen als 16 px.
 - Start ohne oder mit veraltetem Zwischenspeicher (etwa nach einer Archiveinspielung): Dann gilt zuerst der alte Wert oder „Normal“, bis der Dienst antwortet; ein Umspringen ist dabei möglich.
+
+## Runde 2
+
+Basis `d3fcd3c`. Kein Verhalten geändert, nur Dokument, Kommentar und dieser Bericht.
+
+- **`docs/datenmodell.md`:** neuer Abschnitt zu Migration 0038 und Archivfassung 18. Im Abschnitt zu 0037 steht statt „is 17“ jetzt, dass die Änderung die Fassung auf 17 angehoben hat.
+- **Unverändert gelassen:** Die Abschnitte zu 0029, 0035 und 0036 nennen weiter ihre damalige Archivfassung (11, 15, 16); das war schon vor REQ-069 so. Die Fassungstabelle in 10.1 endet bei 6, die Übersicht am Anfang bei Migration 0022.
+- **`theme.ts`:** Der Kommentar zur Bewegungsstärke steht wieder direkt über `useMotionIntensity`.
+
+| Lauf | Ergebnis |
+|---|---|
+| `themes:check`, `typecheck`, `boundaries`, `contrast`, `proof:all` | je Exit 0 |
+| Vitest: `apps/web/test` und Test zu Migration 0038 | 477 bestanden |
+| Lint | nicht gelaufen: Das Repo hat kein Lint-Skript und keine Lint-Konfiguration. |
+
+Das vollständige `pnpm check` und Playwright liefen in Runde 2 hier nicht. Protokolle: `/work/tmp-repro/req069/r2/`
 
 ## Rückweg
 

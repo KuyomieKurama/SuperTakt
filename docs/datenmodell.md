@@ -2930,4 +2930,16 @@ Migration `0037_collapsed_board_columns` adds one column to `app_setting` with `
 
 It is a view setting like density and motion and therefore lives in the same row (E-011). The
 backward direction drops the column; named loss: every column is expanded again.
-`DATA_ARCHIVE_VERSION` is **17**; versions 1 to 16 are read with an empty list.
+This change raised `DATA_ARCHIVE_VERSION` to **17**; versions 1 to 16 are read with an empty list.
+
+## Migration 0038 and archive version 18 (REQ-069, A-27.18)
+
+Migration `0038_kanban_column_width` adds one column to `app_setting` with `ADD COLUMN`:
+
+| Column | Type | Default | Meaning |
+|---|---|---|---|
+| `kanban_column_width` | TEXT, CHECK ('narrow', 'normal', 'wide') | `'normal'` | One width for all columns of multi-column boards. `'normal'` is the width every installation had before. |
+
+It is a view setting like density and motion and therefore lives in the same row (E-011). The
+backward direction drops the column; named loss: every column returns to the normal width.
+`DATA_ARCHIVE_VERSION` is **18**; versions 1 to 17 are read with `kanban_column_width = 'normal'`.
