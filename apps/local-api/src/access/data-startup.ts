@@ -70,8 +70,9 @@ export type DataStartResult = DataStartReady | DataStartFailed;
 
 const SENTENCES: Record<DataStartFailure, string> = {
   keys_unreadable:
-    'Die Schlüsseldatei des Datenbestands fehlt oder ist nicht lesbar. SuperTakt startet nicht, damit nichts überschrieben wird.',
-  keys_newer_version: 'Der Datenbestand stammt aus einer neueren SuperTakt-Fassung. Bitte SuperTakt aktualisieren.',
+    'Die Schlüsseldatei des Datenbestands fehlt oder ist nicht lesbar. SuperTakt startet nicht, damit nichts überschrieben wird. Es wurde nichts geändert.',
+  keys_newer_version:
+    'Der Datenbestand stammt aus einer neueren SuperTakt-Fassung. Es wurde nichts geändert. Bitte SuperTakt aktualisieren.',
   wrong_password: 'Das Passwort ist falsch.',
   wrong_recovery_key:
     'Der Wiederherstellungsschlüssel passt nicht zu diesem Datenbestand (oder ist falsch abgetippt).',
@@ -84,7 +85,8 @@ const SENTENCES: Record<DataStartFailure, string> = {
     'Die Übernahme der Daten ließ sich nicht nachprüfen. Der alte Ordner „Takt“ ist unverändert, es wurde nichts gelöscht.',
   migration_source_changed:
     'Der alte Ordner „Takt“ wurde während der Übernahme verändert (läuft noch eine zweite SuperTakt-Instanz?). Es wurde nichts gelöscht; bitte alle SuperTakt-Fenster schließen und erneut starten.',
-  folder_unusable: 'Der Datenordner ließ sich nicht anlegen.',
+  folder_unusable:
+    'Der Datenordner ließ sich nicht anlegen. An den Daten wurde nichts geändert. Bitte den Datenträger und die Schreibrechte prüfen.',
 };
 
 const fail = (reason: DataStartFailure): DataStartFailed => ({ ok: false, reason, sentence: SENTENCES[reason] });

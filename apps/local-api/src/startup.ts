@@ -107,28 +107,32 @@ const key = (mark: string, ...parts: readonly string[]): string => `${mark}${par
  * was der Benutzer tun kann. Der letzte Teil fehlt nur dort, wo es nichts zu
  * tun gibt.
  */
-const SENTENCES = Object.freeze({
+export const STARTUP_SENTENCES = Object.freeze({
   checksum_mismatch:
     'Der vorhandene Datenbestand passt nicht zu dieser Fassung von SuperTakt: Eine bereits ausgeführte ' +
     'Änderung am Bestand sieht heute anders aus als damals. SuperTakt startet nicht und ändert nichts. ' +
     'Bitte die Fassung von SuperTakt verwenden, mit der zuletzt gearbeitet wurde.',
   database_too_new:
-    'Der Datenbestand stammt aus einer neueren Fassung von SuperTakt. Diese Fassung startet nicht, ' +
-    'damit sie den Bestand nicht beschädigt. Bitte die neuere Fassung verwenden.',
+    'Der Datenbestand stammt aus einer neueren Fassung von SuperTakt. Diese Fassung startet nicht ' +
+    'und hat nichts geändert. Bitte die neuere Fassung verwenden.',
   database_busy:
-    'Der Datenbestand ist gerade von einem anderen Vorgang belegt. SuperTakt startet nicht. ' +
-    'Läuft SuperTakt vielleicht schon in einem anderen Fenster?',
+    'Der Datenbestand ist gerade von einem anderen Vorgang belegt. SuperTakt startet nicht und hat nichts ' +
+    'geändert. Läuft SuperTakt vielleicht schon in einem anderen Fenster? Bitte dieses zuerst schließen.',
   state_unreadable:
     'Der Datenbestand ließ sich nicht lesen. SuperTakt startet nicht und hat nichts geändert. ' +
     'Bitte den Datenträger prüfen und SuperTakt erneut starten.',
   backup_failed:
-    'Vor der Änderung am Datenbestand ließ sich keine Sicherungskopie anlegen. SuperTakt startet nicht ' +
+    'Vor dem Upgrade ließ sich keine geprüfte Sicherungskopie anlegen. SuperTakt startet nicht ' +
     'und hat nichts geändert. Bitte den freien Speicherplatz und die Schreibrechte des ' +
     'Anwendungsdatenverzeichnisses prüfen.',
   migration_failed:
-    'Der Datenbestand konnte nicht auf den Stand dieser Fassung gebracht werden. Die begonnene ' +
-    'Änderung wurde vollständig zurückgenommen, und eine Sicherungskopie von vorher liegt daneben. ' +
-    'SuperTakt startet nicht.',
+    'Der Datenbestand konnte nicht auf den Stand dieser Fassung gebracht werden. Alle Schritte dieses ' +
+    'Upgrades wurden zurückgenommen, der Bestand ist unverändert. SuperTakt startet nicht. ' +
+    'Bitte die vorherige Fassung weiter benutzen.',
+  disk_full:
+    'Der freie Speicherplatz reicht nicht, um den Datenbestand zu sichern und auf den Stand dieser Fassung ' +
+    'zu bringen. SuperTakt startet nicht und hat nichts geändert. Bitte Platz schaffen und SuperTakt ' +
+    'erneut starten.',
   no_way_back:
     'Der Datenbestand ließ sich nicht auf eine frühere Fassung zurücknehmen: Zu einer bereits ' +
     'ausgeführten Änderung fehlt der Rückweg. Es wurde nichts geändert.',
@@ -136,7 +140,7 @@ const SENTENCES = Object.freeze({
     'Die mitgelieferten Änderungen am Datenbestand stimmen nicht mit dem Quelltext überein. ' +
     'SuperTakt startet nicht. Das ist ein Fehler im Bauablauf und keiner des Bestands.',
   store_unopenable:
-    'Der Datenbestand ließ sich nicht öffnen. SuperTakt startet nicht. Bitte prüfen, ob das ' +
+    'Der Datenbestand ließ sich nicht öffnen. SuperTakt startet nicht und hat nichts geändert. Bitte prüfen, ob das ' +
     'Anwendungsdatenverzeichnis erreichbar und beschreibbar ist.',
   /**
    * Der Wortlaut, mit dem T-132 anfing.
@@ -182,12 +186,12 @@ export function describeMigrationFailure(error: unknown): StartupDiagnosis {
   switch (reason.kind) {
     case 'checksum_mismatch':
       return {
-        sentence: SENTENCES.checksum_mismatch,
+        sentence: STARTUP_SENTENCES.checksum_mismatch,
         key: key('checksum_mismatch', pair('version', reason.version)),
       };
     case 'database_too_new':
       return {
-        sentence: SENTENCES.database_too_new,
+        sentence: STARTUP_SENTENCES.database_too_new,
         key: key(
           'database_too_new',
           pair('database', reason.database),
@@ -196,17 +200,17 @@ export function describeMigrationFailure(error: unknown): StartupDiagnosis {
       };
     case 'database_busy':
       return {
-        sentence: SENTENCES.database_busy,
+        sentence: STARTUP_SENTENCES.database_busy,
         key: key('database_busy', pair('sqlite', reason.sqlite)),
       };
     case 'state_unreadable':
       return {
-        sentence: SENTENCES.state_unreadable,
+        sentence: STARTUP_SENTENCES.state_unreadable,
         key: key('state_unreadable', pair('code', reason.code), pair('sqlite', reason.sqlite)),
       };
     case 'backup_failed':
       return {
-        sentence: SENTENCES.backup_failed,
+        sentence: STARTUP_SENTENCES.backup_failed,
         key: key(
           'backup_failed',
           pair('from', reason.from),
@@ -214,9 +218,14 @@ export function describeMigrationFailure(error: unknown): StartupDiagnosis {
           pair('sqlite', reason.sqlite),
         ),
       };
+    case 'disk_full':
+      return {
+        sentence: STARTUP_SENTENCES.disk_full,
+        key: key('disk_full', pair('code', reason.code), pair('sqlite', reason.sqlite)),
+      };
     case 'migration_failed':
       return {
-        sentence: SENTENCES.migration_failed,
+        sentence: STARTUP_SENTENCES.migration_failed,
         key: key(
           'migration_failed',
           pair('version', reason.version),
@@ -227,14 +236,14 @@ export function describeMigrationFailure(error: unknown): StartupDiagnosis {
       };
     case 'no_way_back':
       return {
-        sentence: SENTENCES.no_way_back,
+        sentence: STARTUP_SENTENCES.no_way_back,
         key: key('no_way_back', pair('version', reason.version)),
       };
     case 'embedded_drift':
-      return { sentence: SENTENCES.embedded_drift, key: 'embedded_drift' };
+      return { sentence: STARTUP_SENTENCES.embedded_drift, key: 'embedded_drift' };
     case 'unknown':
       return {
-        sentence: SENTENCES.unknown,
+        sentence: STARTUP_SENTENCES.unknown,
         key: key('unknown', pair('code', reason.code), pair('sqlite', reason.sqlite)),
       };
   }
@@ -256,13 +265,13 @@ export function describeMigrationFailure(error: unknown): StartupDiagnosis {
  */
 export function describeStoreOpenFailure(error: unknown): StartupDiagnosis {
   const reason = reasonOf(error);
-  if (reason.kind === 'database_busy' || reason.kind === 'embedded_drift') {
+  if (reason.kind === 'database_busy' || reason.kind === 'embedded_drift' || reason.kind === 'disk_full') {
     return describeMigrationFailure(error);
   }
   const code = 'code' in reason ? reason.code : null;
   const sqlite = 'sqlite' in reason ? reason.sqlite : null;
   return {
-    sentence: SENTENCES.store_unopenable,
+    sentence: STARTUP_SENTENCES.store_unopenable,
     key: key('store_unopenable', pair('code', code), pair('sqlite', sqlite)),
   };
 }
