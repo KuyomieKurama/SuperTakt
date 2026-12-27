@@ -825,3 +825,27 @@ export async function resolveIdlePhaseAsPauseIfAny(): Promise<void> {
     .reduce((sum, period) => sum + Math.floor((Date.parse(period.returnedAt ?? period.startedAt) - Date.parse(period.startedAt)) / 1000), 0);
   await call('/timer/idle/resolve', { method: 'POST', body: JSON.stringify({ id: phase.id, resume: false, allocations: [{ todoId: null, seconds, note: '' }] }) });
 }
+
+/* Checkliste (A-2.7, REQ-071) */
+
+export interface ChecklistItem {
+  readonly id: string;
+  readonly text: string;
+  readonly done: boolean;
+  readonly position: number;
+}
+
+/** Legt Punkte an; `doneCount` hakt die ersten davon ab. */
+export async function createChecklist(todoId: string, texts: readonly string[], doneCount = 0): Promise<void> {
+  const { items } = await call<{ items: readonly ChecklistItem[] }>(`/todos/${todoId}/checklist`, {
+    method: 'POST',
+    body: JSON.stringify({ texts }),
+  });
+  for (const item of items.slice(0, doneCount)) {
+    await call(`/todos/${todoId}/checklist/${item.id}`, { method: 'PATCH', body: JSON.stringify({ done: true }) });
+  }
+}
+
+export async function loadChecklist(todoId: string): Promise<readonly ChecklistItem[]> {
+  return (await call<{ items: readonly ChecklistItem[] }>(`/todos/${todoId}/checklist`)).items;
+}

@@ -82,9 +82,8 @@ export function ChecklistItems({ checklist, onAnnounce, onListEmpty }: Checklist
     const renames = plain && !event.altKey && event.key === "F2";
     const removes = plain && !event.altKey && event.key === "Delete";
     if (!moves && !renames && !removes) return;
+    // This also keeps the arrow from opening the menu of the row.
     event.preventDefault();
-    // Otherwise the arrow would also open the menu of the row.
-    event.stopPropagation();
     if (moves) move(item, index + (event.key === "ArrowUp" ? -1 : 1), control);
     if (renames) rename.open(item);
     if (removes && !event.repeat) remove(item, control);

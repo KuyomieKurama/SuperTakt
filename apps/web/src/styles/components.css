@@ -1409,12 +1409,27 @@
    Timerknopf. Der Exportstand bekommt dann die Zeile darüber, damit beide Platz haben. */
 .kcard__foot--with-progress {
   flex-wrap: wrap;
+  container: card-foot / inline-size;
 }
 .kcard__foot--with-progress > .summary-strip {
   flex-basis: 100%;
 }
 .kcard__foot--with-progress .kcard__tracked {
   white-space: nowrap;
+}
+/* Reicht die Zeile nicht für Fortschritt und Zeit, weichen die Symbole. Beide Texte bleiben vollständig. */
+@container card-foot (max-width: 13rem) {
+  .kcard__tracked > svg {
+    display: none;
+  }
+}
+@container card-foot (max-width: 10.5rem) {
+  .kcard__foot--with-progress .kcard__actions {
+    gap: var(--space-1);
+  }
+  .checklist-progress:has(+ .kcard__actions > .kcard__tracked) > svg {
+    display: none;
+  }
 }
 
 /* Exportmarker „Erneut offen“ auf der Karte (REQ-050 V3): `--board-export-reopened` ist hell der Marker selbst, dunkel mit
