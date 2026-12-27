@@ -104,6 +104,42 @@ auch der Vermerk: ein Freitextfeld, das automatisch gespeichert wird und ausschl
 eigene Verwendung gedacht ist. Es steht bewusst neben der Leistung der einzelnen Zeitbuchungen,
 damit der Unterschied zwischen beiden auf einen Blick sichtbar bleibt.
 
+### Eine Checkliste führen
+
+In der Detailansicht steht unter „Erledigt“ die Checkliste: einfache Punkte mit Text und Häkchen. Ein Punkt
+ist kein eigenes Todo und hat keine eigene Zeit, Frist, Tags oder Status.
+
+**Anlegen.** Text eingeben, Enter, fertig. Der Punkt kommt ans Ende, und das Feld bleibt für den nächsten
+offen. Ein Punkt hat höchstens 500 Zeichen. Fügen Sie mehrere Zeilen auf einmal ein, zeigt Takt sie zuerst zum
+Bearbeiten, ein Punkt je Zeile, ohne Leerzeilen und Listenzeichen. Angelegt wird erst mit Enter oder „Punkte
+hinzufügen“, höchstens 100 auf einmal. „Verwerfen“ oder Esc legt nichts an.
+
+**Ändern.** Ein Klick auf den Text benennt den Punkt um: Enter oder das Verlassen des Felds speichert, Esc
+verwirft. Zum Umsortieren ziehen Sie einen Punkt am Griff links. Abgehakte Punkte bleiben an ihrem Platz.
+Dasselbe und „Löschen“ finden Sie im Menü „⋯“ am Punkt.
+
+**Mit der Tastatur.** Steht der Fokus in der Zeile eines Punkts und nicht in einem Textfeld, gilt:
+
+| Taste | Wirkung |
+|---|---|
+| Leertaste auf dem Häkchen | abhaken oder wieder öffnen |
+| F2 | umbenennen |
+| Alt+↑ / Alt+↓ | nach oben / nach unten |
+| Entf | löschen |
+
+**Gelöschtes zurückholen.** Nach dem Löschen bietet eine Meldung „Rückgängig“ an, in der Detailansicht
+desselben Todos geht auch Strg+Z. Der Punkt kommt mit Text, Häkchen und an seinem Platz zurück. Haben Sie mehrere
+gelöscht, holen Sie sie nacheinander zurück, den letzten zuerst. Wenn Sie die Meldung schließen oder Takt beenden,
+geht das nicht mehr.
+
+**Fortschritt.** Hat ein Todo Punkte, zeigen die Todo-Liste und die Kanban-Karte zum Beispiel „2 von 5“. Sind
+alle abgehakt, wechselt das Symbol. Das Todo wird dadurch nicht erledigt, und „Erledigt“ hakt keine Punkte ab.
+Offene Punkte verhindern das Erledigen nicht.
+
+Die Checkliste bleibt wie der Vermerk in Takt: Sie steht in keinem Abrechnungsexport und nicht im
+Outlook-Add-in. Die Datensicherung nimmt sie mit. Löschen Sie das Todo, sind auch seine Punkte weg. Die
+globale Suche durchsucht die Punkte nicht.
+
 ### Ein Todo als erledigt markieren
 
 Ein Todo lässt sich jederzeit als erledigt markieren, unabhängig von seinem Status und unabhängig
@@ -926,7 +962,7 @@ Bewahren Sie ihn getrennt vom Rechner auf; ohne ihn sind auch die besten Sicheru
 Unter „Einstellungen → Daten“ liegen drei voneinander getrennte Wege:
 
 - **Sicherung herunterladen** erzeugt ein formatiertes JSON-Archiv. Es enthält den vollständigen
-  fachlichen Bestand einschließlich Vermerken, Bildkopien, Zeitbuchungen, Regeln,
+  fachlichen Bestand einschließlich Vermerken, Checklisten, Bildkopien, Zeitbuchungen, Regeln,
   Exporteinstellungen und Protokollen. Die Datei trägt die Formatkennung
   `de.supertakt.data-archive` und eine Schemafassung, damit spätere Takt-Fassungen sie eindeutig
   erkennen können. Die Datei ist verschlüsselt (JSON-Umschlag mit verschlüsseltem Inhalt); Zugangstoken werden nicht mitgesichert.
