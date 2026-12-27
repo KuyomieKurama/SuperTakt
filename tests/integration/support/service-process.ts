@@ -40,8 +40,11 @@ export interface ServiceHome {
   readonly dir: string;
   /** Datenordner der Fassungen bis v0.5.6. */
   readonly legacyDir: string;
-  /** `limits`: Kommandos für `sh`, die vor dem Dienst gelten sollen, etwa `ulimit -f 100`. */
-  start(options?: { readonly limits?: string }): Promise<RunningService>;
+  /**
+   * `limits`: Befehle für `sh`, die vor dem Dienst gelten sollen, etwa `ulimit -f 100`. `command`: ein ganzer Befehl für `sh`,
+   * der den Dienst mit `"$0" "$1"` selbst startet.
+   */
+  start(options?: { readonly limits?: string; readonly command?: string }): Promise<RunningService>;
   cleanup(): Promise<void>;
 }
 
@@ -75,13 +78,13 @@ export function createServiceHome(): ServiceHome {
   }
   const started: RunningService[] = [];
 
-  const start: ServiceHome['start'] = async ({ limits } = {}) => {
+  const start: ServiceHome['start'] = async ({ limits, command = limits === undefined ? undefined : `${limits}; exec "$0" "$1"` } = {}) => {
     const port = await freePort();
     const childEnv = { ...env, TAKT_PROOF_PORT: String(port) };
     const child =
-      limits === undefined
+      command === undefined
         ? spawn(process.execPath, [ENTRY], { env: childEnv, stdio: 'pipe' })
-        : spawn('sh', ['-c', `${limits}; exec "$0" "$1"`, process.execPath, ENTRY], { env: childEnv, stdio: 'pipe' });
+        : spawn('sh', ['-c', command, process.execPath, ENTRY], { env: childEnv, stdio: 'pipe' });
     let output = '';
     const collect = (chunk: Buffer): void => { output += chunk.toString('utf8'); };
     child.stderr.on('data', collect);

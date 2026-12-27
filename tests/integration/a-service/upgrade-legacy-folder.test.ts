@@ -57,13 +57,27 @@ function expectUpgraded(before: TableRows, version: number): void {
   // Schritt 35 ersetzt den Farbwert durch den Namen einer Farbe; jeder andere alte Wert bleibt, wie er war.
   expect(restrictedTo(before, upgraded.rows)).toEqual({ ...before, tag: before['tag']?.map((row) => ({ ...row, color: 'blue' })) });
 
-  const copies = readdirSync(place.dir).filter((name) => name.startsWith(`takt-vor-migration-${version}-`));
+  const copies = copiesOf(version);
   expect(copies).toHaveLength(1);
   const copy = readDatabase(copies[0]!);
   expect(copy).toEqual({ rows: before, version, integrity: 'ok' });
 
   // Die Kopie eines früheren Upgrades ist mit umgezogen.
   expect(readDatabase(OLD_COPY_NAME).version).toBe(12);
+}
+
+/** Vergleicht den alten Ordner, solange sein Entfernen nicht begonnen hat. `false`: Es hat begonnen, nichts verglichen. */
+function expectLegacyUntouched(files: Readonly<Record<string, string>>): boolean {
+  let now: Readonly<Record<string, string>> | null = null;
+  try {
+    now = fingerprint(place.legacyDir);
+  } catch {
+    // Eine Datei verschwand beim Lesen: nur während des Entfernens möglich, das prüft die nächste Zeile.
+  }
+  const removing = existsSync(join(place.legacyDir, '.removing')) || !existsSync(join(place.legacyDir, 'takt.db'));
+  if (removing) return false;
+  expect(now).toEqual(files);
+  return true;
 }
 
 /** Beide Anhangsdateien sind über den Dienst zu öffnen und liegen verschlüsselt. */
@@ -89,15 +103,18 @@ it.each(LEGACY_VERSIONS)('unverschlüsselter Ordner „Takt“ auf Stand %i (%s)
   expect(isPlaintextSqlite(join(place.legacyDir, 'takt.db'))).toBe(true);
 
   const service = await place.start();
+  expect(await service.printed('migration_done'), service.output()).toBe(true);
+  const comparedAfterUpgrade = expectLegacyUntouched(files);
   expect(await service.answered(), service.output()).toBe(true);
   expect(service.output()).toContain(`"reason":"migration_done from=${version} to=${LATEST} backup=yes"`);
   await expectAttachments(service, version);
 
-  // Nach der ersten geprüften Sicherung räumt der Dienst die Datendateien des alten Ordners weg (REQ-027, REQ-028). Bis
-  // dahin ist jede Datei unverändert; das Programm der Vorfassung bleibt immer.
+  // Nach der ersten geprüften Sicherung räumt der Dienst die Datendateien des alten Ordners weg (REQ-027, REQ-028): Er
+  // setzt eine Marke, überschreibt und löscht. Bis zur Marke ist der Ordner Byte für Byte unverändert.
+  expect(comparedAfterUpgrade).toBe(true);
   const deadline = Date.now() + 10_000;
   while (existsSync(join(place.legacyDir, 'takt.db')) && Date.now() < deadline) {
-    expect(Object.entries(fingerprint(place.legacyDir)).filter(([name, hash]) => name in files && files[name] !== hash)).toEqual([]);
+    expectLegacyUntouched(files);
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   await service.stop();
@@ -107,3 +124,56 @@ it.each(LEGACY_VERSIONS)('unverschlüsselter Ordner „Takt“ auf Stand %i (%s)
 
   expectUpgraded(before, version);
 }, 30_000);
+const copiesOf = (version: number): string[] =>
+  existsSync(place.dir) ? readdirSync(place.dir).filter((name) => name.startsWith(`takt-vor-migration-${version}-`)) : [];
+
+/** Wo der Abbruch trifft, zeigt allein der Zustand auf der Platte; die Stelle wird nach dem Abbruch noch einmal geprüft. */
+const KILL_POINTS = [
+  {
+    name: 'während der Übernahme, Ordner in Arbeit',
+    reached: () => existsSync(`${place.dir}.migrating`),
+    holds: () => !existsSync(place.dir),
+  },
+  {
+    name: 'während der Übernahme, Datenbank wird verschlüsselt',
+    reached: () => existsSync(join(`${place.dir}.migrating`, 'takt.db')),
+    holds: () => !existsSync(place.dir),
+  },
+  {
+    name: 'zwischen Übernahme und Upgrade',
+    reached: () => existsSync(join(place.dir, 'takt.db')),
+    holds: () => copiesOf(31).length === 0 && !existsSync(join(place.dir, 'takt-kopie-unfertig.db')),
+  },
+  {
+    name: 'während des Upgrades, Kopie in Arbeit',
+    reached: () => existsSync(join(place.dir, 'takt-kopie-unfertig.db')),
+    holds: () => copiesOf(31).length === 0,
+  },
+  {
+    name: 'während des Upgrades, Schritte laufen',
+    reached: () => copiesOf(31).length === 1,
+    holds: () => readDatabase('takt.db').version === 31,
+  },
+] as const;
+
+it.each(KILL_POINTS)('SIGKILL $name: Der nächste Start gelingt mit allen Daten', async ({ reached, holds }) => {
+  const before = await createLegacyFolder(place.legacyDir, 31, { bulkBytes: 12 * 1024 * 1024 });
+  const files = fingerprint(place.legacyDir);
+
+  const killed = await place.start();
+  while (!reached() && killed.child.exitCode === null) await new Promise((resolve) => setImmediate(resolve));
+  killed.child.kill('SIGKILL');
+  await killed.ended();
+  expect(killed.child.signalCode, killed.output()).toBe('SIGKILL');
+  expect(killed.output()).not.toContain('migration_done');
+  expect(holds(), 'Der Abbruch traf die falsche Stelle.').toBe(true);
+  expect(fingerprint(place.legacyDir)).toEqual(files);
+
+  const service = await place.start();
+  expect(await service.printed('migration_done'), service.output()).toBe(true);
+  expect(expectLegacyUntouched(files)).toBe(true);
+  expect(await service.answered(), service.output()).toBe(true);
+  await expectAttachments(service, 31);
+  await service.stop();
+  expectUpgraded(before, 31);
+}, 60_000);
