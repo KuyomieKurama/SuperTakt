@@ -240,6 +240,21 @@ test('A5: Strg+Z wirkt nur in diesem Todo und nicht im Textfeld, der Knopf auch 
   expect(await saved(other.id)).toEqual(['Anderer']);
 });
 
+test('A5: nach dem Schließen der Meldung holt Strg+Z nichts mehr zurück', async ({ page }) => {
+  const todo = await openTodo(page, ['A', 'B', 'C']);
+  await box(page, 'A').focus();
+  await page.keyboard.press('Delete');
+  await deleteToast(page).getByRole('button', { name: 'Meldung schließen' }).click();
+  await expect(deleteToast(page)).toHaveCount(0);
+  await box(page, 'C').focus();
+  await page.keyboard.press('Control+z');
+  // Käme „A“ zurück, stünde es vor dem nächsten gelöschten Punkt wieder in der Liste.
+  await page.keyboard.press('Delete');
+  await expect(deleteToast(page)).toContainText('„C“ gelöscht.');
+  await expect(deleteToast(page)).not.toContainText('weitere');
+  await expectSaved(todo.id, ['B']);
+});
+
 test('A6: mehrere eingefügte Zeilen stehen erst in einer Vorschau und werden zusammen angelegt', async ({ page }) => {
   const todo = await openTodo(page, ['Eins']);
   const preview = page.getByRole('textbox', { name: 'Ein Punkt je Zeile' });
