@@ -384,13 +384,13 @@ export class Checklist {
     if (earlier?.result !== undefined) return earlier.result as T;
 
     const outcome: OpenOutcome = { key: attempt?.key, findIn: change.findIn, result: undefined, onSavedLater: undefined };
-    const request = change.send().catch((cause: unknown) => {
+    const sending = change.send().catch((cause: unknown) => {
       if (!isServiceError(cause)) this.openOutcomes = [...this.openOutcomes, outcome];
       throw cause;
-    }).finally(() => this.requests.delete(request));
-    this.requests.add(request);
+    }).finally(() => this.requests.delete(sending));
+    this.requests.add(sending);
     try {
-      return await request;
+      return await sending;
     } catch (cause) {
       if (isServiceError(cause)) {
         // The service refused the change: its list may have been changed elsewhere.
