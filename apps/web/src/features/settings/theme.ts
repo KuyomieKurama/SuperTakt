@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { DesignTheme, Density, MotionIntensity } from "@takt/domain";
+import type { DesignTheme, Density, KanbanColumnWidth, MotionIntensity } from "@takt/domain";
 import { themePreset } from "./themePresets";
 import type { ThemeSetting } from "../../lib/labels";
 
@@ -19,6 +19,7 @@ export type { Density, DesignTheme };
 const THEME_ATTRIBUTE = "data-theme";
 const DENSITY_ATTRIBUTE = "data-density";
 const MOTION_ATTRIBUTE = "data-motion-intensity";
+const COLUMN_WIDTH_ATTRIBUTE = "data-kanban-column-width";
 
 function applyTheme(preference: ThemePreference): void {
   const root = document.documentElement;
@@ -73,6 +74,19 @@ export function useDensity(
   }, []);
 
   return [density, set] as const;
+}
+
+export function useKanbanColumnWidth(
+  initial: KanbanColumnWidth = "normal",
+): readonly [KanbanColumnWidth, (next: KanbanColumnWidth) => void] {
+  const [width, setWidth] = useState<KanbanColumnWidth>(initial);
+
+  // `tokens.css` turns the attribute into `--board-column-width` (A-27.18).
+  useEffect(() => {
+    document.documentElement.setAttribute(COLUMN_WIDTH_ATTRIBUTE, width);
+  }, [width]);
+
+  return [width, setWidth] as const;
 }
 
 /** Die Bewegungsstärke wirkt über globale CSS-Tokens auf die gesamte Oberfläche. */

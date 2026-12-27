@@ -11,7 +11,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 
 import type { ExportTemplateId, TagId } from '@takt/domain';
-import { DESIGN_THEMES, MOTION_INTENSITIES, RELEASE_TAG_SHAPE, UI_LANGUAGES, VERSION_MAX_LENGTH } from '@takt/domain';
+import { DESIGN_THEMES, KANBAN_COLUMN_WIDTHS, MOTION_INTENSITIES, RELEASE_TAG_SHAPE, UI_LANGUAGES, VERSION_MAX_LENGTH } from '@takt/domain';
 
 import type { AppContext } from '../../context.ts';
 import { data, fail, failValidation } from '../../http/problem.ts';
@@ -28,6 +28,7 @@ const settingsSchema = z.object({
   designTheme: z.enum(DESIGN_THEMES).optional(),
   density: z.enum(['comfortable', 'compact']).optional(),
   motionIntensity: z.enum(MOTION_INTENSITIES).optional(),
+  kanbanColumnWidth: z.enum(KANBAN_COLUMN_WIDTHS).optional(),
   promptOnTimerStop: z.boolean().optional(),
   idleDetectionEnabled: z.boolean().optional(),
   idleKeepTimerRunning: z.boolean().optional(),
@@ -93,6 +94,7 @@ export function createSettingsRoutes(context: AppContext): Hono<TaktEnv> {
       ...(parsed.data.designTheme === undefined ? {} : { designTheme: parsed.data.designTheme }),
       ...(parsed.data.density === undefined ? {} : { density: parsed.data.density }),
       ...(parsed.data.motionIntensity === undefined ? {} : { motionIntensity: parsed.data.motionIntensity }),
+      ...(parsed.data.kanbanColumnWidth === undefined ? {} : { kanbanColumnWidth: parsed.data.kanbanColumnWidth }),
       ...(parsed.data.promptOnTimerStop === undefined ? {} : { promptOnTimerStop: parsed.data.promptOnTimerStop }),
       ...(parsed.data.idleKeepTimerRunning === undefined ? {} : { idleKeepTimerRunning: parsed.data.idleKeepTimerRunning }),
       ...(parsed.data.idleDetectionEnabled === undefined ? {} : { idleDetectionEnabled: parsed.data.idleDetectionEnabled }),

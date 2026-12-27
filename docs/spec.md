@@ -733,6 +733,8 @@ Die Datumsfilter in Export und Buchungen verwenden eine gemeinsame, im App-Desig
 
 **A-27.17 (2026-12-26, REQ-065):** Eine Karte lässt sich auch an ihrem Titel ziehen, sofern eine andere Spalte eine Ablage-Aktion hat; ein einfacher Klick auf den Titel öffnet weiterhin das Todo.
 
+**A-27.18 (2026-12-26, REQ-069):** Die Breite der Kanban-Spalten ist eine Einstellung mit „Schmal“ (208 px), „Normal“ (236 bis 260 px wie in A-27.16) und „Breit“ (352 px), jeweils bei 16 px Grundschrift. Sie steht in den Einstellungen bei Zeilendichte und Bewegungsstärke, gilt für alle Spalten mehrspaltiger Boards, wird im Datenbestand gespeichert und ist Teil des Datenarchivs. Voreinstellung ist „Normal“. Eingeklappte Spalten, der Abstand von 12 px und die einzelne Spalte (A-27.9) bleiben unverändert.
+
 ---
 
 ## 28. Nachträge vom 2026-09-23 (E-120)

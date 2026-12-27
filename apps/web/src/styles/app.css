@@ -5617,6 +5617,17 @@ body:has(.scrim) .toast {
 /* Der Hinweis „Wird aktualisiert“ nimmt in Ruhe keinen Platz und keinen Zwischenraum (wie im Todo-Kopf). */
 .board__filter-actions > .refresh-hint[aria-hidden="true"] { display: none; }
 .board > .kcolumn { inline-size: var(--board-column-width); }
+/* Every width (A-27.18, REQ-070): a long column name neither squeezes the header buttons nor runs out of the card. */
+.board:not(.board--single) .kcolumn__head > button { flex: none; }
+.board:not(.board--single) .kcard__also > span { min-inline-size: 0; overflow-wrap: anywhere; }
+/* „Schmal“: Passt der Name nicht neben die Knöpfe, bekommt er eine eigene Zeile. Der Knopf zum Formular bricht um,
+   sonst schöbe er das Schließen aus der Schnelleingabe. */
+:root[data-kanban-column-width="narrow"] .board:not(.board--single) .kcolumn__head { flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); }
+:root[data-kanban-column-width="narrow"] .board:not(.board--single) .quick-add__actions > .btn:not(.icon-btn) { min-inline-size: 0; white-space: normal; text-align: start; }
+:root[data-kanban-column-width="narrow"] .board:not(.board--single) .quick-add__actions > .icon-btn { flex: none; }
+/* Reichen Exportstand und Zeit nicht in eine Zeile, rückt die Zeit als Ganzes in die nächste. */
+:root[data-kanban-column-width="narrow"] .board:not(.board--single) .kcard__foot { flex-wrap: wrap; }
+:root[data-kanban-column-width="narrow"] .board:not(.board--single) .kcard__tracked { white-space: nowrap; }
 .board--single { grid-auto-columns: min(100%, 42rem); }
 .board--single > .kcolumn { inline-size: 100%; }
 

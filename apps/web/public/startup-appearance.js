@@ -20,6 +20,8 @@
     root.dataset.designTheme = known ? value.designTheme : 'classic';
     root.dataset.density = value.density;
     root.dataset.motionIntensity = value.motionIntensity ?? 'subtle';
+    // Missing or unknown: no attribute, and the stylesheet uses the normal width.
+    if (['narrow', 'wide'].includes(value.kanbanColumnWidth)) root.dataset.kanbanColumnWidth = value.kanbanColumnWidth;
     // Die aktuelle CSS-Datei bestimmt den Modus, auch bei einem alten Cache.
     const cachedMode = known ? THEME_MODES[value.designTheme] : 'auto';
     const mode = cachedMode === 'auto' ? value.theme : cachedMode;

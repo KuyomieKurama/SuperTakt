@@ -368,6 +368,9 @@ describe('toAppSettings', () => {
     expect(toAppSettings({ ...base, motion_intensity: 'expressive' }).motionIntensity).toBe('expressive');
     expect(toAppSettings(base).motionIntensity).toBe('subtle');
     expect(toAppSettings({ ...base, motion_intensity: 'unbekannt' }).motionIntensity).toBe('subtle');
+    expect(toAppSettings({ ...base, kanban_column_width: 'wide' }).kanbanColumnWidth).toBe('wide');
+    expect(toAppSettings(base).kanbanColumnWidth).toBe('normal');
+    expect(toAppSettings({ ...base, kanban_column_width: 'unbekannt' }).kanbanColumnWidth).toBe('normal');
   });
 });
 

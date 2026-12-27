@@ -3,8 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from "react";
 import { errorMessage, isServiceError } from "../../api/client";
 import { updateSettings } from "./api";
-import { useDensity, useDesignTheme, useMotionIntensity, useThemePreference, type Density, type DesignTheme, type ThemePreference } from "./theme";
-import type { MotionIntensity } from '@takt/domain';
+import { useDensity, useDesignTheme, useKanbanColumnWidth, useMotionIntensity, useThemePreference, type Density, type DesignTheme, type ThemePreference } from "./theme";
+import { toKanbanColumnWidth, type KanbanColumnWidth, type MotionIntensity } from '@takt/domain';
 import { useStructure } from "../../app/StructureContext";
 import { useToasts } from "../../app/ToastContext";
 import { cacheAppearance, startupAppearance } from "./startupAppearance";
@@ -21,6 +21,7 @@ interface PreferenceValues {
   readonly designTheme: DesignTheme;
   readonly density: Density;
   readonly motionIntensity: MotionIntensity;
+  readonly kanbanColumnWidth: KanbanColumnWidth;
   readonly promptOnTimerStop: boolean;
   readonly idleDetectionEnabled: boolean;
   readonly idleKeepTimerRunning: boolean;
@@ -36,6 +37,7 @@ export interface PreferencesApi extends PreferenceValues {
   readonly setDesignTheme: (next: DesignTheme) => void;
   readonly setDensity: (next: Density) => void;
   readonly setMotionIntensity: (next: MotionIntensity) => void;
+  readonly setKanbanColumnWidth: (next: KanbanColumnWidth) => void;
   readonly setPromptOnTimerStop: (next: boolean) => void;
   readonly setIdleKeepTimerRunning: (next: boolean) => void;
   readonly setIdleDetectionEnabled: (next: boolean) => void;
@@ -60,6 +62,7 @@ export function PreferencesProvider({ children }: { readonly children: ReactNode
   const [theme, setThemeLocal] = useThemePreference(initialAppearance.theme, themePreset(designTheme).mode);
   const [density, setDensityLocal] = useDensity(initialAppearance.density);
   const [motionIntensity, setMotionIntensityLocal] = useMotionIntensity(initialAppearance.motionIntensity);
+  const [kanbanColumnWidth, setKanbanColumnWidthLocal] = useKanbanColumnWidth(initialAppearance.kanbanColumnWidth);
   const [promptOnTimerStop, setPromptOnTimerStopLocal] = useState(true);
   const [idleKeepTimerRunning, setIdleKeepTimerRunningLocal] = useState(true);
   const [idleDetectionEnabled, setIdleDetectionEnabledLocal] = useState(true);
@@ -76,6 +79,7 @@ export function PreferencesProvider({ children }: { readonly children: ReactNode
   const storedDesign = settings?.designTheme;
   const storedDensity = settings?.density;
   const storedMotionIntensity = settings?.motionIntensity;
+  const storedColumnWidth = toKanbanColumnWidth(settings?.kanbanColumnWidth);
   const storedPrompt = settings?.promptOnTimerStop;
   const storedKeepRunning = settings?.idleKeepTimerRunning;
   const storedIdle = settings?.idleDetectionEnabled;
@@ -89,30 +93,31 @@ export function PreferencesProvider({ children }: { readonly children: ReactNode
     setDesignThemeLocal(value.designTheme);
     setDensityLocal(value.density);
     setMotionIntensityLocal(value.motionIntensity);
+    setKanbanColumnWidthLocal(value.kanbanColumnWidth);
     setPromptOnTimerStopLocal(value.promptOnTimerStop);
     setIdleDetectionEnabledLocal(value.idleDetectionEnabled);
     setIdleKeepTimerRunningLocal(value.idleKeepTimerRunning);
     setIdleThresholdMinutesLocal(value.idleThresholdMinutes);
     setVersionCheckEnabledLocal(value.versionCheckEnabled);
     setLanguage(value.uiLanguage);
-  }, [setThemeLocal, setDesignThemeLocal, setDensityLocal, setMotionIntensityLocal]);
+  }, [setThemeLocal, setDesignThemeLocal, setDensityLocal, setMotionIntensityLocal, setKanbanColumnWidthLocal]);
 
   useEffect(() => {
     if (storedTheme !== undefined && !inFlight.current) {
-      apply({ theme: storedTheme, designTheme: storedDesign ?? "classic", density: storedDensity ?? "comfortable", motionIntensity: storedMotionIntensity ?? "subtle", promptOnTimerStop: storedPrompt ?? true, idleDetectionEnabled: storedIdle ?? true, idleKeepTimerRunning: storedKeepRunning ?? true, idleThresholdMinutes: storedThreshold ?? 5, versionCheckEnabled: storedVersionCheck ?? true, uiLanguage: storedLanguage ?? "de" });
+      apply({ theme: storedTheme, designTheme: storedDesign ?? "classic", density: storedDensity ?? "comfortable", motionIntensity: storedMotionIntensity ?? "subtle", kanbanColumnWidth: storedColumnWidth, promptOnTimerStop: storedPrompt ?? true, idleDetectionEnabled: storedIdle ?? true, idleKeepTimerRunning: storedKeepRunning ?? true, idleThresholdMinutes: storedThreshold ?? 5, versionCheckEnabled: storedVersionCheck ?? true, uiLanguage: storedLanguage ?? "de" });
       setLoaded(true);
     }
-  }, [storedTheme, storedDesign, storedDensity, storedMotionIntensity, storedPrompt, storedIdle, storedKeepRunning, storedThreshold, storedVersionCheck, storedLanguage, apply]);
+  }, [storedTheme, storedDesign, storedDensity, storedMotionIntensity, storedColumnWidth, storedPrompt, storedIdle, storedKeepRunning, storedThreshold, storedVersionCheck, storedLanguage, apply]);
 
   const change = useCallback((patch: Partial<PreferenceValues>) => {
     if (inFlight.current) return;
-    const previous = { theme, designTheme, density, motionIntensity, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, versionCheckEnabled, uiLanguage };
+    const previous = { theme, designTheme, density, motionIntensity, kanbanColumnWidth, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, versionCheckEnabled, uiLanguage };
     inFlight.current = true;
     setSaving(true);
     apply({ ...previous, ...patch }, false);
     void updateSettings(patch)
       .then((saved) => {
-        apply(saved);
+        apply({ ...saved, kanbanColumnWidth: toKanbanColumnWidth(saved.kanbanColumnWidth) });
         structure.reload();
       })
       .catch((cause: unknown) => {
@@ -123,21 +128,22 @@ export function PreferencesProvider({ children }: { readonly children: ReactNode
         inFlight.current = false;
         setSaving(false);
       });
-  }, [theme, designTheme, density, motionIntensity, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, versionCheckEnabled, uiLanguage, apply, structure, toasts]);
+  }, [theme, designTheme, density, motionIntensity, kanbanColumnWidth, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, versionCheckEnabled, uiLanguage, apply, structure, toasts]);
 
   const api = useMemo<PreferencesApi>(() => ({
-    theme, designTheme, density, motionIntensity, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, versionCheckEnabled, uiLanguage, saving, loaded,
+    theme, designTheme, density, motionIntensity, kanbanColumnWidth, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, versionCheckEnabled, uiLanguage, saving, loaded,
     setTheme: (next) => change({ theme: next }),
     setDesignTheme: (next) => change({ designTheme: next }),
     setDensity: (next) => change({ density: next }),
     setMotionIntensity: (next) => change({ motionIntensity: next }),
+    setKanbanColumnWidth: (next) => change({ kanbanColumnWidth: next }),
     setPromptOnTimerStop: (next) => change({ promptOnTimerStop: next }),
     setIdleKeepTimerRunning: (next) => change({ idleKeepTimerRunning: next }),
     setIdleDetectionEnabled: (next) => change({ idleDetectionEnabled: next }),
     setIdleThresholdMinutes: (next) => change({ idleThresholdMinutes: next }),
     setVersionCheckEnabled: (next) => change({ versionCheckEnabled: next }),
     setUiLanguage: (next) => change({ uiLanguage: next }),
-  }), [theme, designTheme, density, motionIntensity, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, versionCheckEnabled, uiLanguage, saving, loaded, change]);
+  }), [theme, designTheme, density, motionIntensity, kanbanColumnWidth, promptOnTimerStop, idleDetectionEnabled, idleKeepTimerRunning, idleThresholdMinutes, versionCheckEnabled, uiLanguage, saving, loaded, change]);
 
   return <PreferencesContext.Provider value={api}>{children}</PreferencesContext.Provider>;
 }

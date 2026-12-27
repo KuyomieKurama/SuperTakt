@@ -438,6 +438,11 @@ export async function setUiLanguage(uiLanguage: 'de' | 'en'): Promise<void> {
   await call('/settings', { method: 'PATCH', body: JSON.stringify({ uiLanguage }) });
 }
 
+/** Breite der Kanban-Spalten (A-27.18), an der Oberfläche vorbei gesetzt. */
+export async function setKanbanColumnWidth(kanbanColumnWidth: 'narrow' | 'normal' | 'wide'): Promise<void> {
+  await call('/settings', { method: 'PATCH', body: JSON.stringify({ kanbanColumnWidth }) });
+}
+
 export async function getSettings(): Promise<{
   promptOnTimerStop: boolean;
   exportDirectory: string | null;

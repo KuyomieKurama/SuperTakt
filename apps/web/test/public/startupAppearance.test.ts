@@ -44,6 +44,14 @@ describe('appearance before the application loads', () => {
   it('restores the fixed dark palette even when Windows uses light mode', () => {
     expect(restore(appearance)).toEqual({ startupTheme: 'system', designTheme: 'catppuccin-macchiato', theme: 'dark', density: 'compact', motionIntensity: 'subtle' });
   });
+  it.each(['narrow', 'wide'])('restores the column width %s before the first paint (A-27.18)', kanbanColumnWidth => {
+    expect(restore({ ...appearance, kanbanColumnWidth })).toMatchObject({ kanbanColumnWidth, density: 'compact' });
+  });
+  it.each([undefined, 'normal', 'huge', 7, null])('uses the normal column width for %j and keeps the rest', kanbanColumnWidth => {
+    const restored = restore({ ...appearance, kanbanColumnWidth });
+    expect(restored).not.toHaveProperty('kanbanColumnWidth');
+    expect(restored).toMatchObject({ density: 'compact', theme: 'dark' });
+  });
   it('leaves an automatic palette following the OS', () => {
     expect(restore({ ...appearance, designTheme: 'classic', mode: 'auto' })).not.toHaveProperty('theme');
   });

@@ -47,7 +47,7 @@ import type {
   TodoNote,
   TodoStatus,
 } from '@takt/domain';
-import { isAttachmentOrigin, normalizeVersion } from '@takt/domain';
+import { isAttachmentOrigin, normalizeVersion, toKanbanColumnWidth } from '@takt/domain';
 
 import { boolean, integer, text, textOrNull, type SqlRow, type SqlValue } from './database.ts';
 
@@ -527,6 +527,7 @@ export function toAppSettings(row: SqlRow): AppSettings {
     designTheme: DESIGN_THEMES.find(value => value === row['design_theme']) ?? 'classic',
     density: row['density'] === 'compact' ? 'compact' : 'comfortable',
     motionIntensity: row['motion_intensity'] === 'reduced' || row['motion_intensity'] === 'expressive' ? row['motion_intensity'] : 'subtle',
+    kanbanColumnWidth: toKanbanColumnWidth(row['kanban_column_width']),
     promptOnTimerStop: row['prompt_on_timer_stop'] !== 0,
     idleDetectionEnabled: row['idle_detection_enabled'] !== 0,
     idleKeepTimerRunning: row['idle_keep_timer_running'] !== 0,

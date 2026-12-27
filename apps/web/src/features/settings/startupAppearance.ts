@@ -1,4 +1,4 @@
-import type { DesignTheme, Density, MotionIntensity } from '@takt/domain';
+import { toKanbanColumnWidth, type DesignTheme, type Density, type KanbanColumnWidth, type MotionIntensity } from '@takt/domain';
 import type { ThemePreference } from './theme';
 import { THEME_PRESETS, themePreset } from './themePresets';
 import type { Language } from '../../lib/language';
@@ -10,6 +10,7 @@ export interface StartupAppearance {
   readonly designTheme: DesignTheme;
   readonly density: Density;
   readonly motionIntensity: MotionIntensity;
+  readonly kanbanColumnWidth: KanbanColumnWidth;
 }
 
 /** Read only the attributes installed by the early bootstrap. */
@@ -20,6 +21,7 @@ export function startupAppearance(): StartupAppearance {
     designTheme: THEME_PRESETS.find(preset => preset.value === data['designTheme'])?.value ?? 'classic',
     density: data['density'] === 'compact' ? 'compact' : 'comfortable',
     motionIntensity: data['motionIntensity'] === 'reduced' || data['motionIntensity'] === 'expressive' ? data['motionIntensity'] : 'subtle',
+    kanbanColumnWidth: toKanbanColumnWidth(data['kanbanColumnWidth']),
   };
 }
 
@@ -29,6 +31,7 @@ export function cacheAppearance(value: StartupAppearance & { readonly uiLanguage
     localStorage.setItem(CACHE_KEY, JSON.stringify({
       version: 1, theme: value.theme, designTheme: preset.value,
       density: value.density, motionIntensity: value.motionIntensity, mode: preset.mode,
+      kanbanColumnWidth: value.kanbanColumnWidth,
       // The early bootstrap ignores this field; `startupLanguage` reads it.
       language: value.uiLanguage,
     }));

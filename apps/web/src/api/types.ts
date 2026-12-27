@@ -795,6 +795,8 @@ export interface AppSettings {
   readonly designTheme: DesignTheme;
   readonly density: Density;
   readonly motionIntensity: 'reduced' | 'subtle' | 'expressive';
+  /** A-27.18. An older service does not send it; read it through `toKanbanColumnWidth`. */
+  readonly kanbanColumnWidth?: 'narrow' | 'normal' | 'wide';
   readonly promptOnTimerStop: boolean;
   readonly idleDetectionEnabled: boolean;
   readonly idleKeepTimerRunning: boolean;
@@ -832,6 +834,7 @@ export interface AppSettingsUpdate {
   readonly designTheme?: DesignTheme;
   readonly density?: Density;
   readonly motionIntensity?: 'reduced' | 'subtle' | 'expressive';
+  readonly kanbanColumnWidth?: 'narrow' | 'normal' | 'wide';
   readonly promptOnTimerStop?: boolean;
   readonly idleDetectionEnabled?: boolean;
   readonly idleKeepTimerRunning?: boolean;
