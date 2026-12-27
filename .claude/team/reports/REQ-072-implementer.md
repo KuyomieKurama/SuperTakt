@@ -194,3 +194,91 @@ Drei Messungen mit 50 MB über eine Pipe: 1518, 1550 und 1520 ms zwischen `migra
 - Echter Stromausfall. SIGKILL beendet nur den Prozess, der Dateicache des Systems bleibt erhalten.
 - Die installierten Programme der alten Fassungen; gelaufen ist ihr Quelltext, und nur von drei der 17.
 - Die echte Hülle mit Fenster während eines Upgrades.
+
+# Runde 3
+
+Basis `1eadd77`. Geprüfter Codestand `f9aaf52`; danach kam nur dieser Bericht. Kein Push. Protokolle: `/work/tmp-repro/req072-r3/`.
+
+## S1: Einträge aus „Takt“ nach einem gescheiterten Umstieg
+
+| Fall | Ergebnis |
+|---|---|
+| a) „Takt“ verändert, im neuen Ordner nicht gearbeitet | Datenbank, Anhänge, E-Mail-Dateien und Geheimnisse werden neu übernommen, danach läuft das Upgrade |
+| b) in beiden gearbeitet oder nicht sicher feststellbar | Start mit dem neuen Ordner, „Takt“ bleibt Byte für Byte, Ergebnis `old-changed-kept` |
+| c) „Takt“ unverändert | wie bisher |
+
+„Nicht gearbeitet“ heißt: `takt.db` (`integrity_check`, `snapshotOf`), Anhänge, E-Mail-Dateien und Geheimnisse gleichen `migration.json`, und es ist keine Datei dazugekommen. Geheimnisse zählen mit, damit ein im neuen Ordner geändertes Token nicht überschrieben wird. Protokolle und `vor-migration`-Kopien zählen nicht.
+
+### Zusätzlich gefunden
+
+Gibt die Hülle beim zweiten Start `-` statt des Textes für `keys.json` mit, endete `1eadd77` mit `migration_blocked`, auch bei unverändertem „Takt“. Das ist der Normalfall, sobald `keys.json` existiert. Die SIGKILL-Tests aus Runde 2 bemerkten es nicht, weil der Testaufbau den Text immer mitgab. Er verhält sich jetzt wie die Hülle; der Fehler ist behoben.
+
+### Verfahren
+
+Der Datenordner wird nicht als Ganzes getauscht. Fehlte er kurz, legte die Hülle einen neuen Schlüssel an. Ersetzt wird sein Inhalt, `keys.json` wird nie bewegt (`packages/storage/src/folder/replace-content.ts`):
+
+1. Ersatz in `.uebernahme-neu` bauen und prüfen, mit demselben Code wie die erste Übernahme.
+2. Umbenennen in `.uebernahme-bereit`. Ab hier gilt der Ersatz.
+3. Je Eintrag: bisherigen nach `.uebernahme-alt`, neuen an seinen Platz. Altes WAL und SHM gehen zuerst.
+4. Am Platz prüfen, dann `.uebernahme-bereit` und zuletzt `.uebernahme-alt` entfernen.
+
+Fertige `vor-migration`-Kopien werden nie ersetzt. Bei gleichem Namen und anderem Inhalt bekommt die neue einen freien Namen.
+
+### Abbruchstelle und Zustand danach
+
+Je Stelle wurde der Ordner festgehalten, wie ihn ein Abbruch hinterließe, und von dort neu gestartet, ohne Text für `keys.json`. Zusätzlich je einmal mit weiteren Einträgen in „Takt“ dazwischen und einmal mit einem Fehler statt eines Abbruchs. `keys.json` war überall vorhanden und gleich, „Takt“ unverändert.
+
+| Abbruchstelle | Neuer Ordner | Nächster Start |
+|---|---|---|
+| Ersatz angelegt, Dateien kopiert, Datenbank verschlüsselt, Protokoll geschrieben, vor dem Festschreiben | bisheriger Stand, dazu `.uebernahme-neu` | verwirft den halben Ersatz, übernimmt neu |
+| festgeschrieben | bisheriger Stand, dazu `.uebernahme-bereit` | setzt ein |
+| nach jeder der acht Umbenennungen | gemischt, `takt.db` kann kurz fehlen; bisheriger Stand vollständig vorhanden | setzt den Rest ein |
+| am Platz geprüft | neuer Stand, Reste | räumt auf |
+| aufgeräumt | neuer Stand | nichts zu tun |
+
+## S2: Meldung bei beschädigtem Bestand
+
+Der bevorzugte Weg: Vor dem ersten Schreiben liest der Läufer den ganzen Bestand (`integrity_check`). Erst danach folgt die Prüfung auf alleinigen Zugriff, die die erste Seite neu schreibt. Die Sperre ist unverändert, der Satz „unverändert“ stimmt, der Test vergleicht Byte für Byte. Preis: ein weiterer Lesedurchgang je Upgrade.
+
+## Rot gegen `1eadd77`
+
+| Lauf | Ergebnis |
+|---|---|
+| Testaufbau wie die Hülle (`rot-dienst.log`) | 11 rot, 20 grün: die 7 neuen Tests zu S1, der zu S2 und 3 SIGKILL-Tests aus Runde 2 |
+| Testaufbau wie in Runde 2 (`rot-dienst-mit-schluesseltext.log`) | 6 von 7 neuen Tests rot, nach SIGKILL mit 404 für das neue Todo |
+
+Fall b) war im zweiten Lauf nur rot, weil es die neue Protokollzeile noch nicht gab.
+
+## Gegenproben mit eingebautem Fehler
+
+Alle sechs bemerkt: altes WAL bleibt liegen, Prüfung am Platz übergangen, immer übernehmen, keine Wiederaufnahme, fertige Kopien ersetzt, S2 ohne Prüfung vorab.
+
+## Geänderte bestehende Tests
+
+- `data-folder.test.ts`, zwei Tests „nach dem Festschreiben verändert“: Vorher wird jetzt im neuen Ordner gearbeitet. Ohne das ist es Fall a), und der soll übernehmen.
+- `upgrade-start-failures.test.ts`, Schaden weiter hinten: verschärft auf den Vergleich der ganzen Datei.
+- `service-process.ts`: gibt den Text für `keys.json` nur mit, solange die Datei fehlt.
+
+## Prüfläufe
+
+| Lauf | Ergebnis |
+|---|---|
+| `pnpm check` | Exit 101 bei `test:rust`, davor alles grün |
+| Vitest darin | 3101 grün, 2 übersprungen |
+| `cargo test --lib` | 108 grün, 2 rot (bekannte Zertifikatstests), 1 ausgelassen |
+| `pnpm build`, `pnpm audit` einzeln | grün |
+| `random-kills.ts 50 50`, Startwert 667092160 | 50 Abbrüche, alle bestanden |
+| Browser: attachment-persistence | 3 grün |
+| Browser, Hauptkonfiguration | 424 grün |
+
+## Nicht geprüft
+
+- Windows, echter Stromausfall und die echte Hülle mit Fenster.
+- Die erneute Übernahme mit einem SIGKILL im laufenden Prozess. Die Matrix arbeitet mit festgehaltenen Ordnerständen an den gemeldeten Stellen, nicht dazwischen.
+- Ein beschädigter Bestand, neben dem noch ein WAL liegt.
+- Die Startdauer im Fall b) bei großen Beständen: Solange der veränderte Ordner „Takt“ daneben liegt, vergleicht jeder Start beide Ordner.
+
+## Offen
+
+- Besteht der eingesetzte Ersatz seine Prüfung am Platz nicht (Datenträgerfehler), startet SuperTakt nicht. Gelöscht ist dann nichts, der bisherige Stand liegt in `.uebernahme-alt`.
+- Einige ältere Protokollschlüssel in `main.ts` (`old_folder_kept reason=backup-failed` und ähnliche) enthalten Bindestriche und erscheinen deshalb als `unclassified`. Nicht geändert, gehört nicht zum Auftrag.
