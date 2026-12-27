@@ -113,6 +113,12 @@ export function expectedContent(version: number): unknown {
   };
 }
 
+/** So schreibt das Add-in seit v0.5.2 eine Mail in den Bestand; andere Formen nähme die Sicherung nicht an. */
+const MAIL_ENTRY = {
+  identity: 'mail', subject: 'Drucker', sender: 'kunde@example.test', receivedAt: CREATED, internetMessageId: null,
+  outlookLink: null, excerpt: 'Druckt nicht', todoId: 'todo-1', kind: 'E-Mail', personalNote: '', createdAt: CREATED,
+};
+
 const hasTable = (conn: SqlConnection, name: string): boolean =>
   conn.prepare("SELECT 1 AS n FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== undefined;
 
@@ -150,10 +156,10 @@ export function addRelatedRows(conn: SqlConnection, version: number): void {
       UPDATE todo SET priority_id = 'prio' WHERE id = 'todo-1';`);
   }
   if (hasTable(conn, 'todo_mail')) {
-    conn.exec(`INSERT INTO todo_mail (todo_id, identity, metadata, received_at, created_at) VALUES ('todo-1', 'mail', '{"subject":"Drucker"}', '${CREATED}', '${CREATED}');`);
+    conn.exec(`INSERT INTO todo_mail (todo_id, identity, metadata, received_at, created_at) VALUES ('todo-1', 'mail', '${JSON.stringify(MAIL_ENTRY)}', '${CREATED}', '${CREATED}');`);
   }
   if (hasTable(conn, 'addin_mail_receipt')) {
-    conn.exec(`INSERT INTO addin_mail_receipt (request_key, fingerprint, todo_id, response) VALUES ('anfrage', 'abdruck', 'todo-1', '{}');`);
+    conn.exec(`INSERT INTO addin_mail_receipt (request_key, fingerprint, todo_id, response) VALUES ('anfrage', 'abdruck', 'todo-1', '{"todo":{"id":"todo-1"},"outcome":"created"}');`);
   }
   if (version >= 23) {
     conn.exec(`INSERT INTO todo_attachment (id, todo_id, kind, title, target, position, created_at, origin, origin_sender)

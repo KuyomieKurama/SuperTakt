@@ -277,6 +277,7 @@ export async function main(options: MainOptions = {}): Promise<void> {
       // Punkt 2, A-A-17) — derselbe Ort, dieselben Rechte, und beide kommen
       // aus derselben Auflösung und nicht aus einer Anfrage.
       appDataDir: paths.dir,
+      legacyAppDataDir: paths.legacyDir,
       dataKeys,
       logger,
       // Ohne Angabe bleibt die feste Adresse aus `features/version/source.ts` die

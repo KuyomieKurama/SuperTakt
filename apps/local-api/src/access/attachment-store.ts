@@ -260,6 +260,8 @@ export function createAttachmentBlobPort(
    * geschrieben — `main.ts` gibt immer einen an.
    */
   protector: DataProtector | null = null,
+  /** Datenordner der Fassungen bis v0.5.6, siehe `emailPathFromTarget`. */
+  legacyAppDataDir: string | null = null,
 ): AttachmentBlobPort {
   const sealFor = (purpose: 'image' | 'email-file', data: Uint8Array): Uint8Array =>
     protector === null ? data : protector.seal(purpose, data);
@@ -327,6 +329,7 @@ export function createAttachmentBlobPort(
   // Die E-Mail-Dateien (A-19.23, A-A-78, A-A-79, A-A-83)
 
   const emailDirectory = appDataDir === null ? null : emailFileDirectory(appDataDir);
+  const legacyEmailDirectory = legacyAppDataDir === null ? null : emailFileDirectory(legacyAppDataDir);
 
   /**
    * Der Pfad einer E-Mail-Datei — oder `null`, wenn der Name keiner ist, den
@@ -376,7 +379,10 @@ export function createAttachmentBlobPort(
     // `target`, das auf denselben Namen in einem anderen Ordner zeigt, fällt
     // hier — nicht an einer Prüfung des fremden Werts, sondern daran, daß der
     // eigene ein anderer ist.
-    return resolve(target) === full ? full : null;
+    if (resolve(target) === full) return full;
+    // Bis v0.5.6 lag der Ordner woanders, und die Zeilen von damals führen den vollen Pfad dorthin (REQ-072). Die Datei
+    // ist mit umgezogen: Anerkannt wird genau der frühere Ordner, benutzt wird immer der eigene Pfad.
+    return legacyEmailDirectory !== null && resolve(target) === resolve(legacyEmailDirectory, name) ? full : null;
   };
 
   const ensureEmailDirectory = async (): Promise<string | null> => {
