@@ -42,17 +42,27 @@ export function ChecklistAddField({ checklist, describedBy, onAnnounce }: Checkl
     box.current?.querySelector<HTMLElement>(".field__input")?.focus();
   }, [previewOpen]);
 
+  /** The text in the field, for an answer that comes after a wait. */
+  const content = pasted ?? draft;
+  const currentContent = useRef(content);
+  useEffect(() => { currentContent.current = content; }, [content]);
+
   const lines = pasted === null ? [] : checklistLines(pasted);
   const lineProblem = findLineProblem(lines);
 
   const save = async (texts: readonly string[], message: string) => {
+    const finish = () => {
+      setDraft("");
+      setPasted(null);
+      setError(null);
+      onAnnounce(message);
+    };
     setBusy(true);
     setError(null);
     try {
-      await checklist.add(texts);
-      setDraft("");
-      setPasted(null);
-      onAnnounce(message);
+      // If it turns out later that the items were saved, only a text typed since then stays.
+      await checklist.add(texts, () => { if (currentContent.current === content) finish(); });
+      finish();
       box.current?.scrollIntoView({ block: "nearest" });
     } catch (cause) {
       setError({ kind: "failed", message: errorMessage(cause), fromService: isServiceError(cause) });

@@ -338,6 +338,7 @@ const de = {
   },
   checklistDeleteFailed: "Der Punkt wurde nicht gelöscht",
   checklistMoveFailed: "Die Reihenfolge wurde nicht gespeichert",
+  checklistMoveSavedLater: "Die Reihenfolge ist doch gespeichert",
   checklistDeleted: (name: string) => `${name} gelöscht.`,
   checklistMoreDeleted: (count: number) =>
     count === 1
@@ -349,6 +350,8 @@ const de = {
   checklistMoved: (name: string, position: number, total: number) =>
     `${name} steht jetzt an Position ${String(position)} von ${String(total)}.`,
   checklistRestored: (name: string) => `${name} ist wieder da.`,
+  checklistRestoreGone: (name: string) => `${name} lässt sich nicht mehr zurückholen`,
+  checklistTodoGone: "Das Todo wurde inzwischen gelöscht.",
   checklistPasteLabel: "Ein Punkt je Zeile",
   checklistPasteAdd: (count: number) => (count === 1 ? "1 Punkt hinzufügen" : `${String(count)} Punkte hinzufügen`),
   checklistPasteDiscard: "Verwerfen",
@@ -675,6 +678,7 @@ const en: typeof de = {
   },
   checklistDeleteFailed: "The item was not deleted",
   checklistMoveFailed: "The order was not saved",
+  checklistMoveSavedLater: "The order was saved after all",
   checklistDeleted: (name: string) => `${name} deleted.`,
   checklistMoreDeleted: (count: number) =>
     count === 1 ? "1 more deleted item can be restored." : `${String(count)} more deleted items can be restored.`,
@@ -684,6 +688,8 @@ const en: typeof de = {
   checklistMoved: (name: string, position: number, total: number) =>
     `${name} is now at position ${String(position)} of ${String(total)}.`,
   checklistRestored: (name: string) => `${name} is back.`,
+  checklistRestoreGone: (name: string) => `${name} can no longer be brought back`,
+  checklistTodoGone: "The todo has been deleted in the meantime.",
   checklistPasteLabel: "One item per line",
   checklistPasteAdd: (count: number) => (count === 1 ? "Add 1 item" : `Add ${String(count)} items`),
   checklistPasteDiscard: "Discard",

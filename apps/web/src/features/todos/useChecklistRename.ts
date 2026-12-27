@@ -60,7 +60,13 @@ export function useChecklistRename(checklist: Checklist, returnFocus: (id: Id) =
       return Promise.resolve(false);
     }
     show({ ...renaming, busy: true, error: null });
-    saving.current = checklist.rename(renaming.id, check.value).then(
+    const onSavedLater = () => {
+      const open = current.current;
+      if (open === null || open.busy || open.id !== renaming.id || open.draft !== renaming.draft) return;
+      if (document.activeElement?.matches(".checklist__edit") === true) returnFocus(open.id);
+      show(null);
+    };
+    saving.current = checklist.rename(renaming.id, check.value, onSavedLater).then(
       () => {
         show(null);
         return true;

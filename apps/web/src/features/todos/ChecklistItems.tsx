@@ -26,6 +26,9 @@ type Control = keyof typeof CONTROLS;
 /** Own data type, so that a dragged item cannot be dropped as text into another program. */
 const DRAG_TYPE = "application/x-supertakt-checklist-item";
 
+/** A later message about the order replaces the earlier one. */
+const MOVE_MESSAGE_KEY = "checklist-move";
+
 interface ChecklistItemsProps {
   readonly checklist: Checklist;
   readonly onAnnounce: (message: string) => void;
@@ -59,9 +62,18 @@ export function ChecklistItems({ checklist, onAnnounce, onListEmpty }: Checklist
     if (target < 0 || target >= items.length || items[target]?.id === item.id) return;
     if (control !== null) focusRequest.current = { id: item.id, control };
     onAnnounce(text.checklistMoved(quotedName(item.text), target + 1, items.length));
-    checklist.move(item.id, target).catch((cause: unknown) => {
+    const onSavedLater = () => {
+      toasts.show({ tone: "success", title: todoTexts().checklistMoveSavedLater, replaceKey: MOVE_MESSAGE_KEY });
+    };
+    checklist.move(item.id, target, onSavedLater).catch((cause: unknown) => {
       onAnnounce("");
-      toasts.failure(todoTexts().checklistMoveFailed, errorMessage(cause), isServiceError(cause));
+      toasts.show({
+        tone: "danger",
+        title: todoTexts().checklistMoveFailed,
+        body: errorMessage(cause),
+        bodyFromService: isServiceError(cause),
+        replaceKey: MOVE_MESSAGE_KEY,
+      });
     });
   };
 

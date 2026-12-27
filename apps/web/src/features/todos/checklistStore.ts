@@ -41,25 +41,52 @@ export interface ChecklistState {
   readonly restored: { readonly id: Id; readonly text: ForeignText } | null;
 }
 
+interface Change<T> {
+  /** Sends the change and applies the answer to `saved`. */
+  readonly send: () => Promise<T>;
+  /** The same result, read from a fresh list; `undefined` if the service has not made the change. */
+  readonly findIn: (items: readonly ChecklistItem[]) => T | undefined;
+  /** Runs if the change was reported as failed and a later read shows that it was saved. */
+  readonly onSavedLater: ((result: T) => void) | undefined;
+}
+
+/** A change without an answer: the service may have saved it or not. The next read of the list decides. */
+interface OpenOutcome {
+  /** Equal for a repeated attempt at the same change. */
+  readonly key: unknown;
+  readonly findIn: (items: readonly ChecklistItem[]) => unknown;
+  /** What `findIn` has found. */
+  result: unknown;
+  onSavedLater: (() => void) | undefined;
+}
+
 /** Everything that changes which items exist or their order runs one after the other under this key. */
 const LIST_QUEUE = "list";
 
 /**
  * The checklist of one todo (A-2.7). It lives outside React, because "Undo" still works after the
  * user has left the todo.
+ *
+ * `saved` is what the service has confirmed. The shown list is always `saved` plus the changes that
+ * are still waiting, so that a fresh list can replace `saved` at any time without losing a click.
  */
 export class Checklist {
   readonly todoId: Id;
   private readonly api: ChecklistApi;
   private state: ChecklistState = { status: "loading", items: [], rowErrors: new Map(), error: null, restored: null };
-  /** The list as the service has confirmed it. */
   private saved: readonly ChecklistItem[] = [];
+  private readonly waitingChecks = new Map<Id, boolean>();
+  private readonly waitingRemovals = new Set<Id>();
+  /** The order after the last move, as long as it is not saved. */
+  private waitingOrder: readonly Id[] | null = null;
   private readonly listeners = new Set<() => void>();
   /** The last task of each queue: one queue per item and one for the list. */
   private readonly queues = new Map<string, Promise<unknown>>();
+  private readonly requests = new Set<Promise<unknown>>();
+  private openOutcomes: readonly OpenOutcome[] = [];
+  private settling: Promise<void> | null = null;
   private pendingChanges = 0;
   private changeCount = 0;
-  private moveCount = 0;
   private loadCount = 0;
   private refreshAfterChanges = false;
 
@@ -80,11 +107,16 @@ export class Checklist {
     this.show({ status: "loading", error: null });
     await Promise.all(this.queues.values());
     const load = ++this.loadCount;
+    const changes = this.changeCount;
     try {
       const { items } = await this.api.list(this.todoId);
       if (load !== this.loadCount) return;
-      this.saved = items;
-      this.show({ status: "ready", items, rowErrors: new Map() });
+      if (changes !== this.changeCount) {
+        await this.load();
+        return;
+      }
+      this.takeOver(items);
+      this.show({ status: "ready", rowErrors: new Map() });
     } catch (cause) {
       if (load !== this.loadCount) return;
       this.show({ status: "error", error: { message: errorMessage(cause), fromService: isServiceError(cause) } });
@@ -107,8 +139,7 @@ export class Checklist {
         await this.refresh();
         return;
       }
-      this.saved = items;
-      this.show({ items });
+      this.takeOver(items);
     } catch {
       // The shown list stays; the next change reports its own failure.
     }
@@ -117,93 +148,147 @@ export class Checklist {
   /** Never blocked: each click counts, and the last one is what gets saved. */
   setDone(id: Id, done: boolean): void {
     this.setRowError(id, null);
-    this.changeShown(id, { done });
+    this.waitingChecks.set(id, done);
+    this.showItems();
     void this.enqueue(id, async () => {
-      const wanted = this.find(this.state.items, id)?.done ?? done;
-      if (wanted === this.find(this.saved, id)?.done) return;
+      const wanted = this.waitingChecks.get(id);
+      if (wanted === undefined) return;
       try {
-        await this.api.update(this.todoId, id, { done: wanted });
-        this.changeSaved(id, { done: wanted });
-      } catch (cause) {
-        this.refreshIfDataDiffers(cause);
-        if (this.find(this.state.items, id)?.done !== wanted) return;
-        this.changeShown(id, { done: !wanted });
-        this.setRowError(id, wanted ? "checkFailed" : "uncheckFailed");
+        await this.settleOpenOutcomes();
+        if (find(this.saved, id)?.done !== wanted) await this.saveDone(id, wanted);
+      } catch {
+        // A newer click has its own task, which saves it or reports the failure.
+        if (this.waitingChecks.get(id) === wanted) this.setRowError(id, wanted ? "checkFailed" : "uncheckFailed");
       }
+      if (this.waitingChecks.get(id) === wanted) this.waitingChecks.delete(id);
+      this.showItems();
     });
   }
 
   /** Rejects when saving fails, so that the field can keep the typed text. */
-  rename(id: Id, text: string): Promise<void> {
+  rename(id: Id, text: string, onSavedLater?: () => void): Promise<void> {
     return this.enqueue(id, async () => {
-      const { text: savedText } = await this.api.update(this.todoId, id, { text });
-      this.changeSaved(id, { text: savedText });
-      this.changeShown(id, { text: savedText });
+      await this.change(null, {
+        send: async () => {
+          const { text: savedText } = await this.api.update(this.todoId, id, { text });
+          this.changeSaved(id, { text: savedText });
+          return null;
+        },
+        findIn: (items) => (find(items, id)?.text === text ? null : undefined),
+        onSavedLater,
+      });
+      this.showItems();
     });
   }
 
   /** Adds all texts in one step or none of them. */
-  add(texts: readonly string[]): Promise<void> {
+  add(texts: readonly string[], onSavedLater?: () => void): Promise<void> {
+    const attempt = this.startAttempt(`add ${JSON.stringify(texts)}`);
     return this.enqueue(LIST_QUEUE, async () => {
-      const { items } = await this.api.add(this.todoId, texts);
-      this.saved = [...this.saved, ...items];
-      this.show({ items: [...this.state.items, ...items] });
+      await this.change(attempt, {
+        send: async () => {
+          const { items } = await this.api.add(this.todoId, texts);
+          this.saved = [...this.saved, ...items];
+          return null;
+        },
+        findIn: (items) => {
+          const added = this.unknownIn(items).slice(-texts.length);
+          return added.length === texts.length && added.every((item, index) => item.text === texts[index]) ? null : undefined;
+        },
+        onSavedLater,
+      });
+      this.showItems();
     });
   }
 
-  move(id: Id, targetIndex: number): Promise<void> {
-    const moved = this.find(this.state.items, id);
-    if (moved === undefined) return Promise.resolve();
-    const others = this.state.items.filter((item) => item.id !== id);
-    this.show({ items: [...others.slice(0, targetIndex), moved, ...others.slice(targetIndex)] });
+  move(id: Id, targetIndex: number, onSavedLater?: () => void): Promise<void> {
+    if (find(this.state.items, id) === undefined) return Promise.resolve();
+    const others = this.state.items.map((item) => item.id).filter((other) => other !== id);
+    const shownOrder = [...others.slice(0, targetIndex), id, ...others.slice(targetIndex)];
+    this.waitingOrder = shownOrder;
+    this.showItems();
 
-    const move = ++this.moveCount;
     return this.enqueue(LIST_QUEUE, async () => {
-      const wanted = this.wantedOrder();
-      if (wanted.every((item, index) => item.id === this.saved[index]?.id)) return;
       try {
-        await this.api.reorder(this.todoId, wanted.map((item) => item.id));
-        this.saved = wanted.map((item) => this.find(this.saved, item.id) ?? item);
-      } catch (cause) {
+        await this.settleOpenOutcomes();
+        // The service wants every item, so items whose delete is still waiting keep their place.
+        const order = this.inWaitingOrder(this.saved).map((item) => item.id);
+        if (hasOrder(this.saved, order)) return;
+        await this.change(null, {
+          send: async () => {
+            await this.api.reorder(this.todoId, order);
+            this.saved = order.flatMap((itemId) => find(this.saved, itemId) ?? []);
+            return null;
+          },
+          findIn: (items) => (hasOrder(items, order) ? null : undefined),
+          onSavedLater,
+        });
+      } finally {
         // A later move sends the complete order again, so only the last one goes back.
-        if (move === this.moveCount) this.show({ items: inOrderOf(this.state.items, this.saved) });
-        this.refreshIfDataDiffers(cause);
-        throw cause;
+        if (this.waitingOrder === shownOrder) this.waitingOrder = null;
+        this.showItems();
       }
     });
   }
 
   /** Hides the item at once and answers with what `restore` needs. */
-  remove(id: Id): Promise<ChecklistItemContent> {
-    const removed = this.find(this.state.items, id);
+  remove(id: Id, onSavedLater?: (removed: ChecklistItemContent) => void): Promise<ChecklistItemContent> {
+    const attempt = this.startAttempt(`remove ${id}`);
     this.setRowError(id, null);
-    this.show({ items: this.state.items.filter((item) => item.id !== id) });
+    this.waitingRemovals.add(id);
+    this.showItems();
     return this.enqueue(LIST_QUEUE, async () => {
       // A click or a new text on this item is saved first, so that it comes back with it.
       await this.queues.get(id);
       try {
-        const content = await this.api.remove(this.todoId, id);
-        this.saved = this.saved.filter((item) => item.id !== id);
-        return content;
-      } catch (cause) {
-        const shown = this.find(this.saved, id) ?? removed;
-        if (shown !== undefined) this.show({ items: insertInSavedOrder(this.state.items, shown, this.saved) });
-        this.refreshIfDataDiffers(cause);
-        throw cause;
+        return await this.change(attempt, {
+          send: async () => {
+            const content = await this.api.remove(this.todoId, id);
+            this.saved = this.saved.filter((item) => item.id !== id);
+            return content;
+          },
+          findIn: (items) => {
+            const removed = find(this.saved, id);
+            if (removed === undefined || find(items, id) !== undefined) return undefined;
+            return { text: removed.text, done: removed.done, position: this.saved.indexOf(removed) };
+          },
+          onSavedLater,
+        });
+      } finally {
+        this.waitingRemovals.delete(id);
+        this.showItems();
       }
     });
   }
 
   /** Takes the promise of `remove`: "Undo" may come before the service has answered the delete. */
-  restore(removed: Promise<ChecklistItemContent>): Promise<void> {
+  restore(removed: Promise<ChecklistItemContent>, onSavedLater?: () => void): Promise<void> {
+    const attempt = this.startAttempt(removed);
     return this.enqueue(LIST_QUEUE, async () => {
       const content = await removed;
-      const item = await this.api.restore(this.todoId, content);
-      this.saved = [...this.saved.slice(0, content.position), item, ...this.saved.slice(content.position)];
-      this.show({
-        items: insertInSavedOrder(this.state.items, item, this.saved),
-        restored: { id: item.id, text: item.text },
+      const item = await this.change(attempt, {
+        send: async () => {
+          const restored = await this.api.restore(this.todoId, content);
+          this.saved = [...this.saved.slice(0, content.position), restored, ...this.saved.slice(content.position)];
+          return restored;
+        },
+        findIn: (items) => this.unknownIn(items).find((entry) => entry.text === content.text && entry.done === content.done),
+        onSavedLater,
       });
+      this.showItems();
+      this.show({ restored: { id: item.id, text: item.text } });
+    });
+  }
+
+  private saveDone(id: Id, done: boolean): Promise<null> {
+    return this.change(null, {
+      send: async () => {
+        await this.api.update(this.todoId, id, { done });
+        this.changeSaved(id, { done });
+        return null;
+      },
+      findIn: (items) => (find(items, id)?.done === done ? null : undefined),
+      onSavedLater: () => this.setRowError(id, null),
     });
   }
 
@@ -212,16 +297,29 @@ export class Checklist {
     for (const listener of this.listeners) listener();
   }
 
-  private find(items: readonly ChecklistItem[], id: Id): ChecklistItem | undefined {
-    return items.find((item) => item.id === id);
+  /** Shows the saved list together with the changes that are still waiting. */
+  private showItems(): void {
+    const items = this.saved
+      .filter((item) => !this.waitingRemovals.has(item.id))
+      .map((item) => ({ ...item, done: this.waitingChecks.get(item.id) ?? item.done }));
+    this.show({ items: this.inWaitingOrder(items) });
   }
 
-  private changeShown(id: Id, change: Partial<ChecklistItem>): void {
-    this.show({ items: this.state.items.map((item) => (item.id === id ? { ...item, ...change } : item)) });
+  private inWaitingOrder(items: readonly ChecklistItem[]): readonly ChecklistItem[] {
+    if (this.waitingOrder === null) return items;
+    const ordered = this.waitingOrder.flatMap((id) => find(items, id) ?? []);
+    return items.reduce<readonly ChecklistItem[]>(
+      (order, item) => (find(order, item.id) === undefined ? insertInSavedOrder(order, item, this.saved) : order),
+      ordered,
+    );
   }
 
   private changeSaved(id: Id, change: Partial<ChecklistItem>): void {
     this.saved = this.saved.map((item) => (item.id === id ? { ...item, ...change } : item));
+  }
+
+  private unknownIn(items: readonly ChecklistItem[]): readonly ChecklistItem[] {
+    return items.filter((item) => find(this.saved, item.id) === undefined);
   }
 
   private setRowError(id: Id, error: ChecklistRowError | null): void {
@@ -231,18 +329,86 @@ export class Checklist {
     this.show({ rowErrors });
   }
 
-  /** The shown order. The service wants every item, so items whose delete is still waiting keep their place. */
-  private wantedOrder(): readonly ChecklistItem[] {
-    const known = this.state.items.filter((item) => this.find(this.saved, item.id) !== undefined);
-    return this.saved.reduce<readonly ChecklistItem[]>(
-      (order, item) => (this.find(order, item.id) === undefined ? insertInSavedOrder(order, item, this.saved) : order),
-      known,
-    );
+  /** Replaces the saved list by a fresh one and decides every open outcome with it. */
+  private takeOver(items: readonly ChecklistItem[]): void {
+    const settled = this.openOutcomes;
+    this.openOutcomes = [];
+    for (const outcome of settled) outcome.result = outcome.findIn(items);
+    this.saved = items;
+    this.showItems();
+    for (const outcome of settled) if (outcome.result !== undefined) outcome.onSavedLater?.();
   }
 
-  /** The service refused the change: its list may have been changed elsewhere. */
-  private refreshIfDataDiffers(cause: unknown): void {
-    if (isServiceError(cause)) this.refreshAfterChanges = true;
+  /**
+   * Reads the list if a change is still without an answer. No request is on its way during the read,
+   * so the list cannot be older than a confirmed change. Rejects when the read fails.
+   */
+  private async settleOpenOutcomes(): Promise<void> {
+    while (this.settling !== null || this.openOutcomes.length > 0) {
+      this.settling ??= this.readAfterRequests().finally(() => { this.settling = null; });
+      await this.settling;
+    }
+  }
+
+  private async readAfterRequests(): Promise<void> {
+    await Promise.allSettled(this.requests);
+    try {
+      const { items } = await this.api.list(this.todoId);
+      this.takeOver(items);
+    } catch (cause) {
+      this.refreshAfterChanges = true;
+      throw cause;
+    }
+  }
+
+  /** Looks for an earlier try at the same change whose outcome is open. From now on, the new try reports its result. */
+  private startAttempt(key: unknown): { readonly key: unknown; readonly earlier: OpenOutcome | undefined } {
+    const earlier = this.openOutcomes.find((outcome) => outcome.key === key);
+    if (earlier !== undefined) earlier.onSavedLater = undefined;
+    return { key, earlier };
+  }
+
+  /**
+   * Sends a change. Without an answer it reads the list to find out whether the service has saved it.
+   * If that fails too, the change counts as failed for now, and its outcome stays open.
+   */
+  private async change<T>(attempt: ReturnType<Checklist["startAttempt"]> | null, change: Change<T>): Promise<T> {
+    const reportLater = (open: OpenOutcome) => { open.onSavedLater = () => change.onSavedLater?.(open.result as T); };
+    const earlier = attempt?.earlier;
+    try {
+      await this.settleOpenOutcomes();
+    } catch (cause) {
+      if (earlier !== undefined) reportLater(earlier);
+      throw cause;
+    }
+    if (earlier?.result !== undefined) return earlier.result as T;
+
+    const outcome: OpenOutcome = { key: attempt?.key, findIn: change.findIn, result: undefined, onSavedLater: undefined };
+    const request = change.send().catch((cause: unknown) => {
+      if (!isServiceError(cause)) this.openOutcomes = [...this.openOutcomes, outcome];
+      throw cause;
+    }).finally(() => this.requests.delete(request));
+    this.requests.add(request);
+    try {
+      return await request;
+    } catch (cause) {
+      if (isServiceError(cause)) {
+        // The service refused the change: its list may have been changed elsewhere.
+        this.refreshAfterChanges = true;
+        throw cause;
+      }
+      try {
+        await this.settleOpenOutcomes();
+      } catch (readCause) {
+        if (outcome.result === undefined) {
+          reportLater(outcome);
+          // An answer of the service says more than the lost connection, for example that the todo is gone.
+          throw isServiceError(readCause) ? readCause : cause;
+        }
+      }
+      if (outcome.result === undefined) throw cause;
+      return outcome.result as T;
+    }
   }
 
   /** Runs `task` after everything that is already waiting in the same queue. */
@@ -262,6 +428,14 @@ export class Checklist {
   }
 }
 
+function find(items: readonly ChecklistItem[], id: Id): ChecklistItem | undefined {
+  return items.find((item) => item.id === id);
+}
+
+function hasOrder(items: readonly ChecklistItem[], order: readonly Id[]): boolean {
+  return items.length === order.length && items.every((item, index) => item.id === order[index]);
+}
+
 /** Puts `item` behind the last shown item that precedes it in the saved order. */
 function insertInSavedOrder(
   items: readonly ChecklistItem[],
@@ -271,11 +445,6 @@ function insertInSavedOrder(
   const before = new Set(saved.slice(0, saved.findIndex((entry) => entry.id === item.id)).map((entry) => entry.id));
   const index = items.findLastIndex((entry) => before.has(entry.id)) + 1;
   return [...items.slice(0, index), item, ...items.slice(index)];
-}
-
-/** The shown items in the saved order. */
-function inOrderOf(items: readonly ChecklistItem[], saved: readonly ChecklistItem[]): readonly ChecklistItem[] {
-  return saved.flatMap((entry) => items.find((item) => item.id === entry.id) ?? []);
 }
 
 const checklists = new Map<Id, Checklist>();

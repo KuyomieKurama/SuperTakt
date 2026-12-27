@@ -1,5 +1,5 @@
 import type { ForeignText, Id } from "../../api/types";
-import { errorMessage, isServiceError } from "../../api/client";
+import { errorCode, errorMessage, isServiceError } from "../../api/client";
 import type { ToastApi } from "../../app/ToastContext";
 import { quotedName } from "../../lib/foreign";
 import type { ChecklistItemContent } from "./api";
@@ -8,8 +8,8 @@ import { todoTexts } from "./texts";
 import { undoFailedTitle } from "./undoDone";
 
 export type UndoableChecklist = Pick<Checklist, "todoId"> & {
-  readonly remove: (id: Id) => Promise<ChecklistItemContent>;
-  readonly restore: (removed: Promise<ChecklistItemContent>) => Promise<unknown>;
+  readonly remove: (id: Id, onSavedLater?: (removed: ChecklistItemContent) => void) => Promise<ChecklistItemContent>;
+  readonly restore: (removed: Promise<ChecklistItemContent>, onSavedLater?: () => void) => Promise<unknown>;
 };
 
 interface DeletedItem {
@@ -37,7 +37,12 @@ export class ChecklistUndo {
     toasts: ToastApi,
     onRestored: () => void,
   ): Promise<void> {
-    const entry: DeletedItem = { checklist, text: item.text, removed: checklist.remove(item.id), onRestored };
+    const removed = checklist.remove(item.id, (content) => {
+      // The delete was reported as failed, but the service had saved it.
+      this.deleted = [...this.deleted, { checklist, text: item.text, removed: Promise.resolve(content), onRestored }];
+      this.showMessage(toasts);
+    });
+    const entry: DeletedItem = { checklist, text: item.text, removed, onRestored };
     this.deleted = [...this.deleted, entry];
     try {
       await entry.removed;
@@ -63,21 +68,45 @@ export class ChecklistUndo {
   }
 
   private async restore(entry: DeletedItem, toasts: ToastApi): Promise<void> {
-    const restored = entry.checklist.restore(entry.removed);
+    const restored = entry.checklist.restore(entry.removed, () => {
+      this.deleted = this.deleted.filter((other) => other !== entry);
+      this.reportRestored(entry, toasts);
+    });
     try {
       await restored;
     } catch (cause) {
       const wasDeleted = await entry.removed.then(() => true, () => false);
       // Otherwise the delete itself failed, and `remove` has reported that.
       if (!wasDeleted) return;
+      if (errorCode(cause) === "not_found") {
+        this.reportTodoGone(entry, toasts);
+        return;
+      }
       this.deleted = [...this.deleted, entry];
       toasts.failure(undoFailedTitle(), errorMessage(cause), isServiceError(cause));
       this.showMessage(toasts);
       return;
     }
+    this.reportRestored(entry, toasts);
+  }
+
+  private reportRestored(entry: DeletedItem, toasts: ToastApi): void {
     entry.onRestored();
     if (this.deleted.length > 0) this.showMessage(toasts);
     else toasts.show({ tone: "success", title: todoTexts().checklistRestored(shortName(entry.text)), replaceKey: MESSAGE_KEY });
+  }
+
+  /** Without its todo no deleted item of it can come back, so none of them is offered again. */
+  private reportTodoGone(entry: DeletedItem, toasts: ToastApi): void {
+    this.deleted = this.deleted.filter((other) => other.checklist.todoId !== entry.checklist.todoId);
+    const title = todoTexts().checklistRestoreGone(shortName(entry.text));
+    const body = todoTexts().checklistTodoGone;
+    if (this.deleted.length === 0) {
+      toasts.show({ tone: "danger", title, body, replaceKey: MESSAGE_KEY });
+      return;
+    }
+    toasts.failure(title, body);
+    this.showMessage(toasts);
   }
 
   private showMessage(toasts: ToastApi): void {
