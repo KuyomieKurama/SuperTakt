@@ -68,9 +68,18 @@ async function expectSaved(todoId: string, expected: readonly string[]): Promise
   await expect.poll(() => saved(todoId)).toEqual(expected);
 }
 
-async function chooseInMenu(page: Page, text: string, entry: string): Promise<void> {
+/**
+ * Öffnet das Menü eines Punkts und antwortet mit genau diesem Menü. Auf dem Entwicklungsserver kann das
+ * Menü eines gerade verschobenen Punkts stehen bleiben: StrictMode führt die Effekte verschobener Zeilen
+ * doppelt aus, und das Menü verpasst dabei sein Schließen. Im Bauergebnis geschieht das nicht.
+ */
+async function openMenu(page: Page, text: string): Promise<Locator> {
   await row(page, text).locator(CONTROL.menu).click();
-  await page.getByRole('menuitem', { name: entry }).click();
+  return page.getByRole('menu', { name: `Aktionen für „${text}“`, exact: true });
+}
+
+async function chooseInMenu(page: Page, text: string, entry: string): Promise<void> {
+  await (await openMenu(page, text)).getByRole('menuitem', { name: entry }).click();
 }
 
 async function paste(page: Page, text: string): Promise<void> {
@@ -286,8 +295,7 @@ test('A7: Reihenfolge mit Griff, Alt+Pfeil und Menü; sie übersteht das Neulade
   await expect(row(page, 'D').locator(CONTROL.menu)).toBeFocused();
   await chooseInMenu(page, 'B', 'Ans Ende');
   await expectSaved(todo.id, ['D', 'C', '✓ A', 'B']);
-  await row(page, 'D').locator(CONTROL.menu).click();
-  const topEntry = page.getByRole('menuitem', { name: 'Nach oben' }).last();
+  const topEntry = (await openMenu(page, 'D')).getByRole('menuitem', { name: 'Nach oben' });
   await expect(topEntry).toHaveAttribute('aria-disabled', 'true');
   await expect(topEntry).toHaveAttribute('title', 'Steht schon oben.');
   await page.reload();
