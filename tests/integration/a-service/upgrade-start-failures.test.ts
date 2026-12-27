@@ -116,17 +116,14 @@ it('beschädigter Bestand: Byte für Byte unverändert', async () => {
   expect(readFileSync(database()).equals(bytes)).toBe(true);
 }, 30_000);
 
-it('Schaden weiter hinten im Bestand: Das Upgrade beginnt nicht, alle Seiten hinter dem Dateikopf sind unverändert', async () => {
+it('Schaden weiter hinten im Bestand: Das Upgrade beginnt nicht, die Datei bleibt Byte für Byte unverändert', async () => {
   await createEncryptedFolder(31, 2 * 1024 * 1024);
   const bytes = readFileSync(database());
   const middle = Math.floor(bytes.length / 2 / 4096) * 4096;
   bytes.fill(0xa5, middle, middle + 4096);
   writeFileSync(database(), bytes);
   await expectStopped(await place.start(), 65, /"reason":"backup_failed from=31 code=sqlite_corrupt/);
-  // Die Prüfung auf alleinigen Zugriff schaltet den WAL-Betrieb aus und wieder ein; das schreibt nur die erste Seite neu.
-  const after = readFileSync(database());
-  expect(after.length).toBe(bytes.length);
-  expect(after.subarray(4096).equals(bytes.subarray(4096))).toBe(true);
+  expect(readFileSync(database()).equals(bytes)).toBe(true);
   expect(copies()).toEqual([]);
 }, 30_000);
 

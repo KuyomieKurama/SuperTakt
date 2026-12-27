@@ -410,14 +410,17 @@ export function createMigrationRunner(
 
   const reached = (point: UpgradePoint): void => options.onUpgradePoint?.(point);
 
+  /** Liest den ganzen Bestand und schreibt nichts. */
+  const isIntact = (): boolean => {
+    const row = conn.prepare('PRAGMA integrity_check').get();
+    return row !== undefined && text(row, 'integrity_check') === 'ok';
+  };
+
   /** Prüfung des neuen Stands, bevor er gilt (F4). Die Fremdschlüssel hat jeder Schritt schon geprüft. */
   const assertUpgradeResult = (): void => {
     const state = currentState();
     if (state.kind !== 'current') throw new Error(`Nach dem Upgrade ist der Stand nicht der erwartete (${state.kind}).`);
-    const row = conn.prepare('PRAGMA integrity_check').get();
-    if (row === undefined || text(row, 'integrity_check') !== 'ok') {
-      throw new Error('Der Bestand besteht nach dem Upgrade seine Prüfung nicht.');
-    }
+    if (!isIntact()) throw new Error('Der Bestand besteht nach dem Upgrade seine Prüfung nicht.');
   };
 
   /** Ändert sich, sobald eine **andere** Verbindung etwas festschreibt. */
@@ -501,6 +504,8 @@ export function createMigrationRunner(
       let versionBeforeCopy = dataVersion();
       if (options.databasePath !== null && from > 0) {
         try {
+          // Vor dem ersten Schreiben: requireExclusiveAccess schreibt die erste Seite neu, ein beschädigter Bestand bleibt unberührt.
+          if (!isIntact()) throw Object.assign(new Error('Der Bestand besteht seine Prüfung nicht.'), { code: 'SQLITE_CORRUPT' });
           requireExclusiveAccess();
           versionBeforeCopy = dataVersion();
           backup = ensureVerifiedCopy(conn, {
