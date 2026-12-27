@@ -1405,6 +1405,18 @@
   color: var(--text-muted);
 }
 
+/* Der Fortschritt der Checkliste (REQ-071, F1) steht auf jeder Karte unten links in der Zeile mit Zeit und
+   Timerknopf. Der Exportstand bekommt dann die Zeile darüber, damit beide Platz haben. */
+.kcard__foot--with-progress {
+  flex-wrap: wrap;
+}
+.kcard__foot--with-progress > .summary-strip {
+  flex-basis: 100%;
+}
+.kcard__foot--with-progress .kcard__tracked {
+  white-space: nowrap;
+}
+
 /* Exportmarker „Erneut offen“ auf der Karte (REQ-050 V3): `--board-export-reopened` ist hell der Marker selbst, dunkel mit
    dem Textton des Themes angehoben, damit er in jedem Theme 3:1 gegen die Karte erreicht (SC 1.4.11). */
 .kcard__foot .status-marker--reopened {

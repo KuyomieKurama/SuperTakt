@@ -4,6 +4,7 @@ import { getTodo, getTodoNote } from "./api";
 import { errorMessage, isServiceError } from "../../api/client";
 import type { Id, TimeEntry } from "../../api/types";
 import { Attachments } from "./Attachments";
+import { ChecklistCard } from "./ChecklistCard";
 import { ConfirmDialog } from "../../shared/ui/ConfirmDialog";
 import {
   ExportStatusBadge,
@@ -301,6 +302,8 @@ export function TodoDetailScreen({ todoId }: TodoDetailScreenProps) {
                 <div className="detail">
                   <div className="detail__main">
                     <TodoDoneSwitch todo={todo} />
+
+                    <ChecklistCard key={todoId} todoId={todoId} />
 
                     {(value.todo.mails?.length ?? 0) > 0 ? <Card title={text.emailHistory}>
                       {value.todo.mails?.map(mail => <article key={mail.identity} className="todo-mail-entry">

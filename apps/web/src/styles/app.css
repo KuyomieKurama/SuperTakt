@@ -1796,6 +1796,12 @@ body:has(.scrim) .toast {
   text-decoration: underline;
 }
 
+/* Mit Checkliste steht der Fortschritt hinter dem Titel und bricht bei Platzmangel darunter um. */
+.todo-row__title--with-progress {
+  display: inline;
+  margin-inline-end: var(--space-2);
+}
+
 /* Erledigt: durchgestrichener Titel — drei Merkmale trägt die Zeile (Kästchen,
    Etikett, Durchstreichung), keines davon Farbe allein. */
 .todo-row--done .todo-row__title {
@@ -5916,4 +5922,230 @@ body:has(.scrim) .toast {
   /* Ohne Spaltenrahmen und mit Hintergrundbalken traegt hier die Kontur die Grenze. */
   .kcolumn { border: 1px solid CanvasText; }
   .kcard[data-priority-color] { border-inline-start-width: var(--prio-bar-width); border-inline-start-color: CanvasText; }
+}
+
+/* ==================================================================== */
+/* Checkliste am Todo (A-2.7, REQ-071)                                  */
+/* ==================================================================== */
+
+.checklist-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Bewusst nicht grün: Alles abgehakt heißt nicht, dass das Todo erledigt ist. */
+.checklist-progress--complete {
+  color: var(--text-primary);
+  font-weight: var(--weight-semibold);
+}
+
+.checklist__count {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.checklist .note__frame {
+  padding: var(--space-2);
+}
+
+.checklist__list {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.checklist__row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--hit-target-min) var(--hit-target-min) minmax(0, 1fr) var(--control-height-sm);
+  column-gap: var(--space-1);
+  align-items: start;
+  padding: 2px var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+}
+
+.checklist__row:hover,
+.checklist__row:focus-within {
+  border-color: var(--border-subtle);
+  background-color: var(--bg-hover);
+}
+
+.checklist__grip,
+.checklist__check {
+  display: grid;
+  place-items: center;
+  height: var(--control-height-sm);
+}
+
+/* Griff und Menü deutlicher als die übrigen Punktsymbole der Anwendung (REQ-071, F2). */
+.checklist__grip,
+.checklist__menu {
+  color: var(--text-secondary);
+}
+
+.checklist__grip svg,
+.checklist__menu svg {
+  stroke-width: 3;
+}
+
+.checklist__grip {
+  cursor: grab;
+}
+
+.checklist__check,
+.checklist__check input {
+  cursor: pointer;
+}
+
+.checklist__check input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--accent-bg);
+}
+
+.checklist__text {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-height-sm);
+  margin: 0;
+  padding: 3px var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-base);
+  line-height: var(--leading-snug);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.checklist__row--done .checklist__text:not(.checklist__edit) {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.checklist__edit {
+  overflow: hidden;
+  border-color: var(--border-control);
+  background-color: var(--bg-surface);
+  resize: none;
+}
+
+.checklist__menu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  cursor: pointer;
+}
+
+.checklist__menu:hover {
+  background-color: var(--bg-active);
+  color: var(--text-primary);
+}
+
+/* Beide Meldungen stehen unter dem Text; der Menüknopf bleibt in der ersten Zeile. */
+.checklist__row-error,
+.checklist__edit-error {
+  grid-column: 3 / -1;
+  padding-inline-start: var(--space-2);
+  color: var(--danger-text);
+  font-size: var(--text-xs);
+}
+
+.checklist__row-error p,
+.checklist__edit-error p {
+  margin: 0 0 var(--space-1);
+}
+
+.checklist__edit-error {
+  grid-row: 2;
+}
+
+.checklist__row > .checklist__menu {
+  grid-column: 4;
+  grid-row: 1;
+}
+
+.checklist__row--dragging {
+  outline: 2px dashed var(--border-accent);
+  outline-offset: -2px;
+}
+
+.checklist__row--drop-before::before,
+.checklist__row--drop-after::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  background-color: var(--border-accent);
+}
+
+.checklist__row--drop-before::before {
+  top: -2px;
+}
+
+.checklist__row--drop-after::after {
+  bottom: -2px;
+}
+
+.checklist__add {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.checklist__add-row {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.checklist__add .field__input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+.checklist__add textarea.field__input {
+  height: auto;
+  padding: var(--space-2) var(--space-3);
+  line-height: var(--leading-snug);
+  resize: vertical;
+}
+
+.checklist__add p {
+  margin: 0;
+}
+
+.checklist__paste-label,
+.checklist__hint {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.checklist__hint {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+
+.checklist__paste-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }

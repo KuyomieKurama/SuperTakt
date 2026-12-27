@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import type { ChecklistProgress as Progress } from "@takt/domain";
 import type { CalendarDay, ForeignText, PriorityColor } from "../../api/types";
 import { cx } from "../../lib/cx";
 import { doneFlagState, labels } from "../../lib/labels";
@@ -9,6 +10,7 @@ import { ExportSummaryStrip } from "../../shared/ui/ExportSummaryStrip";
 import { Icon } from "../../shared/ui/Icon";
 import { Menu, type MenuEntry } from "../../shared/ui/Menu";
 import { IconButton } from "../../shared/ui/Primitives";
+import { ChecklistProgress, hasChecklistProgress } from "../todos/ChecklistProgress";
 import { TodoTagsCell } from "../todos/TodoTagsCell";
 import { foreignText, quotedName } from "../../lib/foreign";
 import { Foreign } from "../../shared/ui/Foreign";
@@ -113,6 +115,8 @@ export interface KanbanCardData {
   readonly exportSummary: ExportSummary;
   /** No-evidence todos do not show time or export state on the board. */
   readonly noEvidence?: boolean;
+  /** Checked and all checklist items (A-2.7). */
+  readonly checklistProgress?: Progress;
   readonly timerRunning: boolean;
   /**
    * Der Status des Todos (A-5.4) — eine Eigenschaft, **keine** Spalte mehr
@@ -329,8 +333,9 @@ export function KanbanCard({
           </button>
         ) : null}
 
-        <div className="kcard__foot">
+        <div className={cx("kcard__foot", hasChecklistProgress(card.checklistProgress) && "kcard__foot--with-progress")}>
           {showExport ? <ExportSummaryStrip summary={card.exportSummary} hints /> : null}
+          <ChecklistProgress progress={card.checklistProgress} />
           <div className="kcard__actions">
             {showTracked ? (
               <span className="kcard__tracked tabular">
