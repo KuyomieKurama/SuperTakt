@@ -13,7 +13,7 @@ REQ-020 (Verschlüsselung), REQ-025 (Datenordner), umgesetzt mit REQ-026. Dieses
 | E-Mail-Dateien (`email-attachments/`) | wie oben | `email-file` |
 | `addin-token.json`, `taskpane-key.pem` | wie oben | `secret` |
 | Datensicherung (Archiv, „Sicherung herunterladen“) | wie oben, in einem JSON-Umschlag `supertakt-encrypted-archive` | `archive` |
-| Sicherungskopie vor einer Migration (`…-vor-migration-…db`) | `VACUUM INTO` aus der verschlüsselten Verbindung, bleibt verschlüsselt | — |
+| Sicherungskopie vor einer Migration (`…-vor-migration-…db`, bis zur Prüfung `…-kopie-unfertig.db`) | `VACUUM INTO` aus der verschlüsselten Verbindung, bleibt verschlüsselt; wird vor dem Upgrade mit dem Datenschlüssel geöffnet und geprüft, eine Kopie mit Klartextkopf gilt als unbrauchbar (REQ-072) | — |
 
 **Nicht verschlüsselt, mit Absicht:** das Zertifikat des Add-ins (öffentlich), die Protokolle (enthalten nachweislich keine
 Inhalte), Exportdateien für die Abrechnung (RR-3: sie verlassen den Schutzbereich ohnehin).
