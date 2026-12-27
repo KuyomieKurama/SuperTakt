@@ -922,13 +922,18 @@ test('B5: die Einfügelinie bleibt bei erzwungenen Farben sichtbar', async ({ pa
     await dragTo(page, target.x + 60, side === 'before' ? target.y + 4 : target.y + target.height - 5);
     const line = page.locator(`.checklist__row--drop-${side}`);
     await expect(line).toContainText(text);
-    const [lineColor, textColor] = await line.evaluate((element, name) => {
+    // Bei erzwungenen Farben hat jede Zeile einen Rahmen. Die Linie muss sich davon abheben.
+    const found = await line.evaluate((element, name) => {
       const probe = document.body.appendChild(document.createElement('div'));
-      probe.style.backgroundColor = 'CanvasText';
-      const expected = getComputedStyle(probe).backgroundColor;
+      probe.style.backgroundColor = 'Highlight';
+      const highlight = getComputedStyle(probe).backgroundColor;
       probe.remove();
-      return [getComputedStyle(element, name).backgroundColor, expected];
+      const { backgroundColor, height } = getComputedStyle(element, name);
+      const { borderTopColor, borderTopWidth } = getComputedStyle(element);
+      return { backgroundColor, highlight, borderTopColor, height: Number.parseFloat(height), border: Number.parseFloat(borderTopWidth) };
     }, pseudo);
-    expect(lineColor).toBe(textColor);
+    expect(found.backgroundColor).toBe(found.highlight);
+    expect(found.backgroundColor).not.toBe(found.borderTopColor);
+    expect(found.height).toBeGreaterThan(2 * found.border);
   }
 });

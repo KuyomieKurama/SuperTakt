@@ -5922,10 +5922,12 @@ body:has(.scrim) .toast {
   /* Ohne Spaltenrahmen und mit Hintergrundbalken traegt hier die Kontur die Grenze. */
   .kcolumn { border: 1px solid CanvasText; }
   .kcard[data-priority-color] { border-inline-start-width: var(--prio-bar-width); border-inline-start-color: CanvasText; }
-  /* Mit Liste davor, damit die Regel vor den Grundregeln der Checkliste weiter unten gilt. */
+  /* Hier hat jede Zeile einen sichtbaren Rahmen; Farbe und Stärke heben die Einfügelinie davon ab.
+     Mit Liste davor, damit die Regel vor den Grundregeln der Checkliste weiter unten gilt. */
   .checklist__list .checklist__row--drop-before::before,
   .checklist__list .checklist__row--drop-after::after {
-    background-color: CanvasText;
+    height: 4px;
+    background-color: Highlight;
   }
 }
 
