@@ -139,7 +139,9 @@ function ConnectedApp({
   */
   const attempt = useCallback(() => {
     setState({ kind: "connecting" });
-    void connect()
+    void connect((upgrading) => {
+      setState((current) => (current.kind === "connecting" ? { kind: "connecting", upgrading } : current));
+    })
       .then((next) => {
         setState(next);
         if (next.kind === "ready") {
@@ -211,8 +213,8 @@ function ConnectedApp({
   if (state.kind === "connecting") {
     return inFrame(
       <div className="boot">
-        <Spinner size={22} label={texts.connecting} />
-        <p className="boot__text">{texts.connectingText}</p>
+        <Spinner size={22} label={state.upgrading === true ? texts.upgrading : texts.connecting} />
+        <p className="boot__text">{state.upgrading === true ? texts.upgradingText : texts.connectingText}</p>
       </div>,
     );
   }

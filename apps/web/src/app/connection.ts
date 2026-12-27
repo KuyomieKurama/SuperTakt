@@ -80,7 +80,8 @@ export type ExportDirectoryChoice = DirectoryChoice;
 export type AttachmentOpen = AttachmentOpenResult;
 
 export type ConnectionState =
-  | { readonly kind: "connecting" }
+  /** `upgrading`: Der Dienst aktualisiert gerade den Datenbestand (REQ-072 U6). */
+  | { readonly kind: "connecting"; readonly upgrading?: boolean }
   | {
       readonly kind: "ready";
       readonly shell: ShellStateSnapshot | null;
@@ -162,7 +163,7 @@ function developmentFallback(): Connection | null {
 }
 
 /** Connect to the authenticated API before exposing the workspace. */
-export async function connect(): Promise<ConnectionState> {
+export async function connect(onUpgrading?: (upgrading: boolean) => void): Promise<ConnectionState> {
   const shell = await loadShell();
 
   try {
@@ -176,7 +177,7 @@ export async function connect(): Promise<ConnectionState> {
     }
 
     const [shellSnapshot, userName] = await Promise.all([
-      waitForService(handshake, readShellState),
+      waitForService(handshake, readShellState, onUpgrading),
       readUserNameFinding(),
     ]);
     const lock = shellSnapshot?.lock ?? null;

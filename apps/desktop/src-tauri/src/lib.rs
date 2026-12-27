@@ -62,6 +62,8 @@ struct ShellState {
     service_exit: Option<ExitReason>,
     /// Der Dienst wartet auf eine Eingabe (Passwort, Wiederherstellungsschlüssel); er läuft dann noch nicht.
     lock: Option<datakey::Lock>,
+    /// Der Dienst bringt den Datenbestand gerade auf den Stand dieser Fassung; er antwortet solange nicht.
+    upgrading: bool,
 }
 
 /// Das Sitzungsgeheimnis und die Anschrift des Dienstes.
@@ -96,6 +98,7 @@ async fn takt_shell_state(app: tauri::AppHandle, startup: tauri::State<'_, Start
         problems: startup.problems.clone(),
         service_exit: app.state::<Service>().exit_reason(),
         lock: app.state::<Service>().current_lock(),
+        upgrading: app.state::<Service>().is_upgrading(),
     })
 }
 
@@ -212,10 +215,11 @@ pub fn run() {
                             // Oberfläche.
                             startup.directory = Some(report);
                         }
-                        Err(error) => startup.problems.push(format!(
-                            "Das Anwendungsdatenverzeichnis {} ließ sich nicht anlegen: {error}",
-                            dir.display()
-                        )),
+                        // Ohne Pfad und Systemmeldung: Der Satz erscheint im Fenster (REQ-072 U5). Beides steht in der Ausgabe.
+                        Err(error) => {
+                            eprintln!("[start] Datenordner {} nicht nutzbar: {error}", dir.display());
+                            startup.problems.push("Der Datenordner ließ sich nicht anlegen oder nicht öffnen.".to_string());
+                        }
                     },
                     Err(reason) => startup.problems.push(reason.message().to_string()),
                 }
@@ -244,11 +248,13 @@ pub fn run() {
                 // Zuerst der Datenschlüssel (REQ-026): Schlüsselspeicher oder Eingabe des Benutzers.
                 let key_plan = match startup.directory.as_ref() {
                     Some(report) => datakey::plan(std::path::Path::new(&report.path)),
-                    None => datakey::Plan::Failed(
-                        "Ohne Datenordner startet SuperTakt den lokalen Dienst nicht.".to_string(),
-                    ),
+                    None => {
+                        handle.state::<Service>().fail_with_reason("folder_unusable");
+                        return startup;
+                    }
                 };
                 match key_plan {
+                    datakey::Plan::NewerVersion => handle.state::<Service>().fail_with_reason("keys_newer_version"),
                     datakey::Plan::Ready(lines) => {
                         if let Err(error) = sidecar::start(&handle, &os_user.name, &lines) {
                             startup.problems.push(error);

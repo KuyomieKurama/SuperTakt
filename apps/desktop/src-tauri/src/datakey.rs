@@ -298,6 +298,8 @@ pub enum Plan {
     Locked(Lock),
     /// Es geht nicht, und die Gründe sind kein Fall für eine Eingabe. Ein Satz für den Benutzer.
     Failed(String),
+    /// Die Schlüsseldatei stammt aus einer neueren Fassung.
+    NewerVersion,
 }
 
 const MIN_PASSWORD_CHARS: usize = 8;
@@ -334,7 +336,7 @@ pub fn plan_with(dir: &Path, keystore: Option<&dyn Keystore>) -> Plan {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(_) => {
             return Plan::Failed(
-                "Die Schlüsseldatei des Datenbestands ließ sich nicht lesen. SuperTakt startet nicht, damit nichts überschrieben wird."
+                "Die Schlüsseldatei des Datenbestands ließ sich nicht lesen. SuperTakt startet nicht, damit nichts überschrieben wird. Ihre Daten sind unverändert."
                     .to_string(),
             )
         }
@@ -343,7 +345,7 @@ pub fn plan_with(dir: &Path, keystore: Option<&dyn Keystore>) -> Plan {
     let Some(text) = text else {
         if dir.join("takt.db").exists() {
             return Plan::Failed(
-                "Die Schlüsseldatei des Datenbestands fehlt, obwohl eine Datenbank da ist. SuperTakt startet nicht, damit nichts überschrieben wird."
+                "Die Schlüsseldatei des Datenbestands fehlt, obwohl eine Datenbank da ist. SuperTakt startet nicht, damit nichts überschrieben wird. Ihre Daten sind unverändert."
                     .to_string(),
             );
         }
@@ -373,14 +375,14 @@ pub fn plan_with(dir: &Path, keystore: Option<&dyn Keystore>) -> Plan {
     };
 
     let Ok(doc) = serde_json::from_str::<serde_json::Value>(&text) else {
-        return Plan::Failed("Die Schlüsseldatei des Datenbestands ist nicht lesbar. SuperTakt startet nicht, damit nichts überschrieben wird.".to_string());
+        return Plan::Failed("Die Schlüsseldatei des Datenbestands ist nicht lesbar. SuperTakt startet nicht, damit nichts überschrieben wird. Ihre Daten sind unverändert.".to_string());
     };
     match doc.get("version").and_then(|v| v.as_u64()) {
         Some(1) => {}
         Some(newer) if newer > 1 => {
-            return Plan::Failed("Der Datenbestand stammt aus einer neueren SuperTakt-Fassung. Bitte SuperTakt aktualisieren.".to_string())
+            return Plan::NewerVersion
         }
-        _ => return Plan::Failed("Die Schlüsseldatei des Datenbestands ist nicht lesbar. SuperTakt startet nicht, damit nichts überschrieben wird.".to_string()),
+        _ => return Plan::Failed("Die Schlüsseldatei des Datenbestands ist nicht lesbar. SuperTakt startet nicht, damit nichts überschrieben wird. Ihre Daten sind unverändert.".to_string()),
     }
     let wraps = doc.get("wraps").and_then(|w| w.as_array()).cloned().unwrap_or_default();
     let find = |kind: &str| wraps.iter().find(|w| w.get("kind").and_then(|k| k.as_str()) == Some(kind));
@@ -395,7 +397,7 @@ pub fn plan_with(dir: &Path, keystore: Option<&dyn Keystore>) -> Plan {
                 let plan = if key.len() == DATA_KEY_BYTES {
                     Plan::Ready(KeyLines { key: hex(&key), keys_file: "-".to_string() })
                 } else {
-                    Plan::Failed("Die Schlüsseldatei des Datenbestands ist beschädigt.".to_string())
+                    Plan::Failed("Die Schlüsseldatei des Datenbestands ist beschädigt. Ihre Daten sind unverändert.".to_string())
                 };
                 wipe(&mut key);
                 return plan;
@@ -405,7 +407,7 @@ pub fn plan_with(dir: &Path, keystore: Option<&dyn Keystore>) -> Plan {
     }
     if !has_password && !has_recovery {
         return Plan::Failed(
-            "Der Schlüsselspeicher dieses Windows-Kontos öffnet den Datenbestand nicht, und es gibt weder ein Passwort noch einen Wiederherstellungsschlüssel."
+            "Der Schlüsselspeicher dieses Windows-Kontos öffnet den Datenbestand nicht, und es gibt weder ein Passwort noch einen Wiederherstellungsschlüssel. Ihre Daten sind unverändert."
                 .to_string(),
         );
     }
@@ -587,8 +589,7 @@ mod tests {
     fn neuere_fassung_und_kaputte_datei_starten_nicht() {
         let dir = dir();
         std::fs::write(dir.path().join(KEYS_FILE), "{\"version\":2,\"wraps\":[]}").unwrap();
-        let Plan::Failed(sentence) = plan_with(dir.path(), Some(&fake(false))) else { panic!() };
-        assert!(sentence.contains("neueren"));
+        assert!(matches!(plan_with(dir.path(), Some(&fake(false))), Plan::NewerVersion));
         std::fs::write(dir.path().join(KEYS_FILE), "kein json").unwrap();
         assert!(matches!(plan_with(dir.path(), Some(&fake(false))), Plan::Failed(_)));
     }

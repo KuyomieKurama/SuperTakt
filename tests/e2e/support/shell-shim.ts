@@ -76,6 +76,8 @@ export interface ShellShimServiceExit {
   readonly code: number | null;
   readonly message: string;
   readonly detail: string | null;
+  /** REQ-072: Ursache eines gescheiterten Starts, wie `StartFailureCause`. */
+  readonly cause?: string | null;
 }
 
 /** Rohantwort von `takt_shell_state` — `snake_case`, wie `RawShellState`. */
@@ -91,6 +93,8 @@ export interface ShellShimState {
     readonly error: string | null;
     readonly min_password_chars: number;
   } | null;
+  /** REQ-072: Der Dienst aktualisiert gerade den Datenbestand. */
+  readonly upgrading?: boolean;
 }
 
 export interface ShellShimArgs {
@@ -205,6 +209,8 @@ declare global {
     __taktOpenAttachmentFileCalls__?: RecordedOpenAttachmentFileCall[];
     /** Seit REQ-034: jeder Wert, mit dem die Oberfläche `takt_timer_signal` gerufen hat, in Reihenfolge (roh, ungeprüft). */
     __taktTimerSignalCalls__?: unknown[];
+    /** Seit REQ-072: ersetzt ab sofort die Antwort von `takt_shell_state`, damit ein Testfall den Zustand wechseln kann. */
+    __taktShellState__?: ShellShimState;
     /** Seit REQ-029 (`windowShim`): jeder `plugin:window|…`-Befehl, in Reihenfolge. */
     __taktWindowCalls__?: string[];
     /** Seit REQ-029 (`windowShim`): liefert ein Ereignis an die Hörer der Nachbildung. */
@@ -243,7 +249,7 @@ export function installShellShim(args: ShellShimArgs): void {
       secret: args.secret,
     }),
     takt_os_user: () => args.osUser,
-    takt_shell_state: () => args.shellState,
+    takt_shell_state: () => window.__taktShellState__ ?? args.shellState,
     takt_quit: () => {
       if (args.quit === "resolve") return null;
       if (args.quit === "reject") {
