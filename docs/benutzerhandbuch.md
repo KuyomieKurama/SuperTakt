@@ -935,6 +935,12 @@ Solange das läuft, steht im Fenster „Ihre Daten werden für diese Fassung akt
 über die Oberfläche lassen sie sich nicht einspielen. Scheitert ein Upgrade mehrmals bei unveränderten Daten, wird dieselbe Kopie
 weiterverwendet.
 
+**Zurück zur alten Fassung „Takt“.** Ist der Umstieg von „Takt“ auf SuperTakt gescheitert, können Sie mit „Takt“ weiterarbeiten. Der
+nächste Start von SuperTakt übernimmt auch die Einträge, Anhänge und E-Mail-Dateien, die seitdem dazugekommen sind.
+
+Nach einem **gelungenen** Umstieg gilt das nicht mehr: Wer dann wieder in „Takt“ arbeitet, findet diese Einträge nicht in SuperTakt.
+SuperTakt startet mit den eigenen Daten, führt die beiden Bestände nicht zusammen und lässt den alten Ordner unverändert stehen.
+
 **Wenn SuperTakt nicht startet.** Das Fenster nennt die Ursache und die Schritte dazu:
 
 | Ursache | Was zu tun ist |

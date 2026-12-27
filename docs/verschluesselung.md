@@ -73,6 +73,12 @@ Beim ersten Start mit altem Ordner, der **Datendateien** enthält:
    neue Ordner in Gebrauch (Zeilen, Schema-Migrationen, geänderte Geheimnisse); Wiederaufnahme und Abschluss prüfen ihn nur noch auf
    Lesbarkeit (Datenbank da, mit dem Schlüssel lesbar, `integrity_check`, kein Klartext). Entfernt wird der alte Ordner weiterhin nur,
    wenn sein Inhalt gegen `record.source` unverändert ist. Die Arbeit im neuen Ordner führt nie zu `migration_not_verified`.
+   **Alter Ordner verändert (REQ-072).** Gleichen Datenbank, Anhänge und Geheimnisse im neuen Ordner noch genau `migration.json`,
+   wurde dort nicht gearbeitet: Der Stand aus dem alten Ordner wird erneut übernommen. Der Ersatz entsteht verschlüsselt und geprüft in
+   `.uebernahme-neu`, gilt mit dem Umbenennen in `.uebernahme-bereit` und wird dann Eintrag für Eintrag eingesetzt; der bisherige
+   Inhalt liegt bis zur bestandenen Prüfung in `.uebernahme-alt`. Datenordner, Datenschlüssel und `keys.json` bleiben stehen, fertige
+   `vor-migration`-Kopien auch. Einen Abbruch führt der nächste Start zu Ende. Wurde im neuen Ordner gearbeitet oder ist das nicht
+   sicher feststellbar, startet SuperTakt mit dem neuen Ordner und lässt den alten unverändert (`old-changed-kept`).
 4. **Konflikt oder Blockade** (z. B. beide Ordner mit Daten): Abbruch mit verständlicher Meldung, **beide Ordner unverändert**,
    die Daten bleiben im alten Ordner nutzbar (D14).
 

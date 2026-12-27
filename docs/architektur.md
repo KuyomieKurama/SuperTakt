@@ -1331,6 +1331,13 @@ einen Satz) und ein Test in `sidecar.rs`, der die Codes aus `main.ts` liest.
 Oberfläche „Ihre Daten werden für diese Fassung aktualisiert“ und beginnt ihre 30-Sekunden-Frist immer wieder
 neu. Für einen Dienst, der nichts meldet, gilt die Frist unverändert.
 
+**Beschädigter Bestand.** Vor der ersten Schreibhandlung eines Upgrades liest der Läufer den ganzen Bestand
+(`integrity_check`). Erst danach prüft er den alleinigen Zugriff, denn das schreibt die erste Seite neu.
+
+**Erneute Übernahme aus „Takt“.** Scheitert das Upgrade nach der Übernahme und arbeitet der Benutzer in der
+Vorfassung weiter, übernimmt der nächste Start deren Stand noch einmal, solange im neuen Ordner nicht gearbeitet
+wurde. Verfahren und Wiederaufnahme: `packages/storage/src/folder/replace-content.ts`, Regeln: verschluesselung.md.
+
 ---
 
 ### 5.6a Was der Start aufräumt — und was er dabei nie anfasst (T-168, A-A-18)
