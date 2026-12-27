@@ -215,9 +215,9 @@ pub fn run() {
                             // Oberfläche.
                             startup.directory = Some(report);
                         }
-                        // Ohne Pfad und Systemmeldung: Der Satz erscheint im Fenster (REQ-072 U5). Beides steht in der Ausgabe.
+                        // Ohne Pfad (B-2.4) und ohne Systemmeldung: Der Satz erscheint im Fenster (REQ-072 U5).
                         Err(error) => {
-                            eprintln!("[start] Datenordner {} nicht nutzbar: {error}", dir.display());
+                            eprintln!("[start] Datenordner nicht nutzbar: {:?}", error.kind());
                             startup.problems.push("Der Datenordner ließ sich nicht anlegen oder nicht öffnen.".to_string());
                         }
                     },
