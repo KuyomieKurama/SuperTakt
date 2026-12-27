@@ -105,6 +105,13 @@ const allBytesUnder = (dir: string): Buffer => {
   return Buffer.concat(parts);
 };
 
+/** Arbeit im neuen Ordner: Ab dann nimmt SuperTakt einen veränderten alten Ordner nicht mehr neu auf (REQ-072). */
+function workInNew(fixture: { readonly paths: FolderPaths; readonly key: Buffer }): void {
+  const db = openRawDatabase(join(fixture.paths.current, 'takt.db'), { key: fixture.key });
+  db.exec('CREATE TABLE neue_arbeit (id INTEGER PRIMARY KEY)');
+  db.close();
+}
+
 describe('Ordnerwechsel Takt → SuperTakt', () => {
   it('übernimmt alles, verschlüsselt, prüft und entfernt den alten Ordner', () => {
     const fixture = makeFixture();
@@ -272,6 +279,7 @@ describe('Ordnerwechsel Takt → SuperTakt', () => {
         },
       }),
     ).toThrow('abbruch');
+    workInNew(fixture);
     writeFileSync(join(paths.old, 'takt.db-wal'), 'jemand hat geschrieben');
     const outcome = migrateDataFolder(fixture.paths, { keys: { dataKey: fixture.key, keysFileText } });
     expect(outcome.result).toBe('old-changed-kept');
@@ -658,6 +666,7 @@ describe('Windows: Programm- und Datenordner getrennt (REQ-027)', () => {
         },
       }),
     ).toThrow('abbruch');
+    workInNew(fixture);
     // Jemand startet die Vorfassung und schreibt in ihre Datenbank.
     writeFileSync(join(fixture.paths.old, 'takt.db-journal'), 'jemand hat geschrieben');
     const outcome = migrateDataFolder(fixture.paths, options(fixture));

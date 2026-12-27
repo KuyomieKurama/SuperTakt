@@ -243,8 +243,11 @@ export async function main(options: MainOptions = {}): Promise<void> {
   if (prepared.oldFolderLeftover) {
     logger.lifecycle(
       'warn',
-      'Die Daten wurden übernommen, der alte Ordner „Takt“ ließ sich nicht vollständig entfernen und bleibt für das nächste Mal.',
-      `old_folder_leftover result=${prepared.migration.result}`,
+      prepared.migration.result === 'old-changed-kept'
+        ? 'Im alten Ordner „Takt“ wurde nach der Übernahme weitergearbeitet. SuperTakt startet mit den Daten im neuen Ordner; der alte Ordner bleibt unverändert.'
+        : 'Die Daten wurden übernommen, der alte Ordner „Takt“ ließ sich nicht vollständig entfernen und bleibt für das nächste Mal.',
+      // Der Protokollierer nimmt im Schlüssel keinen Bindestrich an.
+      `old_folder_leftover result=${prepared.migration.result.replaceAll('-', '_')}`,
     );
   }
   const dataKeys = prepared.keys;

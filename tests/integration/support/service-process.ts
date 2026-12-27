@@ -3,7 +3,7 @@
  * Datenordner und Ordner der Vorfassung aus derselben Auflösung wie im Betrieb. Ohne Verbindung nach außen (E-066).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -42,9 +42,10 @@ export interface ServiceHome {
   readonly legacyDir: string;
   /**
    * `limits`: Befehle für `sh`, die vor dem Dienst gelten sollen, etwa `ulimit -f 100`. `command`: ein ganzer Befehl für `sh`,
-   * der den Dienst mit `"$0" "$1"` selbst startet.
+   * der den Dienst mit `"$0" "$1"` selbst startet. `keyLine`: statt des Datenschlüssels die Zeile für Passwort (`pw:…`) oder
+   * Wiederherstellungsschlüssel (`rk:…`).
    */
-  start(options?: { readonly limits?: string; readonly command?: string }): Promise<RunningService>;
+  start(options?: { readonly limits?: string; readonly command?: string; readonly keyLine?: string }): Promise<RunningService>;
   cleanup(): Promise<void>;
 }
 
@@ -78,7 +79,7 @@ export function createServiceHome(): ServiceHome {
   }
   const started: RunningService[] = [];
 
-  const start: ServiceHome['start'] = async ({ limits, command = limits === undefined ? undefined : `${limits}; exec "$0" "$1"` } = {}) => {
+  const start: ServiceHome['start'] = async ({ limits, command = limits === undefined ? undefined : `${limits}; exec "$0" "$1"`, keyLine = Buffer.from(TEST_KEY).toString('hex') } = {}) => {
     const port = await freePort();
     const childEnv = { ...env, TAKT_PROOF_PORT: String(port) };
     const child =
@@ -90,7 +91,9 @@ export function createServiceHome(): ServiceHome {
     child.stderr.on('data', collect);
     child.stdout.on('data', collect);
     child.stdin.on('error', () => undefined);
-    child.stdin.write(`${SECRET}\ntest.benutzer\n${Buffer.from(TEST_KEY).toString('hex')}\n${KEYS_FILE}\n`);
+    // Wie die Hülle (`plan_with` in datakey.rs): Den Text für `keys.json` gibt es nur, solange die Datei fehlt.
+    const keysLine = existsSync(join(paths.dir, 'keys.json')) ? '-' : KEYS_FILE;
+    child.stdin.write(`${SECRET}\ntest.benutzer\n${keyLine}\n${keysLine}\n`);
     // `close` und nicht `exit`: Erst dann ist auch die letzte Zeile der Ausgabe gelesen.
     let closed = false;
     const end = new Promise<void>((resolve) => child.once('close', () => { closed = true; resolve(); }));

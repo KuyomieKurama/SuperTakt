@@ -186,13 +186,14 @@ export async function prepareEncryptedData(input: PrepareInput): Promise<DataSta
   const state = inspectFolders(paths);
   let migration: MigrationOutcome = { result: 'nothing-to-do' };
   // Nur ein alter Ordner mit Datendateien ist ein Grund zur Übernahme; die bloße Installation der Vorfassung ist keiner.
-  if (state.oldHasData) {
-    if (keysText === null && !state.currentHasDb) {
+  // Eine unvollendete erneute Übernahme wird immer zu Ende geführt, auch wenn es den alten Ordner nicht mehr gibt.
+  if (state.oldHasData || state.replacing) {
+    if (keysText === null && !state.currentHasDb && !state.replacing) {
       // Übernahme ohne Text für die neue `keys.json`: nur möglich, wenn die Hülle sie nicht schon hat.
       return fail('keys_unreadable');
     }
     migration = migrateDataFolder(paths, {
-      ...(keysText === null ? {} : { keys: { dataKey, keysFileText: keysText } }),
+      keys: { dataKey, keysFileText: keysText },
       ...(input.hook === undefined ? {} : { hook: input.hook }),
       ...(input.deferOldRemoval === true ? { removeOld: false } : {}),
     });
