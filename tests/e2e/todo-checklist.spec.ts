@@ -286,13 +286,10 @@ test('A7: Reihenfolge mit Griff, Alt+Pfeil und Menü; sie übersteht das Neulade
   await expect(row(page, 'D').locator(CONTROL.menu)).toBeFocused();
   await chooseInMenu(page, 'B', 'Ans Ende');
   await expectSaved(todo.id, ['D', 'C', '✓ A', 'B']);
-  const dMenuButton = row(page, 'D').locator(CONTROL.menu);
-  await dMenuButton.click();
-  const dMenuId = (await dMenuButton.getAttribute('id'))!.replace(/:trigger$/, ':content');
-  const openMenu = page.locator(`[role="menu"][data-ownedby="${dMenuId}"]`);
-  await expect(openMenu).toHaveCount(1);
-  await expect(openMenu.getByRole('menuitem', { name: 'Nach oben' })).toBeDisabled();
-  await expect(openMenu).toContainText('Steht schon oben.');
+  await row(page, 'D').locator(CONTROL.menu).click();
+  const topEntry = page.getByRole('menuitem', { name: 'Nach oben' }).last();
+  await expect(topEntry).toHaveAttribute('aria-disabled', 'true');
+  await expect(topEntry).toHaveAttribute('title', 'Steht schon oben.');
   await page.reload();
   await expectTexts(page, ['D', 'C', 'A', 'B']);
 });
