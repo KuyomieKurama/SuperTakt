@@ -338,7 +338,7 @@ const de = {
   },
   checklistDeleteFailed: "Der Punkt wurde nicht gelöscht",
   checklistMoveFailed: "Die Reihenfolge wurde nicht gespeichert",
-  checklistMoveSavedLater: "Die Reihenfolge ist doch gespeichert",
+  checklistMoveSavedLater: "Die Reihenfolge wurde doch gespeichert",
   checklistDeleted: (name: string) => `${name} gelöscht.`,
   checklistMoreDeleted: (count: number) =>
     count === 1

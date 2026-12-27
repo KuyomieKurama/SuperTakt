@@ -937,3 +937,23 @@ test('B5: die Einfügelinie bleibt bei erzwungenen Farben sichtbar', async ({ pa
     expect(found.height).toBeGreaterThan(2 * found.border);
   }
 });
+
+test('C1: das Warnsymbol des Zeilenfehlers steht in derselben Zeile vor dem Text', async ({ page }) => {
+  await openTodo(page, ['A']);
+  await failChecklist(page, 'PATCH');
+  await box(page, 'A').click();
+  const message = row(page, 'A').locator('.checklist__row-error p');
+  await expect(message).toContainText('Nicht gespeichert. Der Punkt ist wieder offen.');
+  const { icon, text } = await message.evaluate((element) => {
+    const svg = element.querySelector('svg')!;
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    range.setStartAfter(svg);
+    const { left, top, bottom } = range.getBoundingClientRect();
+    const { right, top: iconTop, height } = svg.getBoundingClientRect();
+    return { icon: { right, middle: iconTop + height / 2 }, text: { left, top, bottom } };
+  });
+  expect(icon.right).toBeLessThanOrEqual(text.left);
+  expect(icon.middle).toBeGreaterThan(text.top);
+  expect(icon.middle).toBeLessThan(text.bottom);
+});

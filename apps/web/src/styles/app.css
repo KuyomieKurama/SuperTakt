@@ -6089,6 +6089,12 @@ body:has(.scrim) .toast {
   margin: 0 0 var(--space-1);
 }
 
+.checklist__row-error p {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .checklist__edit-error {
   grid-row: 2;
 }
