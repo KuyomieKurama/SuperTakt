@@ -63,7 +63,7 @@ interface ExportFieldDefinition {
 // TP-NOTE-01 — todo.notiz ist als Feldquelle strukturell nicht wählbar
 
 describe('TP-NOTE-01 — Feldquelle todo.notiz/todo.note ist strukturell nicht wählbar (A-7.2, R-06)', () => {
-  const forbiddenSources = ['todo.notiz', 'todo.note', 'todo.vermerk', 'Todo.Note'];
+  const forbiddenSources = ['todo.notiz', 'todo.note', 'todo.vermerk', 'Todo.Note', 'todo.checklist', 'todo.checklistProgress'];
 
   it.each(forbiddenSources)('Quelle "%s" wird mit jeder Transformation abgelehnt', (source) => {
     for (const transformation of ['raw', 'base64'] as const) {

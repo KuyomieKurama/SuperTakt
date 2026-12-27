@@ -3,6 +3,8 @@
 import { z } from 'zod';
 
 import {
+  CHECKLIST_TEXT_MESSAGES,
+  checkChecklistText,
   DUE_DATE_MESSAGE,
   FORBIDDEN_NAME_CHARACTER_MESSAGE,
   hasForbiddenNameCharacter,
@@ -10,6 +12,7 @@ import {
   MAX_ATTACHMENT_LINK_BYTES,
   MAX_ATTACHMENT_PATH_BYTES,
   MAX_ATTACHMENT_TITLE_CHARACTERS,
+  MAX_CHECKLIST_TEXT_CHARACTERS,
   MAX_NAME_LENGTH,
   MAX_TITLE_CHARACTERS,
   isExactTimestamp,
@@ -204,6 +207,15 @@ export const titleSchema = withoutControlCharacters(
 export const nameSchema = withoutControlCharacters(
   z.string().trim().min(1).max(MAX_NAME_LENGTH),
 );
+/** The rule is the domain's; `meta` only repeats its limits for the OpenAPI comparison. */
+export const checklistTextSchema = z
+  .string()
+  .trim()
+  .superRefine((value, ctx) => {
+    const checked = checkChecklistText(value);
+    if (!checked.ok) ctx.addIssue({ code: 'custom', message: CHECKLIST_TEXT_MESSAGES[checked.reason] });
+  })
+  .meta({ minLength: 1, maxLength: MAX_CHECKLIST_TEXT_CHARACTERS });
 /** Leistung und Vermerk. 1 MB Rumpfgrenze steht davor (B-1.7). */
 export const textSchema = z.string().max(20_000);
 

@@ -7,6 +7,10 @@ import type {
   AttachmentId,
   AttachmentKind,
   CalendarDay,
+  ChecklistItem,
+  ChecklistItemContent,
+  ChecklistItemId,
+  ChecklistProgress,
   DefaultTag,
   ExportAuditEntry,
   ExportCandidate,
@@ -98,6 +102,7 @@ export interface UnitOfWork {
   readonly todos: TodoPort;
   readonly notes: TodoNotePort;
   readonly attachments: AttachmentPort;
+  readonly checklist: ChecklistPort;
   readonly tags: TagPort;
   readonly folders: TagFolderPort;
   readonly pools: PoolPort;
@@ -220,6 +225,7 @@ export const DATA_ARCHIVE_TABLES = [
   'timer_idle',
   'todo_attachment_kind',
   'todo_attachment',
+  'todo_checklist_item',
   'pool',
   'pool_rule',
   'pool_drop_action',
@@ -307,6 +313,31 @@ export interface TodoPort {
 export interface TodoNotePort {
   load(todoId: TodoId): Promise<TodoNote | null>;
   write(todoId: TodoId, text: string, now: Timestamp): Promise<TodoNote>;
+}
+
+// Checkliste (A-2.7)
+
+/**
+ * A port of its own like `TodoNotePort`: no `Todo` carries items, and neither the export engine nor
+ * the add-in unit gets it. Items are addressed together with their todo; a foreign one is `not_found`.
+ */
+export interface ChecklistPort {
+  list(todoId: TodoId): Promise<readonly ChecklistItem[]>;
+  /** One query for all given todos; a todo without items is `{ done: 0, total: 0 }`. */
+  progress(todoIds: readonly TodoId[]): Promise<ReadonlyMap<TodoId, ChecklistProgress>>;
+  /** Adds open items at the end, all or none. */
+  append(todoId: TodoId, texts: readonly string[]): Promise<Result<readonly ChecklistItem[], TaktError>>;
+  update(
+    todoId: TodoId,
+    id: ChecklistItemId,
+    change: { readonly text?: string; readonly done?: boolean },
+  ): Promise<Result<ChecklistItem, TaktError>>;
+  /** `order` names every item exactly once, otherwise `conflict`. */
+  reorder(todoId: TodoId, order: readonly ChecklistItemId[]): Promise<Result<readonly ChecklistItem[], TaktError>>;
+  /** Returns what `restore` needs. */
+  remove(todoId: TodoId, id: ChecklistItemId): Promise<Result<ChecklistItemContent, TaktError>>;
+  /** Inserts under a new id; a position past the end means the end. */
+  restore(todoId: TodoId, content: ChecklistItemContent): Promise<Result<ChecklistItem, TaktError>>;
 }
 
 // Anhänge (A-19.8 bis A-19.15)

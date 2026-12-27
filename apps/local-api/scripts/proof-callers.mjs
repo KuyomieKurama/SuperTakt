@@ -1080,6 +1080,13 @@ const NOT_CALLED_BY_UI = new Set([
   'findAddinDuplicates',
   'createAddinTodo',
   'appendAddinMail',
+  // Handover (REQ-071): the checklist UI follows in part B and must remove these six lines.
+  'listTodoChecklist',
+  'addTodoChecklistItems',
+  'reorderTodoChecklist',
+  'restoreTodoChecklistItem',
+  'updateTodoChecklistItem',
+  'removeTodoChecklistItem',
   /*
    * Hier standen bis T-253-2 `getBoard` (T-066) und `getVersionCheck` (T-138).
    * Beide waren **Übergaben** an frontend-dev — „die Oberfläche ruft diese

@@ -527,6 +527,21 @@ export async function runScenario() {
       '/todos/{todoId}/attachments/{attachmentId}',
       `/todos/${todoId}/attachments/${linkAttachment.body.data.id}`,
     );
+
+    const checklist = '/todos/{todoId}/checklist';
+    const checklistPath = `/todos/${todoId}/checklist`;
+    const addedItems = await record('addTodoChecklistItems', 'POST', checklist, checklistPath, {
+      texts: ['Angebot prüfen', 'Rückruf vereinbaren'],
+    });
+    const [firstItem, secondItem] = addedItems.body.data.items;
+    await record('updateTodoChecklistItem', 'PATCH', `${checklist}/{itemId}`, `${checklistPath}/${firstItem.id}`, { done: true });
+    await record('reorderTodoChecklist', 'PUT', `${checklist}/order`, `${checklistPath}/order`, {
+      itemIds: [secondItem.id, firstItem.id],
+    });
+    const removedItem = await record('removeTodoChecklistItem', 'DELETE', `${checklist}/{itemId}`, `${checklistPath}/${firstItem.id}`);
+    await record('restoreTodoChecklistItem', 'POST', `${checklist}/restore`, `${checklistPath}/restore`, removedItem.body.data);
+    await record('listTodoChecklist', 'GET', checklist, checklistPath);
+
     await record('getTodoNote', 'GET', '/todos/{todoId}/note', `/todos/${todoId}/note`);
     await record('putTodoNote', 'PUT', '/todos/{todoId}/note', `/todos/${todoId}/note`, {
       text: INTERNAL_NOTE,

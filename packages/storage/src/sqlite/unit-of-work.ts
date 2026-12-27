@@ -21,6 +21,7 @@ import { createPoolPort, createTagFolderPort, createTagPort, poolAxes, poolMatch
 import { createTimeEntryPort, createTimerHeartbeatPort, createTimerPort } from './repo-time.ts';
 import { createIdleTimerPort } from './repo-idle.ts';
 import { createAttachmentPort } from './repo-attachments.ts';
+import { createChecklistPort } from './repo-checklist.ts';
 import { createTodoNotePort, createTodoPort, type PoolResolver } from './repo-todos.ts';
 import { createDataArchivePort } from './repo-data-archive.ts';
 import { createBackupSettingPort } from './repo-backup.ts';
@@ -101,6 +102,7 @@ export function createUnitOfWork(conn: SqlConnection, options: UnitOptions = {})
      * und der Exportmotor bekommt überhaupt keine Ports (A-19.17, R-06).
      */
     attachments: createAttachmentPort(conn, ids),
+    checklist: createChecklistPort(conn, ids),
     tags: createTagPort(conn, ids, options.random),
     folders: createTagFolderPort(conn, ids),
     pools: createPoolPort(conn, ids, searchTodos),

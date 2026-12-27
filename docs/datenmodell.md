@@ -91,6 +91,8 @@ einschließlich `schema_migration`, eine Sicht, 37 Indizes und 17 Trigger** (nac
     todo ──1:n── todo_attachment ──► todo_attachment_kind
                  (A-19.8 ff.)        Verweis | Datei | Bild — eine Wertetabelle,
                  position je Todo    kein CHECK (Begründung in 3.8)
+
+    todo ──1:n── todo_checklist_item Checkliste (A-2.7), seit 0039
 ```
 
 ### Was bewusst *keine* Tabelle ist
@@ -2942,4 +2944,26 @@ Migration `0038_kanban_column_width` adds one column to `app_setting` with `ADD 
 
 It is a view setting like density and motion and therefore lives in the same row (E-011). The
 backward direction drops the column; named loss: every column returns to the normal width.
-`DATA_ARCHIVE_VERSION` is **18**; versions 1 to 17 are read with `kanban_column_width = 'normal'`.
+This change raised `DATA_ARCHIVE_VERSION` to **18**; versions 1 to 17 are read with
+`kanban_column_width = 'normal'`.
+
+## Migration 0039 and archive version 19 (REQ-071, A-2.7)
+
+Migration `0039_todo_checklist` adds the table `todo_checklist_item` and the index
+`ix_todo_checklist_item_todo (todo_id, position, id)`. No existing table changes.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT, primary key | An item brought back after a deletion gets a new id. |
+| `todo_id` | TEXT, references `todo (id)`, ON DELETE CASCADE | The items go with their todo. |
+| `text` | TEXT, CHECK (not blank, at most 500) | The full rule, including control and direction characters, is `checkChecklistText` in `packages/domain`. |
+| `done` | INTEGER, CHECK (0, 1) | Independent of `todo.completed_at` in both directions. |
+| `position` | INTEGER, CHECK (>= 0) | Order within the todo, from 0. The adapter rewrites it without gaps on every change of the order. |
+
+A todo without rows has no checklist, so existing todos need no conversion. Items have no
+timestamp, and no change to them touches `todo.updated_at`. Like `todo_note` they have a port of
+their own: `Todo` carries neither texts nor numbers, because the add-in receives that type. List,
+pool and board answers add the two numbers `checklistProgress` with one grouped query per answer.
+
+The backward direction drops the table; named loss: all checklist items.
+`DATA_ARCHIVE_VERSION` is **19**; versions 1 to 18 are read with an empty `todo_checklist_item`.

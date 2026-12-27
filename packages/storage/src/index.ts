@@ -58,6 +58,7 @@ export {
 export type { TimeBudgetResult } from './sqlite/file-port.ts';
 
 export { createAttachmentPort } from './sqlite/repo-attachments.ts';
+export { createChecklistPort } from './sqlite/repo-checklist.ts';
 
 /*
  * Der Bezugspunkt des harten Bodens der Versionsprüfung (A-V-11, T-279).
