@@ -249,7 +249,7 @@ describe('createMigrationRunner — Sicherungskopie (die eigentliche Rückwärts
 
   it('bei einem bereits benutzten Bestand (fromVersion > 0) legt migrateToLatest vorher eine echte Sicherungskopie an', async () => {
     dir = tempDir();
-    conn = openConnection(':memory:');
+    conn = openConnection(join(dir, 'takt.db'));
     const migrations = loadMigrations(REAL_MIGRATIONS_DIR);
     const first = migrations.slice(0, 1);
     const runnerPartial = createMigrationRunner(conn, first, {
@@ -273,7 +273,7 @@ describe('createMigrationRunner — Sicherungskopie (die eigentliche Rückwärts
 
   it('zwei Sicherungskopien mit demselben Namen (Migration in derselben Sekunde) kollidieren nicht — die zweite bekommt einen Zähler', async () => {
     dir = tempDir();
-    conn = openConnection(':memory:');
+    conn = openConnection(join(dir, 'takt.db'));
     const migrations = loadMigrations(REAL_MIGRATIONS_DIR);
     const databasePath = join(dir, 'takt.db');
 
@@ -306,9 +306,9 @@ describe('createMigrationRunner — Sicherungskopie (die eigentliche Rückwärts
     expect(existsSync(collidingName)).toBe(true);
   });
 
-  it('ohne existierendes Sicherungsverzeichnis unterbleibt die Kopie, statt zu werfen', async () => {
+  it('ohne existierendes Sicherungsverzeichnis wird nichts migriert (REQ-072 U2)', async () => {
     dir = tempDir();
-    conn = openConnection(':memory:');
+    conn = openConnection(join(dir, 'takt.db'));
     const migrations = loadMigrations(REAL_MIGRATIONS_DIR);
     await createMigrationRunner(conn, migrations.slice(0, 1), {
       databasePath: join(dir, 'takt.db'),
@@ -322,8 +322,8 @@ describe('createMigrationRunner — Sicherungskopie (die eigentliche Rückwärts
       now: fixedNow('2026-08-31T09:00:00Z'),
       backupDirectory: missingDir,
     });
-    const result = await runner.migrateToLatest();
-    expect(result.backup).toBeNull();
+    await expect(runner.migrateToLatest()).rejects.toThrow();
+    expect(await runner.state()).toMatchObject({ kind: 'pending', from: 1 });
   });
 });
 
@@ -336,7 +336,7 @@ function readPragma(conn: SqlConnection, name: string): number {
 
 /**
  * T-105 (R-3a H-4, Auftrag aus `reports/T-101-domain-dev.md` "Nächster
- * Schritt" 2): `legacy_alter_table` wird laut Kopfkommentar von `applyOne` in
+ * Schritt" 2): `legacy_alter_table` wird laut Kopfkommentar von `applyDown` und `applyAllUp` in
  * `migration-runner.ts` "ohne Bedingung" im `finally` zurückgesetzt — auch im
  * FEHLERPFAD, wenn eine Migration mittendrin wirft, NACHDEM sie das Pragma
  * eingeschaltet hat. Vor dieser Datei prüfte kein Test den Fehlerpfad

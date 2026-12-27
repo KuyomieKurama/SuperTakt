@@ -173,6 +173,7 @@ export function openDatabase(options: OpenOptions): OpenedDatabase {
     {
       databasePath: options.location === ':memory:' ? null : options.location,
       now: options.now,
+      encryption: options.encryption ?? null,
     },
   );
 

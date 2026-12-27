@@ -39,16 +39,12 @@
  */
 import { createHash } from 'node:crypto';
 import {
-  closeSync,
   copyFileSync,
   existsSync,
-  fsyncSync,
   lstatSync,
   mkdirSync,
-  openSync,
   readFileSync,
   readdirSync,
-  renameSync,
   rmSync,
   rmdirSync,
   statSync,
@@ -59,6 +55,7 @@ import { basename, join } from 'node:path';
 import { openBytes, sealBytes, isSealed, type EnvelopePurpose } from '../crypto/envelope.ts';
 import { wipeFile, wipeTree } from '../crypto/wipe.ts';
 import { openRawDatabase } from '../sqlite/driver.ts';
+import { fsyncFile, renameRetry } from './durable-file.ts';
 import {
   compareSnapshots,
   encryptCopy,
@@ -190,35 +187,9 @@ export interface MigrationOptions {
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 const sha256File = (file: string): string => sha256(readFileSync(file));
 
-function fsyncFile(file: string): void {
-  const fd = openSync(file, 'r+');
-  try {
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-}
-
 function writeDurable(file: string, text: string): void {
   writeFileSync(file, text, { mode: 0o600 });
   fsyncFile(file);
-}
-
-/** Umbenennen mit Wiederholung: unter Windows scheitert es kurz, wenn ein Virenscanner oder Indexer Dateien im Ordner anfasst. */
-function renameRetry(from: string, to: string, tries = 8): void {
-  let last: unknown;
-  for (let attempt = 0; attempt < tries; attempt += 1) {
-    try {
-      renameSync(from, to);
-      return;
-    } catch (error) {
-      last = error;
-      const code = (error as { code?: unknown }).code;
-      if (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES') throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100 * (attempt + 1));
-    }
-  }
-  throw last;
 }
 
 /** Trägt der Ordner Datendateien (oder die Marke „wird entfernt“)? Ein nicht lesbarer Ordner gilt als „nein“, damit nichts angefasst wird. */

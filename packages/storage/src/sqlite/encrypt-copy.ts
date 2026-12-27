@@ -17,8 +17,9 @@
  * bricht ab, statt sie still zu verlieren).
  */
 import { createHash } from 'node:crypto';
-import { closeSync, fsyncSync, openSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, openSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs';
 
+import { fsyncFile } from '../folder/durable-file.ts';
 import { openRawDatabase, type RawDatabase } from './driver.ts';
 
 const SIDE_FILES = ['', '-wal', '-shm', '-journal'] as const;
@@ -104,16 +105,8 @@ export function compareSnapshots(a: DatabaseSnapshot, b: DatabaseSnapshot): stri
   return differences;
 }
 
-function fsyncFile(file: string): void {
-  const fd = openSync(file, 'r+');
-  try {
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-}
-
-function removeSet(base: string): void {
+/** Entfernt eine Datenbankdatei samt Nebendateien. */
+export function removeSet(base: string): void {
   for (const suffix of SIDE_FILES) rmSync(base + suffix, { force: true });
 }
 
