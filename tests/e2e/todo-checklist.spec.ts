@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import {
   createChecklist, createPriority, createTimeEntry, createTodo, deletePriorityByName, deleteTimeEntry, deleteTodo, loadChecklist,
   loadTodoDetail, setKanbanColumnWidth, setTodoPriority, setUiLanguage, updateTodoDueDate,
@@ -107,6 +107,7 @@ interface LostAnswers {
   readonly sent: () => number;
   /** Ab hier kommt das Nachlesen wieder durch. */
   readonly allowReads: () => void;
+  /** Wartet, bis jede abgefangene Anfrage wirklich abgebrochen ist, und lässt danach alles wieder durch. */
   readonly stop: () => Promise<void>;
 }
 
@@ -117,15 +118,28 @@ interface LostAnswers {
 async function loseAnswers(page: Page, method: string, { reached, readsFail = false }: { reached: boolean; readsFail?: boolean }): Promise<LostAnswers> {
   let sent = 0;
   let failReads = readsFail;
-  await page.route(CHECKLIST_URL, async (route) => {
+  const aborts: Promise<void>[] = [];
+  const loseAnswer = async (route: Route) => {
+    if (reached) expect((await route.fetch()).ok()).toBe(true);
+    await route.abort('connectionreset');
+  };
+  await page.route(CHECKLIST_URL, (route) => {
     const current = route.request().method();
     if (current === 'GET' && failReads) return route.abort('connectionreset');
     if (current !== method) return route.fallback();
     sent += 1;
-    if (reached) expect((await route.fetch()).ok()).toBe(true);
-    return route.abort('connectionreset');
+    const abort = loseAnswer(route);
+    aborts.push(abort);
+    return abort;
   });
-  return { sent: () => sent, allowReads: () => { failReads = false; }, stop: () => page.unroute(CHECKLIST_URL) };
+  return {
+    sent: () => sent,
+    allowReads: () => { failReads = false; },
+    stop: async () => {
+      await Promise.all(aborts);
+      await page.unroute(CHECKLIST_URL);
+    },
+  };
 }
 
 const alert = (page: Page) => card(page).getByRole('alert').filter({ hasText: /nicht gespeichert/ });
