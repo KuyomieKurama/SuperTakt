@@ -218,3 +218,26 @@ Ein weiteres `pnpm check` wurde wegen B5 absichtlich abgebrochen (`r2-check-abge
 - WebKitGTK, WebView2, macOS, gestartete Desktop-Anwendung, echter Screenreader, weitere Farbthemen und kompakte Dichte: unbekannt.
 
 Rückweg: die Commits nach `b3129ab` zurücknehmen. Daten sind nicht betroffen.
+
+# Runde 3: Feinschliff
+
+Basis `7a9edc7`, Code in `50c6043`. Kein Push. Grundlage: Vormerkungen V-A und V-B aus t_030ceb6c.
+
+- **C1:** Das Warnsymbol des Zeilenfehlers steht in derselben Zeile vor dem Text. Eine eigene Regel für `.checklist__row-error p` in `app.css` setzt flex, mittig, Abstand `--space-1`. `.checklist__edit-error` ist unverändert.
+- **C2:** `checklistMoveSavedLater` heißt auf Deutsch jetzt „Die Reihenfolge wurde doch gespeichert“ (in Runde 2 bei A4 noch „ist doch gespeichert“). Englisch ist unverändert. Kein Test prüfte den alten Wortlaut, deshalb war keiner anzupassen; auch der neue Wortlaut ist nicht durch einen Test abgedeckt.
+
+| Lauf | Ergebnis | Protokoll |
+|---|---|---|
+| Neuer Test C1 ohne die CSS-Änderung | 1 fehlgeschlagen: Das Symbol endet bei 375 px, der Text beginnt bei 362 px | `r3-rot.log` |
+| `todo-checklist.spec.ts`, `--repeat-each=2 --retries=0`, mit C1 | 70 bestanden, Exit 0 | `r3-repeat2.log` |
+| `pnpm check` | Exit 101 an `test:rust`: 104 bestanden, 2 fehlgeschlagen, 1 ausgelassen. Es sind die zwei bekannten Zertifikatstests (`certutil` fehlt). | `r3-check.log` |
+| darin Vitest | 2983 bestanden, 2 übersprungen | |
+| `build` einzeln | Exit 0 | `r3-build.log` |
+
+`pnpm check` und `build` liefen auf `50c6043`; danach änderte sich nur dieser Bericht. `audit` lief nicht, weil `pnpm check` vorher abbricht. Die Hauptkonfiguration lief laut Auftrag nicht.
+
+Bilder des Zeilenfehlers, hell und dunkel, angesehen: `/work/tmp-repro/req071/bilder-r3/`.
+
+Bekannte Grenzen bleiben spätes Speichern und zweites Fenster, beschrieben unter „Grenzen und nicht Geprüftes“ in Runde 2.
+
+Rückweg: die Commits nach `7a9edc7` zurücknehmen. Daten sind nicht betroffen.
