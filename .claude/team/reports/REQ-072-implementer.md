@@ -86,3 +86,111 @@ Protokolle unter `/work/tmp-repro/req072/`, Bilder unter `/work/tmp-repro/req072
 ## Offen
 
 - [Yui] Fertige Kopien löscht SuperTakt nie (F5). Über viele Upgrades wächst der Datenordner je Upgrade um eine Datenbankgröße. Das ist so festgelegt, sollte der Auftraggeber aber wissen.
+
+# Runde 2
+
+Alle Protokolle unter `/work/tmp-repro/req072-r2/`, Testordner nur unter `tmp/` darin. Vitest-Aufrufe: `npx vitest run <Datei>`.
+
+## Gefundener Fehler
+
+**E-Mail-Dateien aus „Takt“ ließen sich nach dem Umzug nicht mehr öffnen, und die erste Sicherung danach scheiterte.** Bis v0.5.6 steht eine übernommene E-Mail-Datei mit ihrem vollen Pfad im Bestand. Der Umzug nimmt die Datei mit, der Pfad zeigt aber weiter auf den alten Ordner, und `emailPathFromTarget` nahm nur den eigenen an. Die Dateien selbst gingen nicht verloren.
+
+- Rot vor der Behebung: `r1-rot.log` (Stände 23, 28, 31).
+- Behebung: `attachment-store.ts` erkennt zusätzlich genau den früheren Ordner an und benutzt immer die Datei im eigenen. Der frühere Ordner kommt über `composition.ts` aus `main.ts`. Der Bestand wird nicht umgeschrieben, Upgrade-Schritte bleiben unberührt.
+- Test: `apps/local-api/test/access/attachment-store.test.ts`. Ein fremder Ordner wird weiter abgelehnt, die Datei im alten Ordner nie angefasst.
+- Rückweg: Commit 124b92c zurücknehmen; Daten sind nicht betroffen.
+
+Im Upgrade selbst fand sich kein Fehler.
+
+## Ergebnis je Punkt
+
+| Punkt | Datei oder Befehl | Ergebnis |
+|---|---|---|
+| R1 | `tests/integration/a-service/upgrade-legacy-folder.test.ts` | Stände 13, 15, 21, 22, 23, 28, 31 grün, je ein Start |
+| R2 | dieselbe Datei | 5 Abbruchstellen grün |
+| R3 lang | `node packages/storage/scripts/random-kills.ts 50 50 20261227` | 50 Abbrüche, alle bestanden |
+| R3 kurz | `packages/storage/test/upgrade-random-kills.test.ts` | grün, Startwert 72 |
+| R4 | `packages/storage/test/upgrade-equivalence.test.ts` | Stände 13, 21, 31 und leerer Bestand gleich |
+| R5 | `tests/integration/a-service/upgrade-start-failures.test.ts` | alle sechs Ursachen am Prozess, dazu voller Datenträger |
+| R6 | dieselbe Datei, Messung `r6-messung.log` | Ankündigung rund 1,5 s vor `migration_done` |
+| R7 | `git diff --check 4d18c40 HEAD` | ohne Befund |
+
+### R1
+
+Ort und Namen in v0.5.6 (`d3ef680`): `apps/local-api/src/access/paths.ts:41,46,52` (`Takt`, `takt`), `:78` (`takt.db`), `access/attachment-store.ts:114` (`attachments`), `:144` (`email-attachments`), voller Pfad als Ergebnis der Ablage `:883`.
+
+Eine Bildkopie ist ab Stand 15 dabei, eine E-Mail-Datei ab Stand 23. Auf Stand 13 gibt es noch keine Anhänge.
+
+„Alter Ordner unverändert“ gilt bis zur ersten geprüften Sicherung. Danach entfernt der Dienst die alten Datendateien, wie es REQ-027 und REQ-028 vorsehen. Der Test vergleicht jede Datei bis zur Marke `.removing` und verlangt mindestens einen Vergleich nach dem Upgrade.
+
+Zusätzlich, nicht in der Testsuite (`alt-echt.mts`, `alt-echt.log`): Der Quelltext von v0.1.0, v0.4.6 und v0.5.6 lief als Dienst und schrieb Todo, Notiz und Buchung, ab v0.4.6 auch einen Link. Die E-Mail-Datei legte der Code von v0.5.6 ab, direkt aufgerufen statt über das Add-in. Ein Start der neuen Fassung genügte, keine Tabelle wich ab, die E-Mail-Datei öffnet. hono, zod und node-server kamen dabei aus dem heutigen Baum, nicht in den damaligen Versionen.
+
+### R2
+
+Abbruch bei: Ordner in Arbeit, Datenbank wird verschlüsselt, zwischen Übernahme und Upgrade, Kopie in Arbeit, Schritte laufen. Nach jedem Abbruch prüft der Test am Zustand der Platte, dass die gewollte Stelle getroffen wurde.
+
+### R3
+
+Bestand 54 MB, gemessene Dauer 1474 ms, Startwert 20261227 (`r3-lang.log`).
+
+| Abschnitt | Dauer | Abbrüche |
+|---|---|---|
+| Kopie | 545 ms | 19 |
+| Prüfung | 464 ms | 19 |
+| Schritte | 130 ms | 4 |
+| Abschluss | 336 ms | 8 |
+
+49-mal lag der alte Stand vor, einmal der neue. Kein Abschnitt brauchte einen gezielten Abbruch. Geprüft wird eine Abschrift samt WAL, damit der nächste Start den Zustand selbst vorfindet. Der Startwert wiederholt die Zeitpunkte; welche Stelle sie treffen, hängt vom Rechner ab.
+
+### R4
+
+Verglichen werden alle Tabellen, das Schema und die Schrittliste ohne Zeitstempel. Gefüllt sind unter anderem `time_entry`, `export_audit`, `pool_rule` und `timer_idle` (ab Stand 21) mit Kindzeilen. Das frühere Verfahren ist im Test nachgebaut, nicht aus dem alten Commit geladen. Schritt 35 ersetzt den Farbwert eines Tags durch einen Farbnamen; sonst änderte sich kein alter Wert.
+
+### R5
+
+| Ursache | Code | Grund |
+|---|---|---|
+| Upgrade scheitert im letzten Schritt | 65 | `migration_failed` |
+| Kopie nicht schreibbar | 65 | `backup_failed` |
+| Schreibgrenze mitten in der Kopie (`ulimit -f`) | 65 | `backup_failed` oder `disk_full` |
+| Voller Datenträger (tmpfs, 12 MB) | 65 | `disk_full` |
+| Neuerer Bestand | 65 | `database_too_new` |
+| Belegt | 65 | `database_busy` |
+| Dateianfang beschädigt | 66 | `store_unopenable` |
+| Seite in der Mitte beschädigt | 65 | `backup_failed`, `sqlite_corrupt` |
+| Datenordner ist eine Datei oder ohne Rechte | 77 | `folder_unusable` |
+| Übernahme aus „Takt“ scheitert | 73 | `appdata_unusable` |
+
+- Keine Ausgabe enthält Pfad, Schlüssel oder Inhalt.
+- Bei der beschädigten Seite in der Mitte ist die Datei **nicht** Byte für Byte gleich: Die Prüfung auf alleinigen Zugriff schaltet WAL aus und ein und schreibt dabei die erste Seite neu. Alle anderen Seiten sind gleich. Der Test verlangte zuerst volle Gleichheit und wurde darauf angepasst.
+- Der volle Datenträger endet schon an der Platzprüfung vor der Kopie. Dass der Platz erst mittendrin ausgeht, stellt nur die Schreibgrenze nach.
+- Die Tests „voller Datenträger“ und „keine Rechte“ brauchen `unshare` und `setpriv`. Wo das fehlt, werden sie übersprungen; hier liefen sie.
+
+### R6
+
+Drei Messungen mit 50 MB über eine Pipe: 1518, 1550 und 1520 ms zwischen `migration_pending` und `migration_done`. Beim Eintreffen gab es noch keine fertige Kopie.
+
+## Gegenproben mit eingebautem Fehler
+
+- R4: Fremdschlüssel während der Schritte eingeschaltet, Test rot.
+- R3: `COMMIT` nach jedem Schritt, Test rot (`mutation-r3.log`).
+- R1 und R2: Übernahme leert die alte Datenbank, alle 12 Tests rot (`mutation-r2.log`).
+- Für R5 und R6 gab es keine Gegenprobe.
+
+## Prüfläufe
+
+| Lauf | Ergebnis |
+|---|---|
+| `pnpm check` | bricht bei `test:rust` ab, davor alles grün |
+| Vitest darin | 3084 grün, 2 übersprungen |
+| `cargo test --lib` | 108 grün, 2 rot (bekannte Zertifikatstests), 1 ausgelassen |
+| `pnpm build`, `pnpm audit` einzeln | grün |
+| Browser: version-check, attachment-persistence, timer-stop-announcement, outlook-certificate | 5, 3, 6 und 3 grün |
+| Browser, Hauptkonfiguration (Dienstcode geändert) | 424 grün |
+
+## Nicht geprüft
+
+- Windows: weiterhin nichts davon.
+- Echter Stromausfall. SIGKILL beendet nur den Prozess, der Dateicache des Systems bleibt erhalten.
+- Die installierten Programme der alten Fassungen; gelaufen ist ihr Quelltext, und nur von drei der 17.
+- Die echte Hülle mit Fenster während eines Upgrades.
