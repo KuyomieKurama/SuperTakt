@@ -102,6 +102,34 @@ async function failChecklist(page: Page, method: string): Promise<() => Promise<
   return () => page.unroute(CHECKLIST_URL);
 }
 
+interface LostAnswers {
+  /** So viele Änderungen hat die Oberfläche abgeschickt. */
+  readonly sent: () => number;
+  /** Ab hier kommt das Nachlesen wieder durch. */
+  readonly allowReads: () => void;
+  readonly stop: () => Promise<void>;
+}
+
+/**
+ * Bricht jede Änderung dieser Methode ohne Antwort ab. Mit `reached` hat der Dienst sie vorher wirklich
+ * ausgeführt, sonst hat er sie nie bekommen. Mit `readsFail` scheitert auch das Nachlesen der Liste.
+ */
+async function loseAnswers(page: Page, method: string, { reached, readsFail = false }: { reached: boolean; readsFail?: boolean }): Promise<LostAnswers> {
+  let sent = 0;
+  let failReads = readsFail;
+  await page.route(CHECKLIST_URL, async (route) => {
+    const current = route.request().method();
+    if (current === 'GET' && failReads) return route.abort('connectionreset');
+    if (current !== method) return route.fallback();
+    sent += 1;
+    if (reached) expect((await route.fetch()).ok()).toBe(true);
+    return route.abort('connectionreset');
+  });
+  return { sent: () => sent, allowReads: () => { failReads = false; }, stop: () => page.unroute(CHECKLIST_URL) };
+}
+
+const alert = (page: Page) => card(page).getByRole('alert').filter({ hasText: /nicht gespeichert/ });
+
 test('A1: steht direkt unter dem Erledigt-Schalter, leer nur mit Band und Eingabezeile', async ({ page }) => {
   await openTodo(page, []);
   await expect(card(page).getByRole('heading', { name: 'Checkliste' })).toBeVisible();
@@ -561,4 +589,332 @@ test('A13: ohne Maus bedienbar, mit sichtbarem Fokus und englischen Namen, hell 
   await expect(page.getByRole('button', { name: 'Actions for “One”' })).toBeFocused();
   await page.keyboard.press('Control+z');
   await expectSaved(todo.id, ['One', '✓ Two']);
+});
+
+test.describe('Verlorene Antwort (REQ-071, Runde 2)', () => {
+  test('Anlegen: gespeicherte Punkte erscheinen einmal, ohne Meldung; gleiche Punkte bleiben möglich', async ({ page }) => {
+    const todo = await openTodo(page, ['Eins']);
+    const lost = await loseAnswers(page, 'POST', { reached: true });
+    await addField(page).fill('Zwei');
+    await page.keyboard.press('Enter');
+    await expect(addField(page)).toHaveValue('');
+    await expectTexts(page, ['Eins', 'Zwei']);
+    await paste(page, 'Drei\nVier');
+    await page.keyboard.press('Enter');
+    await expect(addField(page)).toHaveValue('');
+    await expectTexts(page, ['Eins', 'Zwei', 'Drei', 'Vier']);
+    await addField(page).fill('Zwei');
+    await page.keyboard.press('Enter');
+    await expectTexts(page, ['Eins', 'Zwei', 'Drei', 'Vier', 'Zwei']);
+    await expect(alert(page)).toHaveCount(0);
+    expect(lost.sent()).toBe(3);
+    await lost.stop();
+    await expectSaved(todo.id, ['Eins', 'Zwei', 'Drei', 'Vier', 'Zwei']);
+  });
+
+  test('Anlegen: kam die Anfrage nie an, bleiben Text und Meldung, und der nächste Versuch legt an', async ({ page }) => {
+    const todo = await openTodo(page, ['Eins']);
+    const lost = await loseAnswers(page, 'POST', { reached: false });
+    await addField(page).fill('Eins');
+    await page.keyboard.press('Enter');
+    await expect(alert(page)).toContainText('Der Punkt wurde nicht gespeichert.');
+    await expect(addField(page)).toHaveValue('Eins');
+    expect(await saved(todo.id)).toEqual(['Eins']);
+    await lost.stop();
+    await page.keyboard.press('Enter');
+    await expect(addField(page)).toHaveValue('');
+    await expectTexts(page, ['Eins', 'Eins']);
+    await expectSaved(todo.id, ['Eins', 'Eins']);
+  });
+
+  for (const many of [false, true]) {
+    test(`Anlegen: scheitert auch das Nachlesen, legt erneutes Enter nicht doppelt an (${many ? 'mehrere Zeilen' : 'einzeln'})`, async ({ page }) => {
+      const todo = await openTodo(page, []);
+      const field = many ? page.getByRole('textbox', { name: 'Ein Punkt je Zeile' }) : addField(page);
+      const texts = many ? ['Zwei', 'Drei'] : ['Zwei'];
+      const lost = await loseAnswers(page, 'POST', { reached: true, readsFail: true });
+      if (many) await paste(page, texts.join('\n'));
+      else await field.fill('Zwei');
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await field.press('Enter');
+        await expect(field).not.toHaveAttribute('readonly', '');
+        await expect(alert(page)).toBeVisible();
+        await expect(field).toHaveValue(texts.join('\n'));
+      }
+      lost.allowReads();
+      await field.press('Enter');
+      await expect(addField(page)).toHaveValue('');
+      await expectTexts(page, texts);
+      await expect(alert(page)).toHaveCount(0);
+      expect(lost.sent()).toBe(1);
+      await lost.stop();
+      expect(await saved(todo.id)).toEqual(texts);
+    });
+  }
+
+  test('Anlegen: ein inzwischen geänderter Text wird normal angelegt, der frühere Punkt ist sichtbar', async ({ page }) => {
+    const todo = await openTodo(page, []);
+    const lost = await loseAnswers(page, 'POST', { reached: true, readsFail: true });
+    await addField(page).fill('Alt');
+    await page.keyboard.press('Enter');
+    await expect(alert(page)).toBeVisible();
+    await lost.stop();
+    await addField(page).fill('Neu');
+    await page.keyboard.press('Enter');
+    await expectTexts(page, ['Alt', 'Neu']);
+    await expectSaved(todo.id, ['Alt', 'Neu']);
+  });
+
+  test('Löschen: ein gelöschter Punkt bleibt weg und kommt mit Text, Häkchen und Platz zurück', async ({ page }) => {
+    const todo = await openTodo(page, ['A', 'B', 'C'], 2);
+    const lost = await loseAnswers(page, 'DELETE', { reached: true });
+    await box(page, 'B').focus();
+    await page.keyboard.press('Delete');
+    await expect(undoButton(page)).toBeVisible();
+    await expect(page.locator('.toast')).toHaveCount(1);
+    await expectTexts(page, ['A', 'C']);
+    expect(await saved(todo.id)).toEqual(['✓ A', 'C']);
+    await lost.stop();
+    await undoButton(page).click();
+    await expectTexts(page, ['A', 'B', 'C']);
+    await expectSaved(todo.id, ['✓ A', '✓ B', 'C']);
+  });
+
+  test('Löschen: kam die Anfrage nie an, kehrt der Punkt mit Meldung zurück', async ({ page }) => {
+    const todo = await openTodo(page, ['A', 'B', 'C'], 2);
+    await loseAnswers(page, 'DELETE', { reached: false });
+    await box(page, 'B').focus();
+    await page.keyboard.press('Delete');
+    await expect(page.locator('.toast').filter({ hasText: 'Der Punkt wurde nicht gelöscht' })).toBeVisible();
+    await expect(undoButton(page)).toHaveCount(0);
+    await expectTexts(page, ['A', 'B', 'C']);
+    expect(await saved(todo.id)).toEqual(['✓ A', '✓ B', 'C']);
+  });
+
+  test('Zurückholen: ein zurückgeholter Punkt steht einmal da und wird nicht erneut angeboten', async ({ page }) => {
+    const todo = await openTodo(page, ['A', 'B', 'C'], 2);
+    await box(page, 'B').focus();
+    await page.keyboard.press('Delete');
+    await expect(undoButton(page)).toBeVisible();
+    const lost = await loseAnswers(page, 'POST', { reached: true });
+    await undoButton(page).click();
+    await expect(page.locator('.toast')).toContainText('„B“ ist wieder da.');
+    await expect(undoButton(page)).toHaveCount(0);
+    await expectTexts(page, ['A', 'B', 'C']);
+    await expect(box(page, 'B')).toBeFocused();
+    await page.keyboard.press('Control+z');
+    expect(lost.sent()).toBe(1);
+    await expectSaved(todo.id, ['✓ A', '✓ B', 'C']);
+  });
+
+  test('Zurückholen: kam die Anfrage nie an, bleibt „Rückgängig“ und holt den Punkt einmal zurück', async ({ page }) => {
+    const todo = await openTodo(page, ['A', 'B', 'C'], 2);
+    await box(page, 'B').focus();
+    await page.keyboard.press('Delete');
+    const lost = await loseAnswers(page, 'POST', { reached: false });
+    await undoButton(page).click();
+    await expect(page.locator('.toast').filter({ hasText: 'Das Zurücknehmen hat nicht geklappt' })).toBeVisible();
+    await expectTexts(page, ['A', 'C']);
+    expect(await saved(todo.id)).toEqual(['✓ A', 'C']);
+    await lost.stop();
+    await undoButton(page).click();
+    await expectTexts(page, ['A', 'B', 'C']);
+    await expectSaved(todo.id, ['✓ A', '✓ B', 'C']);
+  });
+
+  test('Zurückholen: scheitert auch das Nachlesen, liest der nächste Versuch zuerst nach', async ({ page }) => {
+    const todo = await openTodo(page, ['A', 'B', 'C'], 2);
+    await box(page, 'B').focus();
+    await page.keyboard.press('Delete');
+    const lost = await loseAnswers(page, 'POST', { reached: true, readsFail: true });
+    await undoButton(page).click();
+    await expect(page.locator('.toast').filter({ hasText: 'Das Zurücknehmen hat nicht geklappt' })).toBeVisible();
+    lost.allowReads();
+    await undoButton(page).click();
+    await expect(page.locator('.toast').filter({ hasText: '„B“ ist wieder da.' })).toBeVisible();
+    await expect(undoButton(page)).toHaveCount(0);
+    await expectTexts(page, ['A', 'B', 'C']);
+    expect(lost.sent()).toBe(1);
+    await expectSaved(todo.id, ['✓ A', '✓ B', 'C']);
+  });
+
+  test('Abhaken, Umbenennen, Umsortieren: gespeicherte Änderungen bleiben, ohne Meldung', async ({ page }) => {
+    const todo = await openTodo(page, ['A', 'B', 'C']);
+    let lost = await loseAnswers(page, 'PATCH', { reached: true });
+    await box(page, 'A').click();
+    await expectSaved(todo.id, ['✓ A', 'B', 'C']);
+    await page.getByRole('button', { name: '„B“ umbenennen' }).click();
+    await editField(page).fill('B neu');
+    await page.keyboard.press('Enter');
+    await expect(editField(page)).toHaveCount(0);
+    await expectTexts(page, ['A', 'B neu', 'C']);
+    await expect(box(page, 'A')).toBeChecked();
+    await lost.stop();
+    lost = await loseAnswers(page, 'PUT', { reached: true });
+    await box(page, 'A').focus();
+    await page.keyboard.press('Alt+ArrowDown');
+    await expectSaved(todo.id, ['B neu', '✓ A', 'C']);
+    await lost.stop();
+    // Das Löschen wartet auf alles davor. Danach stünde eine falsche Meldung schon da.
+    await box(page, 'C').focus();
+    await page.keyboard.press('Delete');
+    await expect(undoButton(page)).toBeVisible();
+    await expectTexts(page, ['B neu', 'A']);
+    await expect(card(page)).not.toContainText(/nicht gespeichert/i);
+    await expect(page.locator('.toast')).toHaveCount(1);
+  });
+
+  test('Abhaken, Umbenennen, Umsortieren: kam die Anfrage nie an, stimmen Anzeige und Meldung', async ({ page }) => {
+    const todo = await openTodo(page, ['A', 'B', 'C']);
+    const lost = await loseAnswers(page, 'PATCH', { reached: false });
+    await box(page, 'A').click();
+    await expect(row(page, 'A')).toContainText('Nicht gespeichert. Der Punkt ist wieder offen.');
+    await expect(box(page, 'A')).not.toBeChecked();
+    await page.getByRole('button', { name: '„B“ umbenennen' }).click();
+    await editField(page).fill('B neu');
+    await page.keyboard.press('Enter');
+    await expect(card(page)).toContainText('Die Änderung wurde nicht gespeichert.');
+    await expect(editField(page)).toHaveValue('B neu');
+    await page.keyboard.press('Escape');
+    await lost.stop();
+    await loseAnswers(page, 'PUT', { reached: false });
+    await box(page, 'A').focus();
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect(page.locator('.toast').filter({ hasText: 'Die Reihenfolge wurde nicht gespeichert' })).toBeVisible();
+    await expectTexts(page, ['A', 'B', 'C']);
+    expect(await saved(todo.id)).toEqual(['A', 'B', 'C']);
+  });
+
+  test('Zurückholen nach dem Löschen des Todos: eine verständliche Meldung, danach kein Angebot mehr', async ({ page }) => {
+    const todo = await createTodo({ title: `REQ-071 weg ${String(Date.now())}` });
+    await createChecklist(todo.id, ['A', 'B', 'C']);
+    await gotoTodo(page, todo.id);
+    for (const text of ['A', 'B']) {
+      await box(page, text).focus();
+      await page.keyboard.press('Delete');
+      await expect(deleteToast(page)).toContainText(`„${text}“ gelöscht.`);
+    }
+    await page.evaluate(() => { window.location.hash = '#/todos'; });
+    await expect(card(page)).toHaveCount(0);
+    await deleteTodo(todo.id);
+    await undoButton(page).click();
+    await expect(page.locator('.toast')).toHaveCount(1);
+    await expect(page.locator('.toast')).toContainText('„B“ lässt sich nicht mehr zurückholen');
+    await expect(page.locator('.toast')).toContainText('Das Todo wurde inzwischen gelöscht.');
+    await expect(page.getByRole('button', { name: 'Rückgängig' })).toHaveCount(0);
+  });
+});
+
+/** Der Wert einer Eigenschaft, wie ihn der Browser für ein Token berechnet. */
+async function computedToken(page: Page, property: 'color' | 'width', token: string): Promise<string> {
+  return page.evaluate(([name, value]) => {
+    const probe = document.body.appendChild(document.createElement('div'));
+    probe.style.setProperty(name!, `var(${value!})`);
+    const computed = getComputedStyle(probe).getPropertyValue(name!);
+    probe.remove();
+    return computed;
+  }, [property, token]);
+}
+
+test('B1: das Umbenennen-Feld hat nach einem Speicherfehler einen roten Rahmen, mit Fokus den Fokusrahmen', async ({ page }) => {
+  await openTodo(page, ['A', 'B']);
+  await failChecklist(page, 'PATCH');
+  const borderColor = () => editField(page).evaluate((field) => getComputedStyle(field).borderTopColor);
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    await page.getByRole('button', { name: '„A“ umbenennen' }).click();
+    await editField(page).fill('A neu');
+    await page.keyboard.press('Enter');
+    await expect(card(page)).toContainText('Die Änderung wurde nicht gespeichert.');
+    await expect(editField(page)).toBeFocused();
+    await expect.poll(borderColor).toBe(await computedToken(page, 'color', '--border-accent'));
+    await addField(page).focus();
+    await expect(editField(page)).toHaveAttribute('aria-invalid', 'true');
+    await expect(editField(page)).not.toHaveAttribute('readonly', '');
+    await expect.poll(borderColor).toBe(await computedToken(page, 'color', '--danger-text'));
+    await editField(page).focus();
+    await page.keyboard.press('Escape');
+    await expect(editField(page)).toHaveCount(0);
+  }
+});
+
+test('B2: zwischen Einfügevorschau und Knöpfen liegt mindestens --space-2', async ({ page }) => {
+  await openTodo(page, []);
+  await paste(page, 'Eins\nZwei');
+  const field = (await page.getByRole('textbox', { name: 'Ein Punkt je Zeile' }).boundingBox())!;
+  const button = (await page.getByRole('button', { name: '2 Punkte hinzufügen' }).boundingBox())!;
+  const space = Number.parseFloat(await computedToken(page, 'width', '--space-2'));
+  expect(button.y - field.y - field.height).toBeGreaterThanOrEqual(space - 0.1);
+});
+
+test('B3, B4: die Uhr bleibt bei normaler Breite, und die längsten Werte laufen in keiner Breite über', async ({ page }) => {
+  const board = await boardWith(2);
+  const [usual, longest] = board.todos as [WideBoard['todos'][0], WideBoard['todos'][0]];
+  const items = (count: number) => Array.from({ length: count }, (_, index) => `Punkt ${String(index + 1)}`);
+  await createChecklist(usual.id, items(30), 12);
+  await createChecklist(longest.id, items(100), 100);
+  const book = async (todoId: string, startedAt: string, endedAt: string) => {
+    const entry = await createTimeEntry({ todoId, startedAt, endedAt, note: 'Arbeit' });
+    undo.push(() => deleteTimeEntry(entry.id));
+  };
+  await book(usual.id, '2026-02-01T00:00:00Z', '2026-02-01T23:45:00Z');
+  for (const day of ['02', '03', '04', '05', '06']) await book(longest.id, `2026-02-${day}T00:00:00Z`, `2026-02-${day}T23:45:00Z`);
+  await book(longest.id, '2026-02-07T00:00:00Z', '2026-02-07T05:00:00Z');
+
+  for (const language of ['de', 'en'] as const) {
+    await setUiLanguage(language);
+    for (const width of ['narrow', 'normal', 'wide'] as const) {
+      await setKanbanColumnWidth(width);
+      await gotoBoard(page);
+      await page.reload();
+      const cardOf = (title: string) => columnById(page, board.columns[0]!.id).locator('.kcard', { hasText: title });
+      const where = `${language} ${width}`;
+      await expect(cardOf(longest.title).locator('.checklist-progress'), where).toContainText(language === 'de' ? '100 von 100' : '100 of 100');
+      await expect(cardOf(longest.title).locator('.kcard__tracked'), where).toContainText('123:45');
+      if (width !== 'narrow') {
+        await expect(cardOf(usual.title).locator('.kcard__tracked svg'), where).toBeVisible();
+        await expect(cardOf(usual.title).locator('.checklist-progress svg'), where).toBeVisible();
+      }
+      for (const { title } of board.todos) {
+        const problems = await cardOf(title).evaluate((element) => {
+          const foot = element.querySelector('.kcard__foot')!;
+          const outer = foot.getBoundingClientRect();
+          const parts = [...foot.querySelectorAll<HTMLElement>('.checklist-progress > [aria-hidden]:not(svg), .kcard__tracked, .kcard__timer')];
+          const boxes = parts.map((part) => part.getBoundingClientRect());
+          const overlaps = boxes.some((a, i) => boxes.some((b, j) =>
+            i < j && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5));
+          return [
+            parts.length === 3 ? '' : `Teile: ${String(parts.length)}`,
+            element.scrollWidth > element.clientWidth ? 'Karte läuft über' : '',
+            boxes.some((part) => part.left < outer.left - 0.5 || part.right > outer.right + 0.5) ? 'Teil ragt aus der Fußzeile' : '',
+            parts.some((part) => part.scrollWidth > part.clientWidth + 1 && getComputedStyle(part).display !== 'inline') ? 'Text abgeschnitten' : '',
+            overlaps ? 'Teile überdecken sich' : '',
+          ].filter((problem) => problem !== '');
+        });
+        expect(problems, `${where} ${title}`).toEqual([]);
+      }
+    }
+  }
+});
+
+test('B5: die Einfügelinie bleibt bei erzwungenen Farben sichtbar', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await openTodo(page, ['A', 'B', 'C']);
+  const grip = (await row(page, 'A').locator('.checklist__grip').boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  for (const [text, side, pseudo] of [['B', 'before', '::before'], ['C', 'after', '::after']] as const) {
+    const target = (await row(page, side === 'before' ? 'B' : 'C').boundingBox())!;
+    await dragTo(page, target.x + 60, side === 'before' ? target.y + 4 : target.y + target.height - 5);
+    const line = page.locator(`.checklist__row--drop-${side}`);
+    await expect(line).toContainText(text);
+    const [lineColor, textColor] = await line.evaluate((element, name) => {
+      const probe = document.body.appendChild(document.createElement('div'));
+      probe.style.backgroundColor = 'CanvasText';
+      const expected = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return [getComputedStyle(element, name).backgroundColor, expected];
+    }, pseudo);
+    expect(lineColor).toBe(textColor);
+  }
 });

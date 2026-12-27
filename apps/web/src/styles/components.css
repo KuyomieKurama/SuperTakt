@@ -1409,6 +1409,7 @@
    Timerknopf. Der Exportstand bekommt dann die Zeile darüber, damit beide Platz haben. */
 .kcard__foot--with-progress {
   flex-wrap: wrap;
+  column-gap: var(--space-1);
   container: card-foot / inline-size;
 }
 .kcard__foot--with-progress > .summary-strip {
@@ -1417,15 +1418,16 @@
 .kcard__foot--with-progress .kcard__tracked {
   white-space: nowrap;
 }
-/* Reicht die Zeile nicht für Fortschritt und Zeit, weichen die Symbole. Beide Texte bleiben vollständig. */
+/* In „Normal“ rücken Zeit und Knopf zusammen, damit beide Symbole Platz haben. In „Schmal“ weichen die Symbole.
+   Passen die Texte auch dann nicht nebeneinander, bricht die Zeile um; beide bleiben vollständig. */
 @container card-foot (max-width: 13rem) {
-  .kcard__tracked > svg {
-    display: none;
+  .kcard__foot--with-progress .kcard__actions {
+    gap: var(--space-1);
   }
 }
 @container card-foot (max-width: 10.5rem) {
-  .kcard__foot--with-progress .kcard__actions {
-    gap: var(--space-1);
+  .kcard__tracked > svg {
+    display: none;
   }
   .checklist-progress:has(+ .kcard__actions > .kcard__tracked) > svg {
     display: none;

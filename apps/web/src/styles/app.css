@@ -5922,6 +5922,11 @@ body:has(.scrim) .toast {
   /* Ohne Spaltenrahmen und mit Hintergrundbalken traegt hier die Kontur die Grenze. */
   .kcolumn { border: 1px solid CanvasText; }
   .kcard[data-priority-color] { border-inline-start-width: var(--prio-bar-width); border-inline-start-color: CanvasText; }
+  /* Mit Liste davor, damit die Regel vor den Grundregeln der Checkliste weiter unten gilt. */
+  .checklist__list .checklist__row--drop-before::before,
+  .checklist__list .checklist__row--drop-after::after {
+    background-color: CanvasText;
+  }
 }
 
 /* ==================================================================== */
@@ -6042,6 +6047,15 @@ body:has(.scrim) .toast {
   resize: none;
 }
 
+/* Mit Fokus wie alle Felder: Akzentrand und Fokusring. */
+.checklist__edit:focus-visible {
+  border-color: var(--border-accent);
+}
+
+.checklist__edit.field__input--invalid:not(:focus-visible) {
+  border-color: var(--danger-text);
+}
+
 .checklist__menu {
   display: inline-flex;
   align-items: center;
@@ -6148,4 +6162,6 @@ body:has(.scrim) .toast {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+  /* Mit dem Abstand des Rasters zusammen --space-2. */
+  margin-top: var(--space-1);
 }
