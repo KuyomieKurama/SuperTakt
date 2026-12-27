@@ -577,5 +577,3 @@ function assertNoDanglingReferences(
     );
   }
 }
-
-
