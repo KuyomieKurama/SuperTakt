@@ -1,6 +1,8 @@
 /** REQ-074: recurring todos through the local service, including persistence and every completion route. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { issueToken } from '../support/addin.ts';
+import { ADDIN_PANE_ORIGIN, browserFetch } from '../support/browser.ts';
 import { call } from '../support/http.ts';
 import { startIntegrationService, type IntegrationService } from '../support/service.ts';
 
@@ -165,10 +167,41 @@ describe('completion and undo (W2, W4–W6)', () => {
     await expectUndoKeeps(parent, successor);
   });
 
-  // No session-token route can attach an Outlook mail to an existing todo: that write path is
-  // deliberately add-in-token-only (`POST /addin/todos/:todoId/mails`), so F7 mail is recorded
-  // as not exercised rather than counted as green in the report.
-  it.skip('does not claim F7 mail coverage without the add-in credentialed write path', () => undefined);
+  it('rejects an add-in mail on an unchanged successor without making it an F7 mutation', async () => {
+    const parent = await create({ callNumber: '1234567' });
+    const rule = (await detail(parent)).recurrence;
+    const successor = (await done(parent)).data.nextTodo.id as string;
+    const successorBefore = await detail(successor);
+    expect(successorBefore.todo.callNumber).toBeNull();
+    expect(successorBefore.mails ?? []).toEqual([]);
+
+    const token = await issueToken(service);
+    const mail = {
+      identity: 'req-074-successor-mail', subject: 'REQ-074 Mail', sender: 'erika@example.invalid',
+      receivedAt: '2026-03-10T08:15:00Z', internetMessageId: '<req-074@example.invalid>', outlookLink: null, excerpt: null,
+    };
+    const append = (requestId: string) => ({ requestId, callNumber: '1234567', mail, note: '', attachments: null });
+
+    const control = await create({ title: 'Add-in-Kontrolle', callNumber: '1234567', recurrence: null });
+    expect((await call(service, 'POST', `/addin/todos/${control}/mails`, append('00000000-0000-4000-8000-000000000074'), token)).status).toBe(200);
+    expect(service.rows('SELECT todo_id AS todoId FROM todo_mail WHERE todo_id = ?', control)).toEqual([{ todoId: control }]);
+
+    const rejectedResponse = await browserFetch(ADDIN_PANE_ORIGIN)(`${service.origin}/api/v1/addin/todos/${successor}/mails`, {
+      method: 'POST',
+      headers: { 'X-Takt-Token': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(append('00000000-0000-4000-8000-000000000075')),
+    });
+    const rejected = await rejectedResponse.json();
+    expect(rejectedResponse.status).toBe(422);
+    expect(JSON.stringify(rejected)).toContain('gültige Call-Nummer');
+    expect((await detail(successor)).mails ?? []).toEqual([]);
+    expect(service.rows('SELECT todo_id AS todoId FROM todo_mail WHERE todo_id = ?', successor)).toEqual([]);
+
+    const undone = await reopen(parent);
+    expect(undone.data).toMatchObject({ nextTodoOutcome: 'removed', nextTodo: null });
+    expect(todoIds()).not.toContain(successor);
+    expect((await detail(parent)).recurrence).toEqual(rule);
+  });
 
   it('keeps a successor after it is completed and creates its own successor (F7)', async () => {
     const { parent, successor } = await nextOfFreshParent();
