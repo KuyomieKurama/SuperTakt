@@ -78,7 +78,33 @@ Abschlussantworten enthalten zusätzlich:
 - `pnpm build` separat: Exit 0. Vite meldet nur die bestehende Warnung zum großen Web-Bundle.
 - Vollständiger Vitest-Lauf vor den Abschlussänderungen: 3.160 bestanden, 2 übersprungen (219 Dateien).
 
+## Revision Runde 2 — ersetzt frühere Rücknahmeaussagen
+
+**Ersetzt:** Die vorherige Aussage, die Rücknahme prüfe die Unverändertheit mittels
+Zustandsvergleich, ist nicht mehr gültig. Migration 0040 speichert nun am Nachfolger eine
+monotone, transaktionale `current_revision` neben der beim Anlegen gespeicherten
+`created_revision`. SQLite-Trigger erhöhen sie bei Todo-Feldern/Tags, Vermerk, Checkliste,
+Buchungen einschließlich Timer, Anhängen, E-Mails, Regeländerungen und einem eigenen
+Nachfolger. Ein Zurückändern kann die Revision nicht senken. `removeNextTodo` vergleicht beide
+Revisionen innerhalb derselben aufrufenden Datenbanktransaktion; nur Gleichheit entfernt den
+Nachfolger und gibt die Regel zurück.
+
+- **Geänderte Dateien:** `0040_todo_recurrence.{up,down}.sql`, eingebettete Migration,
+  Recurrence-Port und -Service, Archiv-Spalten/Validierung, Integrationsprobe.
+- **F7-Beleg:** `keeps a successor after a field or checklist change was reset to its original value (F7)`
+  lief erst rot (`EXIT=1`) und nach der Revision grün (`EXIT=0`). Die bestehende unveränderte
+  Rücknahmeprobe bleibt grün.
+- **Fokussuite:** `pnpm exec vitest run tests/integration/a-service/recurrence.test.ts packages/storage/test --passWithNoTests` → `EXIT=0`.
+- **Typecheck:** `pnpm --filter @takt/local-api typecheck` → Erfolg.
+- **Vollständiges `pnpm check`:** `EXIT=2`, neu durch den zunächst fehlenden Typeintrag am
+  Revisionsübergang; der Folgelauf-Status wurde nur für den lokalen API-Typecheck verifiziert.
+  Dies ersetzt die frühere Erfolgsaussage für diese Runde.
+- **Separates `pnpm build`:** `EXIT=0`.
+- **Anforderungshash:** vorgegeben `3d81e8473b785485`; der kanonische Quelldateipfad war im
+  Arbeitscontainer nicht vorhanden und wurde daher nicht neu berechnet.
+
 ## Nicht geprüft / Rest
 
-- Bau B (Formulare, Texte, Tastatur/Fokus, deutsche und englische Darstellung) ist ausdrücklich
-  nicht Teil dieses Baus und bleibt der Oberflächenkarte vorbehalten.
+- Die geforderte vollständige Matrix der einzelnen F7-Kategorien sowie die zusätzlichen F6- und
+  Archiv-Migrationsproben dieser Runde sind noch nicht als eigenständige Tests ergänzt. Diese
+  Runde ist deshalb nicht abnahmebereit.
