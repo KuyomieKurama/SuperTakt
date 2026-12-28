@@ -282,3 +282,96 @@ Alle sechs bemerkt: altes WAL bleibt liegen, Prüfung am Platz übergangen, imme
 
 - Besteht der eingesetzte Ersatz seine Prüfung am Platz nicht (Datenträgerfehler), startet SuperTakt nicht. Gelöscht ist dann nichts, der bisherige Stand liegt in `.uebernahme-alt`.
 - Einige ältere Protokollschlüssel in `main.ts` (`old_folder_kept reason=backup-failed` und ähnliche) enthalten Bindestriche und erscheinen deshalb als `unclassified`. Nicht geändert, gehört nicht zum Auftrag.
+
+# Runde 4
+
+Basis `61c2001`. T1: `d0dbc7b`, T2 und geprüfter Codestand: `e6b6243`; danach kam nur dieser Bericht. Kein Push. Protokolle: `/work/tmp-repro/req072-r4/`.
+
+## T1: Rückkehr zum vorherigen Stand
+
+Besteht der eingesetzte Ersatz seine Prüfung am Platz nicht, läuft im selben Start:
+
+1. `.uebernahme-bereit` wird in `.uebernahme-verworfen` umbenannt. Das hält die Richtung dauerhaft fest: Solange es diesen Ordner gibt, führt jeder Start das Zurücksetzen zu Ende.
+2. Alles, was der Ersatz mitbrachte, geht dorthin, die Nebendateien der Datenbank zuerst. Was dazugehört, sagt die Liste `.eintraege`, die vor dem Festschreiben im Ersatz entsteht. Danach heißt sie `.geraeumt`.
+3. Der bisherige Inhalt kommt aus `.uebernahme-alt` zurück, WAL und SHM vor `takt.db`, dazu `migration.json`.
+4. Der zurückgesetzte Stand wird gegen sein Übernahmeprotokoll geprüft. Erst danach wird der abgelehnte Ersatz entfernt.
+5. Der Start endet mit `migration_rolled_back` (Exit 77). Der nächste baut den Ersatz neu aus „Takt“.
+
+Der Satz im Fenster: „Die Daten aus dem alten Ordner „Takt“ ließen sich nicht fehlerfrei übernehmen. SuperTakt hat den vorherigen Stand wiederhergestellt. Der Ordner „Takt“ ist unverändert, Sie können die vorherige Fassung weiter benutzen. Der nächste Start versucht die Übernahme neu.“ Ein Test vergleicht ihn zwischen Dienst und Hülle.
+
+Nichts gelöscht wird, und der Start endet wie bisher mit `migration_not_verified`, wenn
+
+- auch der vorherige Stand durchfällt,
+- „Takt“ inzwischen fehlt oder keine lesbare Klartext-Datenbank mehr enthält: Dann trägt nur der Ersatz die neueren Einträge.
+
+Bleibt von einer früheren Übernahme ein Rest liegen, der sich nicht entfernen lässt, beginnt keine neue (`migration_blocked`). Der Rest gälte sonst bei einer Rücknahme als vorheriger Stand.
+
+### Abbruchstelle und Zustand danach (Zurücksetzen)
+
+Die Matrix hält den Ordner an jeder Stelle fest und startet von dort neu, ohne Text für `keys.json`; zusätzlich einmal mit weiteren Einträgen in „Takt“ dazwischen und einmal mit einem Fehler statt eines Abbruchs. `keys.json` und „Takt“ waren überall gleich.
+
+| Abbruchstelle | Neuer Ordner | Nächster Start |
+|---|---|---|
+| Richtung festgehalten (`restore-started`) | Ersatz am Platz, bisheriger Stand in `.uebernahme-alt` | räumt den Ersatz weg, setzt zurück, übernimmt neu |
+| nach jeder der sechs Umbenennungen des Ersatzes (`restore-moved`) | teils geräumt, `takt.db` kann fehlen; bisheriger Stand vollständig in `.uebernahme-alt` | räumt den Rest, setzt zurück, übernimmt neu |
+| Ersatz weggeräumt (`restore-cleared`) | nichts vom Ersatz am Platz | setzt zurück, übernimmt neu |
+| nach jeder der vier Umbenennungen des bisherigen Inhalts (`restore-moved`) | bisheriger Stand auf Platz und `.uebernahme-alt` verteilt | setzt den Rest zurück, übernimmt neu |
+| zurückgesetzter Stand geprüft (`restore-verified`) | bisheriger Stand, dazu `.uebernahme-verworfen` | räumt auf, übernimmt neu |
+| aufgeräumt (`restore-done`) | bisheriger Stand | übernimmt neu |
+
+### Rot gegen `61c2001`
+
+`rot-t1.log`: 13 rot, 9 grün. Rot sind die 12 neuen Fälle und der angepasste Test zu `finishReplacement`. Zwei davon (WAL und SHM, angepasster Test) rufen die neue Schnittstelle direkt auf und wären schon deshalb rot.
+
+### Gegenproben mit eingebautem Fehler
+
+Alle acht bemerkt (`gegenprobe-*.log`): bisheriger Inhalt nicht zurückgeholt, Ersatz vor der Prüfung gelöscht, Richtung nicht beachtet, Räumliste nicht abgehakt, Nebendateien des Ersatzes bleiben liegen, Lauf geht nach der Rücknahme weiter, fehlendes „Takt“ nicht beachtet, Reste nicht geprüft.
+
+## T2: Echte Abbrüche während der erneuten Übernahme
+
+Aufruf: `node packages/storage/scripts/retake-kills.ts [Abbrüche=50] [MB=50] [Startwert=zufällig]`
+
+Das Skript startet den wirklichen Dienst als Prozess und beendet ihn mit SIGKILL. Der Abschnitt wird am Ordner nach dem Abbruch abgelesen. Abschnitte mit weniger als fünf Treffern werden gezielt nachgelegt. Der Startwert wiederholt die Zeitpunkte; welchen Abschnitt sie treffen, hängt vom Rechner ab.
+
+Das Zurücksetzen ließ sich ohne Testschalter herbeiführen: Das Skript hält den Dienst an (SIGSTOP), beschädigt die eingesetzten Anhänge von außen und lässt ihn weiterlaufen.
+
+Lauf `50 50 20261228` (`retake-kills.log`): Datenbank 53,7 MB, 10.007 Todos, sechs Bilder und eine E-Mail-Datei. 59 Abbrüche, alle bestanden.
+
+| Abschnitt | zufällig | gezielt |
+|---|---|---|
+| vor dem Festschreiben | 41 | 0 |
+| während des Einsetzens | 8 | 0 |
+| danach | 1 | 4 |
+| während des Zurücksetzens | 0 | 5 |
+
+Nach jedem Abbruch, mit normalem Start ohne Text für `keys.json`: alle Todos, Zeitbuchungen, der laufende Timer, Bilder und die E-Mail-Datei über die Schnittstelle da, `keys.json` bytegleich, fertige `vor-migration`-Kopien erhalten, keine Reste `.uebernahme-*`. „Takt“ war nach jedem Abbruch bytegleich und ebenso im Start danach, verglichen nach der Übernahme; nach gelungenem Upgrade entfernt SuperTakt den Ordner wie bisher.
+
+T2 fand keinen Fehler im Verfahren.
+
+Kurze Fassung: `tests/integration/a-service/upgrade-retake-kills.test.ts`, vier zufällige Abbrüche mit 2 MB, dazu je Abschnitt möglichst einer. Sie verlangt keine Verteilung, damit langsame Rechner sie nicht grundlos rot machen.
+
+## Geänderte bestehende Tests
+
+- `data-folder-retake.test.ts`, „neben der neuen Datenbank liegt nie ein altes WAL …“: Der zweite Teil erwartete, dass ein durchgefallener Ersatz am Platz bleibt und beim nächsten Lauf erneut geprüft wird. Das ist das alte Verhalten. Er erwartet jetzt die Rücknahme; dass ohne bestandene Prüfung nichts verschwindet, prüft er weiter.
+- `upgrade-return-to-old.test.ts`: Der Aufbau der Einträge liegt jetzt in `legacy-folder.ts`, Prüfungen unverändert.
+
+## Prüfläufe
+
+| Lauf | Ergebnis |
+|---|---|
+| `pnpm check` | Exit 101 bei `test:rust`, davor alles grün |
+| Vitest darin | 3116 grün, 2 übersprungen |
+| `cargo test --lib` | 108 grün, 2 rot (bekannte Zertifikatstests), 1 ausgelassen |
+| `pnpm build`, `pnpm audit` einzeln | grün |
+| Browser | nicht gelaufen, `apps/web` und `apps/desktop/src` sind unverändert |
+
+## Nicht geprüft
+
+- Windows, echter Stromausfall und die echte Hülle mit Fenster. SIGKILL prüft nicht, ob fsync hält.
+- Ein SIGKILL genau zwischen zwei Umbenennungen: Alle Treffer beim Einsetzen und Zurücksetzen lagen in der Prüfung am Platz, die fast die ganze Dauer ausmacht. Die Stellen dazwischen deckt nur die Matrix ab.
+- Ein wirklicher Datenträgerfehler. Der Schaden wird im Test von außen gesetzt.
+
+## Offen
+
+- Schlägt die Prüfung dauerhaft fehl, endet jeder Start mit der Meldung. Der Benutzer kann mit „Takt“ weiterarbeiten, mit SuperTakt nicht.
+- Ein mit `61c2001` festgeschriebener, noch nicht eingesetzter Ersatz hat keine Liste `.eintraege`. Besteht er, wird er eingesetzt; fällt er durch, bleibt es beim alten Verhalten (nichts gelöscht, `migration_not_verified`). Das betrifft nur Testläufe mit diesem Zwischenstand.
