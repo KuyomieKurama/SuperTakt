@@ -991,6 +991,48 @@ describe('parseArchive — die neun Abweisungen aus T-301 Abschnitt 4 (Fassung 6
   });
 });
 
+describe('REQ-074 recurrence data archives (W8)', () => {
+  let opened: OpenedDatabase | null = null;
+  afterEach(() => { opened?.close(); opened = null; });
+
+  it('round-trips v20 recurrence and successor, reads v19 without them, and rejects invalid rule or dangling successor', async () => {
+    const { database, context } = await setup();
+    opened = database;
+    const [parent, successor] = await database.transactions.inTransaction(async (unit) => {
+      const first = await unit.todos.create({ title: 'Serie alt', callNumber: null, statusId: null, tagIds: [], note: '', dueDate: '2026-09-08' as never, now: NOW }, []);
+      const next = await unit.todos.create({ title: 'Serie neu', callNumber: null, statusId: null, tagIds: [], note: '', dueDate: '2026-09-09' as never, now: NOW }, []);
+      await unit.recurrences.write(next.id, { interval: 1, unit: 'day', weekdays: [], anchorDay: 9 });
+      await unit.recurrences.recordSuccessor(first.id, { todoId: next.id, createdRevision: 0 });
+      return [first, next] as const;
+    });
+    const archive = await exportDataArchive(context);
+    expect(archive.schemaVersion).toBe(20);
+    expect(archive.data.tables.todo_recurrence).toHaveLength(1);
+    expect(archive.data.tables.todo_successor).toHaveLength(1);
+    expect((await importDataArchive(context, archive)).ok).toBe(true);
+    await database.transactions.inTransaction(async (unit) => {
+      expect(await unit.recurrences.load(successor.id)).toMatchObject({ interval: 1, unit: 'day', anchorDay: 9 });
+      expect(await unit.recurrences.successor(parent.id)).toMatchObject({ todoId: successor.id });
+    });
+
+    const { todo_recurrence: _rules, todo_successor: _links, ...v19Tables } = archive.data.tables;
+    expect((await importDataArchive(context, { ...archive, schemaVersion: 19, data: { ...archive.data, tables: v19Tables } } as unknown as TaktDataArchive)).ok).toBe(true);
+    await database.transactions.inTransaction(async (unit) => {
+      expect(await unit.recurrences.load(successor.id)).toBeNull();
+      expect(await unit.recurrences.successor(parent.id)).toBeNull();
+    });
+
+    const badRule = { ...archive, data: { ...archive.data, tables: { ...archive.data.tables,
+      todo_recurrence: [{ ...archive.data.tables.todo_recurrence[0]!, repeat_interval: 0 }],
+    } } } as TaktDataArchive;
+    const dangling = { ...archive, data: { ...archive.data, tables: { ...archive.data.tables,
+      todo_successor: [{ ...archive.data.tables.todo_successor[0]!, successor_id: 'missing-todo' }],
+    } } } as TaktDataArchive;
+    expect((await importDataArchive(context, badRule)).ok).toBe(false);
+    expect((await importDataArchive(context, dangling)).ok).toBe(false);
+  });
+});
+
 describe('parseCsv', () => {
   it('behält Trennzeichen, Zeilenumbrüche und Anführungszeichen in maskierten Feldern', () => {
     expect(parseCsv('TYPE;CONTENT\n task;"eins; zwei\nund ""drei"""')).toEqual([
