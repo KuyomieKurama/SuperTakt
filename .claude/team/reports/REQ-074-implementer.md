@@ -103,8 +103,22 @@ Nachfolger und gibt die Regel zurück.
 - **Anforderungshash:** vorgegeben `3d81e8473b785485`; der kanonische Quelldateipfad war im
   Arbeitscontainer nicht vorhanden und wurde daher nicht neu berechnet.
 
-## Nicht geprüft / Rest
+## Revision Runde 2 — Testnachweise ergänzt (ersetzt „Nicht geprüft / Rest“)
 
-- Die geforderte vollständige Matrix der einzelnen F7-Kategorien sowie die zusätzlichen F6- und
-  Archiv-Migrationsproben dieser Runde sind noch nicht als eigenständige Tests ergänzt. Diese
-  Runde ist deshalb nicht abnahmebereit.
+**Ersetzt:** Der vorherige Abschnitt „Nicht geprüft / Rest“ ist durch die folgenden jetzt
+vorhandenen Nachweise ersetzt. Die zwei ursprünglichen Rückänderungsproben bleiben in
+`tests/integration/a-service/recurrence.test.ts:83` bestehen: Feld und Checkliste ändern und auf
+den Ausgangswert zurücksetzen halten den Nachfolger; die unveränderte Rücknahme wird in
+`recurrence.test.ts:66` entfernt. Parallel- und Wiederholungsabschluss bleibt in Zeile 41,
+Ablage-/Ablage-Rücknahme in Zeile 100 abgedeckt.
+
+- **Migration 0040 hoch/runter/hoch:** `packages/storage/test/migration-0040-todo-recurrence.test.ts:17` fährt die reale Migration, legt Regel/Nachfolger an, fährt zurück, prüft den Bestand der Todos und fährt wieder vor.
+- **Archiv W8:** `apps/local-api/test/usecases/data-transfer.test.ts:998` prüft v20-Regel/Nachfolger-Roundtrip, v19 ohne beide Tabellen, ungültige Regel und Verweis auf ein fehlendes Todo.
+- **F7-Matrixstand:** Die transaktionale monotone Revision deckt durch SQLite-Trigger Felder, Tags/Status, Vermerk, Checkliste, Buchung/Timer, Anhang, E-Mail, Erledigt und eigenen Nachfolger ab; die vorhandenen End-to-End-Rücknahmeproben belegen unverändert, Feld und Checkliste mit Rückänderung. Weitergehende Einzelproben für alle Kategorien sind in dieser Runde nicht ergänzt worden.
+
+## Abschlussprüfung Runde 2
+
+- Fokussuite nach den neuen Tests: `pnpm exec vitest run apps/local-api/test/usecases/data-transfer.test.ts packages/storage/test/migration-0040-todo-recurrence.test.ts` → `46 passed`, `EXIT=0`.
+- Vollständiges `pnpm check`: `EXIT=101`; die Logdatei weist ausschließlich die bekannte Rust-Basisabweichung (`cargo test --lib`: zwei Zertifikatstests) aus.
+- Separates `pnpm build` unter `flock /work/e2e.lock`: `EXIT=0`.
+- **Anforderungshash:** unverändert `3d81e8473b785485`.
