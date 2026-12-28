@@ -10,7 +10,6 @@ import type {
   DueSortDirection,
   DueState,
   PoolId,
-  PoolMovement,
   StatusId,
   TagId,
   Todo,
@@ -61,6 +60,7 @@ import {
   readFlag,
   readJson,
   readPagination,
+  recurrenceSchema,
   textSchema,
   titleSchema,
   toFieldErrors,
@@ -96,6 +96,7 @@ const createSchema = z.object({
   priorityId: idSchema.nullish(),
   estimateMinutes: z.number().int().min(1).max(525600).nullable().optional(),
   dueDate: dueDateSchema.optional(),
+  recurrence: recurrenceSchema.nullish(),
 });
 
 const updateSchema = z.object({
@@ -117,6 +118,8 @@ const updateSchema = z.object({
   priorityId: idSchema.nullish(),
   estimateMinutes: z.number().int().min(1).max(525600).nullable().optional(),
   dueDate: dueDateSchema.optional(),
+  /** Missing means unchanged, `null` removes the repetition (A-2.8). */
+  recurrence: recurrenceSchema.nullish(),
 });
 
 const noteSchema = z.object({ text: textSchema });
@@ -355,6 +358,7 @@ export function createTodoRoutes(context: AppContext): Hono<TaktEnv> {
       // `?? null` faßt „fehlt" und `null` zusammen: Beim **Anlegen** gibt es
       // keine Frist zu entfernen, beide heißen „ohne Frist" (A-19.1).
       dueDate: (parsed.data.dueDate ?? null) as CalendarDay | null,
+      recurrence: parsed.data.recurrence ?? null,
     });
     if (!result.ok) return fail(c, result.error);
 
@@ -387,6 +391,7 @@ export function createTodoRoutes(context: AppContext): Hono<TaktEnv> {
       ...(parsed.data.dueDate === undefined
         ? {}
         : { dueDate: parsed.data.dueDate as CalendarDay | null }),
+      ...(parsed.data.recurrence === undefined ? {} : { recurrence: parsed.data.recurrence }),
     });
     return result.ok ? data(c, result.value) : fail(c, result.error);
   });
@@ -593,6 +598,6 @@ export function createSearchRoutes(context: AppContext): Hono<TaktEnv> {
 }
 
 /** Die flache Todo-Antwort bleibt für vorhandene Aufrufer erhalten; `poolMovement` ergänzt sie. */
-function doneBody(result: TodoDoneResult): Todo & { poolMovement: PoolMovement | null } {
-  return { ...result.todo, poolMovement: result.poolMovement };
+function doneBody({ todo, ...change }: TodoDoneResult): Todo & Omit<TodoDoneResult, 'todo'> {
+  return { ...todo, ...change };
 }

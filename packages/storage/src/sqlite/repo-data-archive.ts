@@ -53,6 +53,9 @@ const TABLES: Readonly<Record<DataArchiveTable, TableDefinition>> = Object.freez
   todo_attachment: { columns: ['id', 'todo_id', 'kind', 'title', 'target', 'position', 'created_at', 'origin', 'origin_sender', 'display_name', 'rebuilt'], orderBy: 'todo_id, position, id' },
   // REQ-071, version 19: older archives have no checklist.
   todo_checklist_item: { columns: ['id', 'todo_id', 'text', 'done', 'position'], orderBy: 'todo_id, position, id' },
+  // REQ-074, version 20: older archives have no repeating todos.
+  todo_recurrence: { columns: ['todo_id', 'repeat_interval', 'unit', 'weekdays', 'anchor_day'], orderBy: 'todo_id' },
+  todo_successor: { columns: ['todo_id', 'successor_id', 'created_state'], orderBy: 'todo_id' },
   pool: { columns: ['id', 'name', 'match_mode', 'include_subfolders', 'position', 'created_at', 'updated_at', 'placement', 'completion', 'export_state'], orderBy: 'position, id' },
   pool_rule: { columns: ['pool_id', 'role', 'tag_id', 'folder_id', 'status_id'], orderBy: 'pool_id, role, tag_id, folder_id, status_id' },
   // REQ-038, Fassung 14: Ablage-Aktion je Spalte. Ältere Archive führen beide Tabellen nicht (= keine Aktion).
@@ -103,7 +106,7 @@ const TABLES: Readonly<Record<DataArchiveTable, TableDefinition>> = Object.freez
 
 const INSERT_ORDER: readonly DataArchiveTable[] = [
   'todo_status', 'todo_priority', 'tag_folder', 'tag', 'tag_color_migration', 'todo_attachment_kind', 'todo', 'todo_note', 'todo_mail', 'addin_mail_receipt',
-  'todo_tag', 'time_entry', 'timer_heartbeat', 'timer_idle', 'todo_attachment', 'todo_checklist_item', 'pool', 'pool_rule', 'pool_drop_action', 'pool_drop_tag',
+  'todo_tag', 'time_entry', 'timer_heartbeat', 'timer_idle', 'todo_attachment', 'todo_checklist_item', 'todo_recurrence', 'todo_successor', 'pool', 'pool_rule', 'pool_drop_action', 'pool_drop_tag',
   'default_tag', 'export_template', 'export_run', 'export_run_group',
   'export_run_entry', 'export_audit', 'app_setting',
 ];

@@ -11,6 +11,7 @@ import type {
   ChecklistItemContent,
   ChecklistItemId,
   ChecklistProgress,
+  Recurrence,
   DefaultTag,
   ExportAuditEntry,
   ExportCandidate,
@@ -103,6 +104,7 @@ export interface UnitOfWork {
   readonly notes: TodoNotePort;
   readonly attachments: AttachmentPort;
   readonly checklist: ChecklistPort;
+  readonly recurrences: RecurrencePort;
   readonly tags: TagPort;
   readonly folders: TagFolderPort;
   readonly pools: PoolPort;
@@ -226,6 +228,8 @@ export const DATA_ARCHIVE_TABLES = [
   'todo_attachment_kind',
   'todo_attachment',
   'todo_checklist_item',
+  'todo_recurrence',
+  'todo_successor',
   'pool',
   'pool_rule',
   'pool_drop_action',
@@ -338,6 +342,35 @@ export interface ChecklistPort {
   remove(todoId: TodoId, id: ChecklistItemId): Promise<Result<ChecklistItemContent, TaktError>>;
   /** Inserts under a new id; a position past the end means the end. */
   restore(todoId: TodoId, content: ChecklistItemContent): Promise<Result<ChecklistItem, TaktError>>;
+}
+
+// Wiederholung (A-2.8)
+
+/** The todo that came out of completing another one. */
+export interface TodoSuccessor {
+  readonly todoId: TodoId;
+  /** Checksum of its content when it was created; see `features/todos/recurrence.ts` in the service. */
+  readonly createdState: string;
+}
+
+/**
+ * Rule and successor of repeating todos. A port of its own like `ChecklistPort`: no `Todo` carries the rule,
+ * so neither the export engine nor the add-in gets it. A series has one rule, at its newest todo.
+ */
+export interface RecurrencePort {
+  load(todoId: TodoId): Promise<Recurrence | null>;
+  /** One query for all given todos; a todo without a rule is missing from the map. */
+  loadMany(todoIds: readonly TodoId[]): Promise<ReadonlyMap<TodoId, Recurrence>>;
+  /** Sets or replaces the rule. */
+  write(todoId: TodoId, recurrence: Recurrence): Promise<void>;
+  remove(todoId: TodoId): Promise<void>;
+  successor(todoId: TodoId): Promise<TodoSuccessor | null>;
+  recordSuccessor(todoId: TodoId, successor: TodoSuccessor): Promise<void>;
+  forgetSuccessor(todoId: TodoId): Promise<void>;
+  /** Does any later todo of this series still carry a rule? */
+  continuesInSuccessor(todoId: TodoId): Promise<boolean>;
+  /** Any booking, timer, idle phase, attachment, e-mail or successor of its own? */
+  hasActivity(todoId: TodoId): Promise<boolean>;
 }
 
 // Anhänge (A-19.8 bis A-19.15)

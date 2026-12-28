@@ -6,6 +6,8 @@ import type {
   CalendarDay,
   ChecklistProgress,
   PoolMovement,
+  Recurrence,
+  RecurrenceRule,
   StatusId,
   Tag,
   TagId,
@@ -33,7 +35,15 @@ import type { Page, Pagination, UnitOfWork } from '@takt/storage';
 import { type AppContext, type UseCaseResult, now } from '../../context.ts';
 import { NO_ENTRIES, completionMovementStates, poolMovementNamer } from '../../pool-movement.ts';
 import { type AttachmentView, releaseUnclaimedBlobs, toAttachmentView } from './attachments.ts';
-import { type TodoWithProgress, withChecklistProgress } from './checklist.ts';
+import { type TodoListItem, toListPage } from './list-item.ts';
+import {
+  NO_NEXT_TODO_CHANGE,
+  type NextTodoChange,
+  applyRecurrence,
+  checkRecurrenceAllowed,
+  createNextTodo,
+  removeNextTodo,
+} from './recurrence.ts';
 import { AbortTodoCreate, resolveTagNames } from '../../tag-names.ts';
 
 export interface CreateTodoInput {
@@ -72,6 +82,8 @@ export interface CreateTodoInput {
   readonly noEvidence?: boolean;
   readonly priorityId?: string | null;
   readonly dueDate: CalendarDay | null;
+  /** The repetition (A-2.8). Needs a due date. The add-in never sets it. */
+  readonly recurrence?: RecurrenceRule | null;
 }
 
 export interface CreateTodoResult {
@@ -148,6 +160,10 @@ export async function createTodo(
 
   try {
     return await context.transactions.inTransaction(async (unit) => {
+      const recurrence = input.recurrence ?? null;
+      const refusal = recurrence === null ? null : await checkRecurrenceAllowed(unit, null, input.dueDate);
+      if (refusal !== null) return err(refusal);
+
       const created = await resolveTagNames(unit, names.value, timestamp);
 
       // Erst die ausdrücklich gewählten, dann die über den Namen benannten.
@@ -183,6 +199,8 @@ export async function createTodo(
       // zweite Stelle, an der er entstehen kann — und die eine, die das Add-in
       // nicht durchläuft.
 
+      if (recurrence !== null) await applyRecurrence(unit, todo, null, recurrence);
+
       const chosen = new Set<TagId>(selected);
       return ok({
         todo,
@@ -217,6 +235,8 @@ export interface UpdateTodoInput {
   readonly noEvidence?: boolean;
   readonly priorityId?: string | null;
   readonly dueDate?: CalendarDay | null;
+  /** Missing means unchanged, `null` removes the repetition. Removing the due date removes it too (A-2.8). */
+  readonly recurrence?: RecurrenceRule | null;
 }
 
 export async function updateTodo(
@@ -235,8 +255,18 @@ export async function updateTodo(
     }
   }
 
-  return context.transactions.inTransaction((unit) =>
-    unit.todos.update(id, {
+  return context.transactions.inTransaction(async (unit) => {
+    const before = await unit.todos.load(id);
+    if (before === null) return err(taktError('not_found', 'Dieses Todo gibt es nicht.'));
+
+    // Checked before the first write: a returned error does not roll back.
+    if (input.recurrence !== undefined && input.recurrence !== null) {
+      const dueDate = input.dueDate === undefined ? before.dueDate : input.dueDate;
+      const refusal = await checkRecurrenceAllowed(unit, id, dueDate);
+      if (refusal !== null) return err(refusal);
+    }
+
+    const updated = await unit.todos.update(id, {
       ...(input.title === undefined ? {} : { title: input.title }),
       ...(input.callNumber === undefined
         ? {}
@@ -250,17 +280,19 @@ export async function updateTodo(
       ...(input.estimateMinutes === undefined ? {} : { estimateMinutes: input.estimateMinutes }),
       ...(input.dueDate === undefined ? {} : { dueDate: input.dueDate }),
       now: timestamp,
-    }),
-  );
+    });
+    if (updated.ok) await applyRecurrence(unit, updated.value, before.dueDate, input.recurrence);
+    return updated;
+  });
 }
 
 export function listTodos(
   context: AppContext,
   filter: TodoFilter,
   pagination: Pagination,
-): Promise<Page<TodoWithProgress>> {
+): Promise<Page<TodoListItem>> {
   return context.transactions.inTransaction(async (unit) =>
-    withChecklistProgress(unit, await unit.todos.search(filter, pagination)));
+    toListPage(unit, await unit.todos.search(filter, pagination)));
 }
 
 /**
@@ -282,6 +314,8 @@ export interface TodoDetail {
   /** Die Anhänge (A-19.8, A-19.11). Leer, wenn es keine gibt. */
   readonly attachments: readonly AttachmentView[];
   readonly mails: readonly MailEntry[];
+  /** The repetition (A-2.8), or `null`. */
+  readonly recurrence: Recurrence | null;
 }
 
 /*
@@ -349,6 +383,7 @@ export async function loadTodo(
       checklistProgress: (await unit.checklist.progress([id])).get(id) ?? { done: 0, total: 0 },
       attachments: attachments.map(toAttachmentView),
       mails: await unit.mails.list(id),
+      recurrence: await unit.recurrences.load(id),
     });
   });
 }
@@ -443,7 +478,7 @@ export async function removeTodo(context: AppContext, id: TodoId): Promise<UseCa
  * — zweimal „erledigt" hintereinander etwa. Dann ist nichts zu berichten, und
  * es wird auch keine einzige Regel aufgelöst.
  */
-export interface TodoDoneResult {
+export interface TodoDoneResult extends NextTodoChange {
   readonly todo: Todo;
   /** Wie das Umlegen das Todo durch die Pools bewegt — oder `null` (E-060). */
   readonly poolMovement: PoolMovement | null;
@@ -471,6 +506,8 @@ async function switchTodoDone(
   context: AppContext,
   id: TodoId,
   write: (unit: UnitOfWork, timestamp: Timestamp) => Promise<UseCaseResult<Todo>>,
+  /** Creates or removes the next todo of a series (A-2.8). Runs only when the mark really changed. */
+  changeNextTodo: (unit: UnitOfWork, before: Todo, after: Todo, timestamp: Timestamp) => Promise<NextTodoChange>,
 ): Promise<UseCaseResult<TodoDoneResult>> {
   const timestamp = now(context);
 
@@ -489,13 +526,15 @@ async function switchTodoDone(
     // (`AND completed_at IS NULL`). Nichts bewegt sich, und es wird keine
     // einzige Regel über ihre Ordnerbäume aufgelöst.
     if (before === null || presence === null || before.completedAt === after.completedAt) {
-      return ok({ todo: after, poolMovement: null });
+      return ok({ todo: after, poolMovement: null, ...NO_NEXT_TODO_CHANGE });
     }
 
+    const nextTodoChange = await changeNextTodo(unit, before, after, timestamp);
     const namer = await poolMovementNamer(unit);
     return ok({
       todo: after,
       poolMovement: namer(completionMovementStates(before, presence, after.completedAt)),
+      ...nextTodoChange,
     });
   });
 }
@@ -522,7 +561,12 @@ export function markTodoDone(
   context: AppContext,
   id: TodoId,
 ): Promise<UseCaseResult<TodoDoneResult>> {
-  return switchTodoDone(context, id, (unit, timestamp) => unit.todos.markDone(id, timestamp));
+  return switchTodoDone(
+    context,
+    id,
+    (unit, timestamp) => unit.todos.markDone(id, timestamp),
+    (unit, before, _after, timestamp) => createNextTodo(unit, before, today(context), timestamp),
+  );
 }
 
 /**
@@ -538,7 +582,12 @@ export function clearTodoDone(
   context: AppContext,
   id: TodoId,
 ): Promise<UseCaseResult<TodoDoneResult>> {
-  return switchTodoDone(context, id, (unit, timestamp) => unit.todos.clearDone(id, timestamp));
+  return switchTodoDone(
+    context,
+    id,
+    (unit, timestamp) => unit.todos.clearDone(id, timestamp),
+    (unit, _before, after) => removeNextTodo(unit, after),
+  );
 }
 
 /** Der interne Vermerk (A-7.1). Eigene Ressource, eigener Port, eigener Aufruf. */

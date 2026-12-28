@@ -57,7 +57,7 @@ async function expectStopped(service: RunningService, code: number, reason: RegE
 it('Upgrade gescheitert: alles zurückgenommen, die geprüfte Kopie bleibt', async () => {
   await createEncryptedFolder();
   // Ein Name, den erst der letzte Schritt anlegt: Alle Schritte davor gelingen.
-  change((conn) => conn.exec('CREATE TABLE todo_checklist_item (fremd TEXT)'));
+  change((conn) => conn.exec('CREATE TABLE todo_recurrence (fremd TEXT)'));
   const before = contentOf();
   await expectStopped(await place.start(), 65, new RegExp(`"reason":"migration_failed version=${LATEST} direction=up`));
   expect(contentOf()).toEqual(before);

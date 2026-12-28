@@ -57,7 +57,7 @@ import { boardAppearances } from '@takt/domain';
 import { type AppContext, read } from '../../context.ts';
 import { type PoolWithResolution, poolWithResolution } from '../structure/structure.ts';
 import type { CardFilter } from '../todos/filter.ts';
-import { type TodoWithProgress, attachProgress } from '../todos/checklist.ts';
+import { type TodoListItem, readListItemDetails, toListItems } from '../todos/list-item.ts';
 import { type BoardQuickAdd, quickAddOf } from './quick-add.ts';
 
 /** Eine Spalte mit ihrer ersten Seite (E-054). */
@@ -73,7 +73,7 @@ export interface BoardColumnView {
    * nichts, sie wird für `appearances` ohnehin gebraucht.
    */
   readonly column: PoolWithResolution;
-  readonly todos: readonly TodoWithProgress[];
+  readonly todos: readonly TodoListItem[];
   /**
    * Fortsetzungsmarke **dieser** Spalte. Weitergeblättert wird über
    * `GET /pools/{id}/todos` — eine Spalte ist ein Pool, und ihre Mitglieder
@@ -249,7 +249,7 @@ export function loadBoard(context: AppContext, request: BoardRequest): Promise<B
       for (const todo of view.todos) cards.set(todo.id, todo);
     }
 
-    const progress = await unit.checklist.progress([...cards.keys()]);
+    const details = await readListItemDetails(unit, [...cards.keys()]);
 
     /**
      * Offene und exportierte Buchungen je Karte — **nur wenn danach gefragt
@@ -269,7 +269,7 @@ export function loadBoard(context: AppContext, request: BoardRequest): Promise<B
       : undefined;
 
     return {
-      columns: views.map((view) => ({ ...view, todos: attachProgress(view.todos, progress) })),
+      columns: views.map((view) => ({ ...view, todos: toListItems(view.todos, details) })),
       appearances: boardAppearances(
         rules,
         [...cards.values()].map((todo) => {

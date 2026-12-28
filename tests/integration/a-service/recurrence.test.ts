@@ -1,0 +1,104 @@
+/** REQ-074: recurring todos through the local service, including persistence and every completion route. */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { call } from '../support/http.ts';
+import { startIntegrationService, type IntegrationService } from '../support/service.ts';
+
+let service: IntegrationService;
+
+beforeEach(async () => { service = await startIntegrationService(); });
+afterEach(async () => { await service.stop(); });
+
+const daily = { interval: 1, unit: 'day', weekdays: [] };
+const monthly = { interval: 1, unit: 'month', weekdays: [] };
+
+async function create(fields: object = {}) {
+  const answer = await call(service, 'POST', '/todos', {
+    title: 'Wiederkehrend', dueDate: '2026-03-10', recurrence: daily, ...fields,
+  });
+  expect(answer.status).toBe(201);
+  return answer.data.todo.id as string;
+}
+const detail = async (id: string) => (await call(service, 'GET', `/todos/${id}`)).data;
+const done = (id: string) => call(service, 'PUT', `/todos/${id}/done`);
+const reopen = (id: string) => call(service, 'DELETE', `/todos/${id}/done`);
+const todoIds = () => service.rows<{ id: string }>('SELECT id FROM todo ORDER BY created_at, id').map((row) => row.id);
+
+it('sets, changes and removes a rule; it needs a due date (W1)', async () => {
+  const id = await create({ recurrence: null });
+  expect((await detail(id)).recurrence).toBeNull();
+  expect((await call(service, 'PATCH', `/todos/${id}`, { recurrence: { interval: 2, unit: 'week', weekdays: [1, 4] } })).status).toBe(200);
+  expect((await detail(id)).recurrence).toEqual({ interval: 2, unit: 'week', weekdays: [1, 4], anchorDay: 10 });
+  expect((await call(service, 'PATCH', `/todos/${id}`, { recurrence: null })).status).toBe(200);
+  expect((await detail(id)).recurrence).toBeNull();
+  expect((await call(service, 'POST', '/todos', { title: 'Ohne Frist', recurrence: daily })).status).toBe(422);
+  expect((await call(service, 'PATCH', `/todos/${id}`, { dueDate: null, recurrence: daily })).status).toBe(422);
+  expect((await call(service, 'PATCH', `/todos/${id}`, { dueDate: null })).status).toBe(200);
+  expect((await detail(id)).recurrence).toBeNull();
+});
+
+describe('completion and undo (W2, W4–W6)', () => {
+  it('creates exactly one next todo, also for concurrent and repeated requests', async () => {
+    const id = await create();
+    const results = await Promise.all([done(id), done(id), done(id)]);
+    expect(results.filter((result) => result.data.nextTodoOutcome === 'created')).toHaveLength(1);
+    const next = results.find((result) => result.data.nextTodoOutcome === 'created')!.data.nextTodo;
+    expect(next).toMatchObject({ title: 'Wiederkehrend', dueDate: '2026-03-11' });
+    expect((await done(id)).data).toMatchObject({ nextTodo: null, nextTodoOutcome: null });
+    expect(todoIds()).toHaveLength(2);
+  });
+
+  it('copies agreed fields, not time data or checkmarks, and retains the old todo (W3, W4, F8)', async () => {
+    const tag = (await call(service, 'POST', '/tags', { name: 'Kunde' })).data.id;
+    const id = await create({ title: 'Bericht', tagIds: [tag], dueTime: '09:30', estimateMinutes: 45, note: 'Intern', noExport: true, noEvidence: true });
+    const items = (await call(service, 'POST', `/todos/${id}/checklist`, { texts: ['A', 'B'] })).data.items;
+    await call(service, 'PATCH', `/todos/${id}/checklist/${items[0].id}`, { done: true });
+    await call(service, 'POST', '/time-entries', { todoId: id, startedAt: '2026-03-09T08:00:00Z', endedAt: '2026-03-09T08:30:00Z', note: 'Leistung' });
+    const next = (await done(id)).data.nextTodo.id;
+    expect((await detail(next)).todo).toMatchObject({ title: 'Bericht', tagIds: [tag], dueTime: '09:30', estimateMinutes: 45, noExport: true, noEvidence: true, completedAt: null });
+    expect((await detail(next)).totalSeconds).toBe(0);
+    expect((await call(service, 'GET', `/todos/${next}/note`)).data.text).toBe('Intern');
+    expect((await call(service, 'GET', `/todos/${next}/checklist`)).data.items.map((item: any) => item.done)).toEqual([false, false]);
+    expect((await detail(id)).todo.completedAt).not.toBeNull();
+    expect((await detail(id)).totalSeconds).toBe(1800);
+  });
+
+  it('removes an unchanged next todo and restores the rule; a changed next todo remains', async () => {
+    const id = await create({ dueDate: '2026-03-31', recurrence: monthly });
+    const before = (await detail(id)).recurrence;
+    const next = (await done(id)).data.nextTodo.id;
+    const reopened = await reopen(id);
+    expect(reopened.status, JSON.stringify(reopened)).toBe(200);
+    expect(reopened.data).toMatchObject({ nextTodo: null, nextTodoOutcome: 'removed' });
+    expect(todoIds()).toEqual([id]);
+    expect((await detail(id)).recurrence).toEqual(before);
+
+    const changed = (await done(id)).data.nextTodo.id;
+    await call(service, 'PATCH', `/todos/${changed}`, { title: 'Geändert' });
+    expect((await reopen(id)).data).toMatchObject({ nextTodoOutcome: 'kept', nextTodo: { id: changed } });
+    expect((await done(id)).data.nextTodo).toBeNull();
+    expect(todoIds()).toHaveLength(2);
+  });
+
+  it('does the same when completing and undoing a Kanban drop', async () => {
+    const column = await call(service, 'POST', '/pools', { name: 'Fertig', placement: 'board', completion: 'done', dropAction: { completion: 'set' } });
+    const id = await create();
+    const dropped = await call(service, 'POST', `/todos/${id}/drop`, { poolId: column.data.id });
+    expect(dropped.data.nextTodoOutcome).toBe('created');
+    const undone = await call(service, 'POST', `/todos/${id}/drop/undo`, { undoToken: dropped.data.undoToken });
+    expect(undone.status).toBe(200);
+    expect(undone.data).toMatchObject({ nextTodoOutcome: 'removed', nextTodo: null });
+    expect(todoIds()).toEqual([id]);
+  });
+});
+
+it('uses calendar dates, returns to the 31st and persists the series (W5, W8)', async () => {
+  service.clock.set('2026-01-31T10:00:00Z');
+  const id = await create({ dueDate: '2026-01-31', recurrence: monthly });
+  const february = (await done(id)).data.nextTodo.id;
+  expect((await detail(february)).todo.dueDate).toBe('2026-02-28');
+  const march = (await done(february)).data.nextTodo.id;
+  expect((await detail(march)).todo.dueDate).toBe('2026-03-31');
+  await service.restart();
+  expect((await detail(march)).recurrence).toEqual({ ...monthly, anchorDay: 31 });
+});

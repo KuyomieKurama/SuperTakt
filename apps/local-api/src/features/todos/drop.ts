@@ -41,8 +41,10 @@ import type { UnitOfWork } from '@takt/storage';
 
 import { type AppContext, type UseCaseResult, now } from '../../context.ts';
 import { NO_ENTRIES, poolMovementNamer, resolvedPoolRule } from '../../pool-movement.ts';
+import { NO_NEXT_TODO_CHANGE, type NextTodoChange, createNextTodo, removeNextTodo } from './recurrence.ts';
+import { today } from './todos.ts';
 
-export interface TodoDropResult {
+export interface TodoDropResult extends NextTodoChange {
   readonly todo: Todo;
   /** Opaque Referenz auf den serverseitig gespeicherten Undo-Snapshot, sonst null. */
   readonly undoToken: string | null;
@@ -205,6 +207,20 @@ async function writeChanges(
   return current;
 }
 
+/** `beforeDone` carries the tags the next todo of a series takes over (A-2.8). */
+async function changeNextTodo(
+  context: AppContext,
+  unit: UnitOfWork,
+  beforeDone: Todo,
+  written: Todo,
+  done: 'set' | 'clear' | null,
+  timestamp: Timestamp,
+): Promise<NextTodoChange> {
+  if (done === 'set') return createNextTodo(unit, beforeDone, today(context), timestamp);
+  if (done === 'clear') return removeNextTodo(unit, written);
+  return NO_NEXT_TODO_CHANGE;
+}
+
 async function movementOf(unit: UnitOfWork, before: Todo, after: Todo): Promise<PoolMovement> {
   const presence = (await unit.timeEntries.exportPresence([before.id])).get(before.id) ?? NO_ENTRIES;
   const namer = await poolMovementNamer(unit);
@@ -273,7 +289,7 @@ export function dropTodoOnPool(
     }
 
     if (outcome.isNoop) {
-      const unchanged: TodoDropResult = { todo, undoToken: null, changed: false, changes: NO_CHANGES, poolMovement: null };
+      const unchanged: TodoDropResult = { todo, undoToken: null, changed: false, changes: NO_CHANGES, poolMovement: null, ...NO_NEXT_TODO_CHANGE };
       return ok(unchanged);
     }
 
@@ -289,6 +305,7 @@ export function dropTodoOnPool(
       changed: true,
       changes: outcome.changes,
       poolMovement: await movementOf(unit, todo, written),
+      ...(await changeNextTodo(context, unit, todo, written, outcome.changes.done, timestamp)),
     };
     return ok(dropped);
   });
@@ -354,7 +371,10 @@ export function undoTodoDrop(
       done: reverse,
     };
     await unit.dropUndo.consume(input.undoToken);
-    const undone: TodoDropResult = { todo: written, undoToken: null, changed: true, changes, poolMovement: await movementOf(unit, todo, written) };
+    const undone: TodoDropResult = { todo: written, undoToken: null, changed: true, changes, poolMovement: await movementOf(unit, todo, written),
+      // Taking back "reopened" completes the todo again, now with the tags from before the drop.
+      ...(await changeNextTodo(context, unit, written, written, reverse, timestamp)),
+    };
     return ok(undone);
   });
 }

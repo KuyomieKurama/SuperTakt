@@ -165,7 +165,9 @@ function buildContext(unit: {
   return {
     transactions: {
       async inTransaction(work: (unit: UnitOfWork) => Promise<unknown>) {
-        return work(unit as unknown as UnitOfWork);
+        // These movement cases use a todo without a repetition (A-2.8).
+        const recurrences = { load: async () => null, successor: async () => null };
+        return work({ ...unit, recurrences } as unknown as UnitOfWork);
       },
     },
     clock: { now: () => NOW },
