@@ -53,6 +53,16 @@ an der Checkliste zählen nicht als Änderung des Todos für die Sortierung „Z
 Checkliste ist Teil des Datenarchivs, gelangt aber wie der Vermerk (A-7.2) in keinen Export an das
 Abrechnungstool und nicht an das Outlook-Add-in.
 
+**Nachtrag — A-2.8 (2026-12-28, REQ-074).** Ein Todo mit Frist kann sich wiederholen: täglich, werktags,
+wöchentlich an gewählten Tagen, monatlich oder jährlich, auch in größeren Abständen. Wird es erledigt,
+entsteht im selben Schritt genau ein neues, offenes Todo mit der nächsten Frist. Das ist der erste Termin
+der Reihe nach der bisherigen Frist und nicht vor heute; verpasste Termine stapeln sich nicht. Übernommen
+werden Titel, Tags, Priorität, Schätzung, Uhrzeit der Frist, Vermerk und die Checkliste ohne Häkchen,
+nicht aber Zeiten, Anhänge, E-Mails und Call-Nummer. Das erledigte Todo bleibt samt Buchungen
+unverändert. Nimmt der Benutzer das Erledigen zurück, verschwindet das neue Todo, solange daran nichts
+geändert wurde. Ohne Frist gibt es keine Wiederholung. Wiederholungen sind Teil des Datenarchivs und
+gelangen weder in den Export an das Abrechnungstool noch an das Outlook-Add-in.
+
 ---
 
 ## 3. Todo-Pools
