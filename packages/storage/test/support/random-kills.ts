@@ -92,7 +92,7 @@ function inspect(file: string): { readonly version: number; readonly digest: str
 }
 
 /** Kleiner Zufallsgenerator mit Startwert (mulberry32). */
-function randomFrom(seed: number): () => number {
+export function randomFrom(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;

@@ -15,7 +15,7 @@ import {
 } from '../../../packages/storage/src/crypto/index.ts';
 import { openConnection } from '../../../packages/storage/src/sqlite/database.ts';
 import { TEST_KEY } from '../../../packages/storage/test/support/old-database.ts';
-import { createLegacyFolder, fingerprint, IMAGE, MAIL_FILE } from '../support/legacy-folder.ts';
+import { addLegacyEntry, createLegacyFolder, fingerprint, IMAGE, MAIL_FILE } from '../support/legacy-folder.ts';
 import { createServiceHome, type RunningService, type ServiceHome } from '../support/service-process.ts';
 
 let place: ServiceHome;
@@ -24,7 +24,6 @@ afterEach(() => place.cleanup());
 
 const AT = '2026-12-27T08:00:00Z';
 const DB_FILES = ['takt.db', 'takt.db-wal', 'takt.db-shm'];
-const imageName = (n: number): string => `${`c${n}`.repeat(16)}.png`;
 
 function inOldDatabase(action: (conn: ReturnType<typeof openConnection>) => void): void {
   const conn = openConnection(join(place.legacyDir, 'takt.db'), null);
@@ -37,17 +36,10 @@ function inOldDatabase(action: (conn: ReturnType<typeof openConnection>) => void
 
 /** Ein Todo, eine Zeitbuchung und ein Bild dazu, wie sie die vorherige Fassung in „Takt“ schreibt. */
 function workInOldVersion(n: number, { walOnly = false }: { readonly walOnly?: boolean } = {}): void {
-  writeFileSync(join(place.legacyDir, 'attachments', imageName(n)), IMAGE);
   const aside = mkdtempSync(join(place.home, 'wal-'));
   inOldDatabase((conn) => {
     if (walOnly) conn.exec('PRAGMA wal_autocheckpoint = 0;');
-    conn.exec(`
-      INSERT INTO todo (id, title, status_id, created_at, updated_at)
-        SELECT 'nachtrag-${n}', 'Nachtrag ${n}', status_id, '${AT}', '${AT}' FROM todo WHERE id = 'todo-1';
-      INSERT INTO time_entry (id, todo_id, started_at, ended_at, note, source, created_at, updated_at)
-        VALUES ('nachtragszeit-${n}', 'nachtrag-${n}', '2026-12-27T0${n}:00:00Z', '2026-12-27T0${n}:30:00Z', 'Arbeit ${n}', 'manual', '${AT}', '${AT}');
-      INSERT INTO todo_attachment (id, todo_id, kind, title, target, position, created_at)
-        VALUES ('nachtragsbild-${n}', 'nachtrag-${n}', 'image', 'Bild ${n}', '${imageName(n)}', 0, '${AT}');`);
+    addLegacyEntry(place.legacyDir, conn, n);
     // Der Stand bei offener Verbindung: Die Einträge stehen nur im WAL, wie nach einem Absturz.
     if (walOnly) for (const name of DB_FILES) copyFileSync(join(place.legacyDir, name), join(aside, name));
   });
