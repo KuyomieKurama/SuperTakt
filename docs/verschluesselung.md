@@ -13,7 +13,7 @@ REQ-020 (Verschlüsselung), REQ-025 (Datenordner), umgesetzt mit REQ-026. Dieses
 | E-Mail-Dateien (`email-attachments/`) | wie oben | `email-file` |
 | `addin-token.json`, `taskpane-key.pem` | wie oben | `secret` |
 | Datensicherung (Archiv, „Sicherung herunterladen“) | wie oben, in einem JSON-Umschlag `supertakt-encrypted-archive` | `archive` |
-| Sicherungskopie vor einer Migration (`…-vor-migration-…db`) | `VACUUM INTO` aus der verschlüsselten Verbindung, bleibt verschlüsselt | — |
+| Sicherungskopie vor einer Migration (`…-vor-migration-…db`, bis zur Prüfung `…-kopie-unfertig.db`) | `VACUUM INTO` aus der verschlüsselten Verbindung, bleibt verschlüsselt; wird vor dem Upgrade mit dem Datenschlüssel geöffnet und geprüft, eine Kopie mit Klartextkopf gilt als unbrauchbar (REQ-072) | — |
 
 **Nicht verschlüsselt, mit Absicht:** das Zertifikat des Add-ins (öffentlich), die Protokolle (enthalten nachweislich keine
 Inhalte), Exportdateien für die Abrechnung (RR-3: sie verlassen den Schutzbereich ohnehin).
@@ -73,6 +73,17 @@ Beim ersten Start mit altem Ordner, der **Datendateien** enthält:
    neue Ordner in Gebrauch (Zeilen, Schema-Migrationen, geänderte Geheimnisse); Wiederaufnahme und Abschluss prüfen ihn nur noch auf
    Lesbarkeit (Datenbank da, mit dem Schlüssel lesbar, `integrity_check`, kein Klartext). Entfernt wird der alte Ordner weiterhin nur,
    wenn sein Inhalt gegen `record.source` unverändert ist. Die Arbeit im neuen Ordner führt nie zu `migration_not_verified`.
+   **Alter Ordner verändert (REQ-072).** Gleichen Datenbank, Anhänge und Geheimnisse im neuen Ordner noch genau `migration.json`,
+   wurde dort nicht gearbeitet: Der Stand aus dem alten Ordner wird erneut übernommen. Der Ersatz entsteht verschlüsselt und geprüft in
+   `.uebernahme-neu`, gilt mit dem Umbenennen in `.uebernahme-bereit` und wird dann Eintrag für Eintrag eingesetzt; der bisherige
+   Inhalt liegt bis zur bestandenen Prüfung in `.uebernahme-alt`. Datenordner, Datenschlüssel und `keys.json` bleiben stehen, fertige
+   `vor-migration`-Kopien auch. Einen Abbruch führt der nächste Start zu Ende.
+   Besteht der Ersatz seine Prüfung am Platz nicht, wird er mit dem Umbenennen von `.uebernahme-bereit` in `.uebernahme-verworfen`
+   abgelehnt: Seine Einträge gehen dorthin, der bisherige Inhalt kommt samt `migration.json`, WAL und SHM zurück und wird geprüft.
+   Erst danach wird der abgelehnte Ersatz entfernt. Der Start endet mit `migration_rolled_back`, der nächste übernimmt neu aus dem
+   alten Ordner. Besteht auch der bisherige Inhalt nicht oder fehlt der alte Ordner inzwischen, wird nichts gelöscht, und der
+   Start endet mit `migration_not_verified`. Wurde im neuen Ordner gearbeitet oder ist das nicht
+   sicher feststellbar, startet SuperTakt mit dem neuen Ordner und lässt den alten unverändert (`old-changed-kept`).
 4. **Konflikt oder Blockade** (z. B. beide Ordner mit Daten): Abbruch mit verständlicher Meldung, **beide Ordner unverändert**,
    die Daten bleiben im alten Ordner nutzbar (D14).
 

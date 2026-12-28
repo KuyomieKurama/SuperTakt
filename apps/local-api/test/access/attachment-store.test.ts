@@ -51,7 +51,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createAttachmentBlobPort, imageDigest } from '../../src/access/attachment-store.ts';
-import { UNCLASSIFIED_REASON } from '../../src/logger.ts';
+import { createLogger, UNCLASSIFIED_REASON } from '../../src/logger.ts';
 
 /** Eine Form, die `GENERATED_NAME_SHAPE` trägt — 32 Hexziffern, Endung `png`. */
 const NAME = '0123456789abcdef0123456789abcdef.png';
@@ -448,5 +448,37 @@ describe('createAttachmentBlobPort.readImage — bislang ohne Prüffall (O-DJ)',
     const result = await port.readImage(NAME);
 
     expect(result).toEqual({ ok: false, reason: 'empty' });
+  });
+});
+
+
+describe('E-Mail-Dateien aus dem Ordner einer Vorfassung (REQ-072)', () => {
+  it('findet, liest und entfernt die umgezogene Datei über den früheren Pfad, und nur über genau diesen', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'takt-vorfassung-'));
+    try {
+      const own = join(root, 'supertakt');
+      const legacy = join(root, 'takt');
+      const port = createAttachmentBlobPort(own, createLogger(() => undefined), null, legacy);
+      const stored = await port.storeEmailFile(Buffer.from('Angebot'), 'txt');
+      if (!stored.ok) throw new Error('Ablage gescheitert');
+      const name = (await port.listEmailFiles())[0]!;
+
+      // Im früheren Ordner liegt noch eine Datei gleichen Namens: Benutzt wird trotzdem nur der eigene Ordner.
+      mkdirSync(join(legacy, 'email-attachments'), { recursive: true });
+      writeFileSync(join(legacy, 'email-attachments', name), 'unverändert');
+
+      expect((await port.readEmailFile(join(root, 'fremd', 'email-attachments', name))).ok).toBe(false);
+      expect((await port.readEmailFile(join(legacy, name))).ok).toBe(false);
+      expect((await createAttachmentBlobPort(own, createLogger(() => undefined)).readEmailFile(join(legacy, 'email-attachments', name))).ok).toBe(false);
+
+      const read = await port.readEmailFile(join(legacy, 'email-attachments', name));
+      expect(read.ok && Buffer.from(read.data).toString()).toBe('Angebot');
+
+      await port.removeEmailFile(join(legacy, 'email-attachments', name));
+      expect(await port.listEmailFiles()).toEqual([]);
+      expect(readFileSync(join(legacy, 'email-attachments', name), 'utf8')).toBe('unverändert');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

@@ -74,6 +74,8 @@ export interface CompositionOptions {
    * sich nicht lesen." über eine Datei, die tadellos ist.
    */
   readonly appDataDir?: string;
+  /** Datenordner der Fassungen bis v0.5.6; Zeilen von damals nennen E-Mail-Dateien mit dem Pfad dorthin (REQ-072). */
+  readonly legacyAppDataDir?: string;
   /**
    * Datenschlüssel und Halter dazu (REQ-026). Gesetzt: Die Datenbank wird mit dem Schlüssel geöffnet (SQLCipher v4),
    * Bildkopien, E-Mail-Dateien und Archive laufen über den Halter. Ohne Angabe: Klartext — nur für Prüfpfade und Tests.
@@ -176,7 +178,7 @@ export function compose(options: CompositionOptions): Composition {
           // Der Protokollschreiber ist derselbe wie überall. Er ist hier kein
           // Beiwerk: Ein Fehlschlag beim Entfernen einer Bildkopie hat keinen
           // anderen Empfänger (T-159, A-A-18).
-          attachmentBlobs: createAttachmentBlobPort(options.appDataDir ?? null, logger, options.dataKeys?.protector ?? null),
+          attachmentBlobs: createAttachmentBlobPort(options.appDataDir ?? null, logger, options.dataKeys?.protector ?? null, options.legacyAppDataDir ?? null),
           ...(options.dataKeys === undefined ? {} : { dataKeys: options.dataKeys }),
           // REQ-028: Die Sicherungen liegen im Datenordner. Ohne Datenordner (`:memory:`, Prüfpfade) gibt es sie nicht.
           ...(options.appDataDir === undefined

@@ -438,6 +438,12 @@ export function ServiceStoppedPanel({
   descriptionId,
 }: ServiceStoppedPanelProps) {
   const texts = appTexts().shell;
+  // Ein gescheiterter Start hat eigene Schritte (REQ-072 U5); eingegeben wurde noch nichts, was verloren gehen könnte.
+  const cause = exit.cause ?? null;
+  const steps: readonly string[] =
+    cause === null
+      ? [texts.stoppedStepNote, texts.stoppedStepRestart, texts.stoppedStepSupport]
+      : texts.startFailureSteps[cause];
   return (
     <>
       <div className="dialog__head">
@@ -445,17 +451,17 @@ export function ServiceStoppedPanel({
           <Icon name="alert-circle" size={18} />
         </span>
         <h2 className="dialog__title" id={titleId}>
-          {texts.stoppedTitle}
+          {cause === null ? texts.stoppedTitle : texts.startFailedTitle}
         </h2>
       </div>
 
       <div className="dialog__body" id={descriptionId}>
-        <p>{texts.stoppedBody}</p>
+        {cause === null ? <p>{texts.stoppedBody}</p> : null}
         <p className="dialog__consequence">
           <Icon name="alert-triangle" size={14} />
           <span lang="de">{exit.message}</span>
         </p>
-        <p className="servicestop__assurance">{texts.stoppedAssurance}</p>
+        {cause === null ? <p className="servicestop__assurance">{texts.stoppedAssurance}</p> : null}
         {exit.detail !== null ? (
           <p className="servicestop__handover">
             <span className="shellnote__handover-label">{texts.forSupport}</span>
@@ -464,9 +470,7 @@ export function ServiceStoppedPanel({
         ) : null}
         <p className="servicestop__steps-title">{texts.whatToDo}</p>
         <ol className="servicestop__steps">
-          <li>{texts.stoppedStepNote}</li>
-          <li>{texts.stoppedStepRestart}</li>
-          <li>{texts.stoppedStepSupport}</li>
+          {steps.map((step) => <li key={step}>{step}</li>)}
         </ol>
       </div>
 

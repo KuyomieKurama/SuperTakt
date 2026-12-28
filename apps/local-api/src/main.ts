@@ -243,8 +243,11 @@ export async function main(options: MainOptions = {}): Promise<void> {
   if (prepared.oldFolderLeftover) {
     logger.lifecycle(
       'warn',
-      'Die Daten wurden übernommen, der alte Ordner „Takt“ ließ sich nicht vollständig entfernen und bleibt für das nächste Mal.',
-      `old_folder_leftover result=${prepared.migration.result}`,
+      prepared.migration.result === 'old-changed-kept'
+        ? 'Im alten Ordner „Takt“ wurde nach der Übernahme weitergearbeitet. SuperTakt startet mit den Daten im neuen Ordner; der alte Ordner bleibt unverändert.'
+        : 'Die Daten wurden übernommen, der alte Ordner „Takt“ ließ sich nicht vollständig entfernen und bleibt für das nächste Mal.',
+      // Der Protokollierer nimmt im Schlüssel keinen Bindestrich an.
+      `old_folder_leftover result=${prepared.migration.result.replaceAll('-', '_')}`,
     );
   }
   const dataKeys = prepared.keys;
@@ -277,6 +280,7 @@ export async function main(options: MainOptions = {}): Promise<void> {
       // Punkt 2, A-A-17) — derselbe Ort, dieselben Rechte, und beide kommen
       // aus derselben Auflösung und nicht aus einer Anfrage.
       appDataDir: paths.dir,
+      legacyAppDataDir: paths.legacyDir,
       dataKeys,
       logger,
       // Ohne Angabe bleibt die feste Adresse aus `features/version/source.ts` die

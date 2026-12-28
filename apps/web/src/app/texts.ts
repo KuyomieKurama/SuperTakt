@@ -68,6 +68,8 @@ const de = {
 
   connecting: "SuperTakt wird verbunden",
   connectingText: "SuperTakt verbindet sich mit dem lokalen Dienst …",
+  upgrading: "Daten werden aktualisiert",
+  upgradingText: "Ihre Daten werden für diese Fassung aktualisiert. Das kann etwas dauern.",
   connectFailedTitle: "SuperTakt konnte sich nicht verbinden",
   serviceNotReady: "Der lokale Dienst ist noch nicht bereit",
   connectionFailed: "Die Verbindung zum lokalen Dienst ist fehlgeschlagen",
@@ -188,6 +190,37 @@ const de = {
     stoppedStepNote: "Notieren Sie sich, woran Sie gerade gearbeitet haben.",
     stoppedStepRestart: "Beenden Sie SuperTakt und starten Sie es neu.",
     stoppedStepSupport: "Kommt die Meldung wieder, geben Sie sie an Ihre Systembetreuung weiter.",
+    startFailedTitle: "SuperTakt konnte nicht starten",
+    startFailureSteps: {
+      upgrade_failed: [
+        "Beenden Sie SuperTakt und benutzen Sie die vorherige Fassung weiter.",
+        "Geben Sie diese Meldung an Ihre Systembetreuung weiter, bevor Sie die neue Fassung wieder starten.",
+      ],
+      copy_failed: [
+        "Prüfen Sie, ob auf dem Datenträger Platz frei ist und Ihr Benutzerkonto in den Datenordner schreiben darf.",
+        "Beenden Sie SuperTakt und starten Sie es neu.",
+        "Gelingt es nicht, benutzen Sie die vorherige Fassung weiter.",
+      ],
+      disk_full: [
+        "Schaffen Sie Platz auf dem Datenträger, auf dem Ihr Benutzerordner liegt. Löschen Sie dabei nichts aus dem Datenordner von SuperTakt.",
+        "Beenden Sie SuperTakt und starten Sie es neu.",
+        "Bis dahin können Sie die vorherige Fassung weiter benutzen.",
+      ],
+      newer_version: [
+        "Beenden Sie SuperTakt und starten Sie die neuere Fassung, mit der Sie zuletzt gearbeitet haben.",
+        "Ist sie nicht mehr installiert, installieren Sie die aktuelle Fassung.",
+      ],
+      busy: [
+        "Schließen Sie das andere SuperTakt-Fenster.",
+        "Beenden Sie SuperTakt hier und starten Sie es neu.",
+        "Kommt die Meldung wieder, starten Sie den Computer neu.",
+      ],
+      unopenable: [
+        "Prüfen Sie, ob der Datenträger erreichbar ist und Ihr Benutzerkonto auf den Datenordner zugreifen darf.",
+        "Beenden Sie SuperTakt und starten Sie es neu.",
+        "Kommt die Meldung wieder, geben Sie sie an Ihre Systembetreuung weiter. Löschen Sie nichts aus dem Datenordner.",
+      ],
+    },
     exitCodeLead: "Beendigungscode",
     exitCodeTail: "— hilft bei der Rückfrage.",
     userNameTitle: "SuperTakt kann unter diesem Windows-Benutzernamen nicht arbeiten",
@@ -271,6 +304,8 @@ const en: typeof de = {
 
   connecting: "Connecting SuperTakt",
   connectingText: "SuperTakt is connecting to the local service …",
+  upgrading: "Updating data",
+  upgradingText: "Your data is being updated for this version. This can take a while.",
   connectFailedTitle: "SuperTakt could not connect",
   serviceNotReady: "The local service is not ready yet",
   connectionFailed: "The connection to the local service failed",
@@ -386,6 +421,37 @@ const en: typeof de = {
     stoppedStepNote: "Write down what you were just working on.",
     stoppedStepRestart: "Quit SuperTakt and start it again.",
     stoppedStepSupport: "If the message comes back, pass it on to your IT support.",
+    startFailedTitle: "SuperTakt could not start",
+    startFailureSteps: {
+      upgrade_failed: [
+        "Quit SuperTakt and keep using the previous version.",
+        "Pass this message on to your IT support before you start the new version again.",
+      ],
+      copy_failed: [
+        "Check that the drive has free space and that your user account may write to the data folder.",
+        "Quit SuperTakt and start it again.",
+        "If that does not work, keep using the previous version.",
+      ],
+      disk_full: [
+        "Free up space on the drive that holds your user folder. Do not delete anything from SuperTakt's data folder.",
+        "Quit SuperTakt and start it again.",
+        "Until then you can keep using the previous version.",
+      ],
+      newer_version: [
+        "Quit SuperTakt and start the newer version you last worked with.",
+        "If it is no longer installed, install the current version.",
+      ],
+      busy: [
+        "Close the other SuperTakt window.",
+        "Quit SuperTakt here and start it again.",
+        "If the message comes back, restart the computer.",
+      ],
+      unopenable: [
+        "Check that the drive can be reached and that your user account may access the data folder.",
+        "Quit SuperTakt and start it again.",
+        "If the message comes back, pass it on to your IT support. Do not delete anything from the data folder.",
+      ],
+    },
     exitCodeLead: "Exit code",
     exitCodeTail: "— helps when asking for support.",
     userNameTitle: "SuperTakt cannot work under this Windows user name",

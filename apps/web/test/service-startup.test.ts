@@ -179,6 +179,50 @@ describe("service startup readiness", () => {
   });
 });
 
+describe("REQ-072 U6: a reported upgrade", () => {
+  const updating: ShellStateSnapshot = { ...healthy, upgrading: true };
+
+  it("is waited for beyond 30 seconds and announced once", async () => {
+    readState.mockResolvedValue(updating);
+    health.mockRejectedValue(new TaktTransportError("not listening yet"));
+    const announced: boolean[] = [];
+    let settled = false;
+    const result = waitForService(handshake, readState, (value) => announced.push(value)).finally(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(10 * SERVICE_STARTUP_TIMEOUT_MS);
+    expect(settled).toBe(false);
+    expect(announced).toEqual([true]);
+
+    readState.mockResolvedValue(healthy);
+    health.mockResolvedValue({ status: "ok" });
+    await vi.advanceTimersByTimeAsync(200);
+    await expect(result).resolves.toBe(healthy);
+    expect(announced).toEqual([true, false]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not excuse a service that stays silent afterwards", async () => {
+    readState.mockResolvedValue(updating);
+    health.mockRejectedValue(new TaktTransportError("not listening yet"));
+    const result = waitForService(handshake, readState);
+    const rejected = expect(result).rejects.toThrow("30 Sekunden");
+    await vi.advanceTimersByTimeAsync(60_000);
+    readState.mockResolvedValue(healthy);
+    await vi.advanceTimersByTimeAsync(SERVICE_STARTUP_TIMEOUT_MS + 200);
+    await rejected;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("ends with the reason when the service stops during it", async () => {
+    readState.mockResolvedValue(updating);
+    health.mockRejectedValue(new TaktTransportError("not listening yet"));
+    const result = waitForService(handshake, readState);
+    await vi.advanceTimersByTimeAsync(60_000);
+    readState.mockResolvedValue(stopped);
+    await vi.advanceTimersByTimeAsync(200);
+    await expect(result).resolves.toBe(stopped);
+  });
+});
+
 describe("application connection integration", () => {
   it("does not report ready until the health check succeeds", async () => {
     health.mockRejectedValueOnce(new TaktTransportError("starting"));

@@ -43,6 +43,7 @@ export type DataStartFailure =
   | 'migration_blocked'
   | 'migration_conflict'
   | 'migration_not_verified'
+  | 'migration_rolled_back'
   | 'migration_source_changed'
   | 'folder_unusable';
 
@@ -70,8 +71,9 @@ export type DataStartResult = DataStartReady | DataStartFailed;
 
 const SENTENCES: Record<DataStartFailure, string> = {
   keys_unreadable:
-    'Die Schlüsseldatei des Datenbestands fehlt oder ist nicht lesbar. SuperTakt startet nicht, damit nichts überschrieben wird.',
-  keys_newer_version: 'Der Datenbestand stammt aus einer neueren SuperTakt-Fassung. Bitte SuperTakt aktualisieren.',
+    'Die Schlüsseldatei des Datenbestands fehlt oder ist nicht lesbar. SuperTakt startet nicht, damit nichts überschrieben wird. Es wurde nichts geändert.',
+  keys_newer_version:
+    'Der Datenbestand stammt aus einer neueren SuperTakt-Fassung. Es wurde nichts geändert. Bitte SuperTakt aktualisieren.',
   wrong_password: 'Das Passwort ist falsch.',
   wrong_recovery_key:
     'Der Wiederherstellungsschlüssel passt nicht zu diesem Datenbestand (oder ist falsch abgetippt).',
@@ -82,9 +84,12 @@ const SENTENCES: Record<DataStartFailure, string> = {
     'Es gibt sowohl einen alten Ordner „Takt“ als auch einen Ordner „SuperTakt“ mit Daten. SuperTakt wählt nicht selbst; es wurde nichts verändert und nichts gelöscht.',
   migration_not_verified:
     'Die Übernahme der Daten ließ sich nicht nachprüfen. Der alte Ordner „Takt“ ist unverändert, es wurde nichts gelöscht.',
+  migration_rolled_back:
+    'Die Daten aus dem alten Ordner „Takt“ ließen sich nicht fehlerfrei übernehmen. SuperTakt hat den vorherigen Stand wiederhergestellt. Der Ordner „Takt“ ist unverändert, Sie können die vorherige Fassung weiter benutzen. Der nächste Start versucht die Übernahme neu.',
   migration_source_changed:
     'Der alte Ordner „Takt“ wurde während der Übernahme verändert (läuft noch eine zweite SuperTakt-Instanz?). Es wurde nichts gelöscht; bitte alle SuperTakt-Fenster schließen und erneut starten.',
-  folder_unusable: 'Der Datenordner ließ sich nicht anlegen.',
+  folder_unusable:
+    'Der Datenordner ließ sich nicht anlegen. An den Daten wurde nichts geändert. Bitte den Datenträger und die Schreibrechte prüfen.',
 };
 
 const fail = (reason: DataStartFailure): DataStartFailed => ({ ok: false, reason, sentence: SENTENCES[reason] });
@@ -184,13 +189,14 @@ export async function prepareEncryptedData(input: PrepareInput): Promise<DataSta
   const state = inspectFolders(paths);
   let migration: MigrationOutcome = { result: 'nothing-to-do' };
   // Nur ein alter Ordner mit Datendateien ist ein Grund zur Übernahme; die bloße Installation der Vorfassung ist keiner.
-  if (state.oldHasData) {
-    if (keysText === null && !state.currentHasDb) {
+  // Eine unvollendete erneute Übernahme wird immer zu Ende geführt, auch wenn es den alten Ordner nicht mehr gibt.
+  if (state.oldHasData || state.replacing) {
+    if (keysText === null && !state.currentHasDb && !state.replacing) {
       // Übernahme ohne Text für die neue `keys.json`: nur möglich, wenn die Hülle sie nicht schon hat.
       return fail('keys_unreadable');
     }
     migration = migrateDataFolder(paths, {
-      ...(keysText === null ? {} : { keys: { dataKey, keysFileText: keysText } }),
+      keys: { dataKey, keysFileText: keysText },
       ...(input.hook === undefined ? {} : { hook: input.hook }),
       ...(input.deferOldRemoval === true ? { removeOld: false } : {}),
     });
@@ -201,6 +207,8 @@ export async function prepareEncryptedData(input: PrepareInput): Promise<DataSta
         return fail('migration_conflict');
       case 'new-not-verified':
         return fail('migration_not_verified');
+      case 'replacement-rolled-back':
+        return fail('migration_rolled_back');
       case 'aborted-source-changed':
         return fail('migration_source_changed');
       default:

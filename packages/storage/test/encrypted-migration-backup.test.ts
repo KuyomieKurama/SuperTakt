@@ -29,11 +29,13 @@ describe('openDatabase mit Datenschlüssel', () => {
     const first = openDatabase({ location, now, migrationsDirectory: MIGRATIONS, encryption: { key } });
     await createMigrationRunner(first.connection, migrations.slice(0, 1), {
       databasePath: location,
+      encryption: { key },
       now,
       backupDirectory: dir,
     }).migrateToLatest();
     const full = await createMigrationRunner(first.connection, migrations, {
       databasePath: location,
+      encryption: { key },
       now: () => fixedNow('2026-12-05T11:00:00Z'),
       backupDirectory: dir,
     }).migrateToLatest();

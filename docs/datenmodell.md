@@ -1985,6 +1985,9 @@ ausgelieferte Migration wird nicht mehr bearbeitet; Korrekturen bekommen eine ne
 
 ### 8.2 Ablauf je Schritt
 
+**Vorwärts laufen seit REQ-072 alle fehlenden Schritte in einer gemeinsamen Transaktion, siehe 8.3.** Der folgende Ablauf mit
+eigenem `BEGIN` und `COMMIT` je Schritt gilt seitdem nur noch rückwärts.
+
 ```
 PRAGMA foreign_keys = ON      (bzw. OFF für Tabellenumbauten — vor BEGIN, wirkt sonst nicht)
 BEGIN
@@ -2030,11 +2033,25 @@ den Start beendet; die Begründung für `foreign_keys` gilt trotzdem Wort für W
 
 ### 8.3 Vorwärts
 
-Beim Start ermittelt der Läufer den Stand und wendet fehlende Migrationen der Reihe nach an.
-**Vorher legt er eine Kopie der Datenbankdatei an** (`takt.db.bak-<version>`, über die
-Sicherungsfunktion der SQLite-Anbindung, nicht als Dateikopie im laufenden Betrieb). Das ist der
-eigentliche Rückweg auf einem benutzten Bestand: Eine Rückwärtsmigration kann Spalten und damit
-Daten verlieren, eine Kopie nicht.
+Beim Start ermittelt der Läufer den Stand und wendet fehlende Migrationen der Reihe nach an, **ganz oder
+gar nicht** (REQ-072, A-20.11):
+
+1. **Alleiniger Zugriff.** Der Läufer verlässt kurz den WAL-Betrieb; das gelingt SQLite nur, wenn keine
+   andere Verbindung offen ist. Nach zehn vergeblichen Versuchen (rund drei Sekunden) endet er mit `database_busy`.
+2. **Platz.** Frei sein muss das Dreifache des Bestands plus 16 MiB (das Doppelte, wenn schon eine passende
+   Kopie liegt). Sonst endet er mit `disk_full`.
+3. **Geprüfte Kopie** (`upgrade-copy.ts`). `VACUUM INTO` schreibt `takt-kopie-unfertig.db`. Sie wird
+   unabhängig geöffnet und mit der Quelle verglichen: kein Klartextkopf, `integrity_check`, Schema,
+   Zeilenzahl und Inhalt je Tabelle. Erst dann heißt sie `takt-vor-migration-<Stand>-<Zeit>.db`. Liegt schon
+   eine Kopie mit genau diesem Inhalt vor, wird sie weiterverwendet. Nur die unfertige Datei wird aufgeräumt.
+4. **Eine Transaktion für alle Schritte.** `foreign_keys` ruht dabei, weil der Schalter innerhalb einer
+   Transaktion nicht wirkt; die Gegenprobe läuft nach jedem Schritt. Hat seit der Kopie eine andere Verbindung
+   etwas geändert (`PRAGMA data_version`), beginnt kein Schritt.
+5. **Prüfung vor dem `COMMIT`:** erwarteter Stand und `integrity_check`.
+
+Bis zum `COMMIT` steht das Neue nur im WAL. Fehler, Absturz und Stromausfall lassen deshalb den alten
+Stand zurück; keine Datei wird getauscht. Die Kopie ist der Rückweg nach einem gelungenen Upgrade: Eine
+Rückwärtsmigration kann Spalten und damit Daten verlieren, eine Kopie nicht.
 
 **Schutz gegen Herabstufung:** Ist der Bestand neuer als die mitgelieferten Migrationen, startet
 die Anwendung **nicht**. Das passiert, wenn eine ältere Fassung von Takt eine bereits migrierte
@@ -2070,8 +2087,9 @@ was ihn vom Nachbarn unterscheidet:
 | `database_too_new` | Fassung des Bestands, höchste bekannte | Eine ältere Fassung von Takt öffnet einen migrierten Bestand |
 | `database_busy` | Ergebniskennzeichen von SQLite | Ein zweiter Zugriff hält den Bestand (SQLITE_BUSY, SQLITE_LOCKED) |
 | `state_unreadable` | Fehlerschlüssel, Ergebniskennzeichen | Der Stand ließ sich nicht lesen; geschrieben wurde nichts |
-| `backup_failed` | Ausgangsfassung, Fehlerschlüssel | Die Sicherungskopie entstand nicht; **es wurde nicht migriert** |
-| `migration_failed` | Fassung, Richtung, Fehlerschlüssel | Eine einzelne Migration ist gescheitert; ihre Transaktion ist zurückgenommen |
+| `backup_failed` | Ausgangsfassung, Fehlerschlüssel | Es gibt keine geprüfte Sicherungskopie; **es wurde nicht migriert** |
+| `disk_full` | Fehlerschlüssel, Ergebniskennzeichen | Der Platz reicht nicht für Kopie oder Upgrade; der Bestand ist unverändert |
+| `migration_failed` | Fassung, Richtung, Fehlerschlüssel | Ein Schritt ist gescheitert. Vorwärts sind alle Schritte dieses Laufs zurückgenommen, rückwärts nur dieser eine |
 | `no_way_back` | Fassung | Rückwärts: zu einer gelaufenen Migration gibt es keine Datei mehr |
 | `embedded_drift` | — | Die eingebetteten Migrationen weichen vom Verzeichnis ab (T-053) |
 | `unknown` | Fehlerschlüssel, Ergebniskennzeichen | Etwas anderes |

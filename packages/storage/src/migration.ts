@@ -6,9 +6,11 @@ import type { Timestamp } from '@takt/domain';
  * Eine Migration besteht aus zwei SQL-Dateien mit gleicher Nummer:
  * `NNNN_name.up.sql` und `NNNN_name.down.sql`.
  *
- * Beide Richtungen laufen jeweils in genau einer Transaktion. SQLite führt
- * auch DDL transaktional aus, anders als etwa MySQL: bricht eine Migration in
- * der Mitte ab, bleibt kein halb angelegtes Schema zurück.
+ * SQLite führt auch DDL transaktional aus, anders als etwa MySQL: Bricht eine
+ * Migration in der Mitte ab, bleibt kein halb angelegtes Schema zurück.
+ * Vorwärts laufen alle ausstehenden Migrationen in **einer** Transaktion und
+ * ohne Fremdschlüsselprüfung während der Schritte (`migration-runner.ts`): Ein
+ * Schritt darf sich nicht darauf verlassen, dass `ON DELETE CASCADE` wirkt.
  */
 export interface Migration {
   readonly version: number;
@@ -80,7 +82,9 @@ export type MigrationFailureReason =
       readonly code: string | null;
       readonly sqlite: number | null;
     }
-  /** Eine einzelne Migration ist gescheitert. Ihre Transaktion ist zurückgenommen. */
+  /** Der Datenträger ist voll oder der Platz reicht nicht für Kopie und Upgrade. Der Bestand ist unverändert. */
+  | { readonly kind: 'disk_full'; readonly code: string | null; readonly sqlite: number | null }
+  /** Ein Schritt ist gescheitert. Vorwärts sind damit **alle** Schritte dieses Upgrades zurückgenommen (REQ-072). */
   | {
       readonly kind: 'migration_failed';
       readonly version: number;
@@ -168,6 +172,11 @@ export function isBusyResultCode(code: number | null): boolean {
   return primary === 5 || primary === 6;
 }
 
+/** Ist der Datenträger voll? SQLITE_FULL (13) oder der Schlüssel des Betriebssystems. */
+export function isDiskFull(code: string | null, sqlite: number | null): boolean {
+  return code === 'ENOSPC' || code === 'EDQUOT' || (sqlite !== null && (sqlite & 0xff) === 13);
+}
+
 export interface MigrationRunnerPort {
   state(): Promise<MigrationState>;
   applied(): Promise<readonly AppliedMigration[]>;
@@ -175,9 +184,10 @@ export interface MigrationRunnerPort {
   /**
    * Migriert vorwärts bis zur höchsten bekannten Version.
    *
-   * Legt zuvor eine Sicherungskopie der Datenbankdatei an. Das ist der
-   * eigentliche Rückweg auf einem benutzten Bestand: eine Rückwärtsmigration
-   * kann Spalten und damit Daten verlieren, eine Sicherungskopie nicht.
+   * Ganz oder gar nicht (REQ-072): Alle ausstehenden Schritte laufen in einer
+   * Transaktion. Davor entsteht eine geprüfte Kopie des alten Stands; ohne sie
+   * ändert sich nichts. `backup` ist ihr Pfad, `null` nur bei einem neuen
+   * Bestand oder im Arbeitsspeicher.
    */
   migrateToLatest(): Promise<{
     readonly from: number;

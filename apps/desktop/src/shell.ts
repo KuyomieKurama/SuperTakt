@@ -104,7 +104,18 @@ export interface ServiceExit {
    * nichts weiterzugeben gibt.
    */
   readonly detail: string | null;
+  /** Warum der **Start** gescheitert ist (REQ-072). Fehlt es oder ist es `null`, gibt es keine eigenen Schritte dazu. */
+  readonly cause?: StartFailureCause | null;
 }
+
+/** Die Ursachen aus `start_failure` in `sidecar.rs`. */
+export type StartFailureCause =
+  | 'upgrade_failed'
+  | 'copy_failed'
+  | 'disk_full'
+  | 'newer_version'
+  | 'busy'
+  | 'unopenable';
 
 /**
  * Was beim Start aufgefallen ist. Leer ist der Normalfall.
@@ -139,6 +150,8 @@ export interface ShellState {
    * Fehlt das Feld oder ist es `null`, wartet nichts auf den Benutzer.
    */
   readonly lock?: ShellLock | null;
+  /** Der Dienst aktualisiert gerade den Datenbestand (REQ-072 U6) und antwortet solange nicht. */
+  readonly upgrading?: boolean;
 }
 
 /** Was die Hülle vom Benutzer braucht, bevor der Dienst startet. Nie ein Pfad, nie eine Eingabe. */
@@ -191,6 +204,7 @@ interface RawShellState {
     readonly error: string | null;
     readonly min_password_chars: number;
   } | null;
+  readonly upgrading?: boolean;
 }
 
 /**
@@ -256,6 +270,7 @@ export async function shellState(): Promise<ShellState> {
           },
     problems: raw.problems,
     serviceExit: raw.service_exit,
+    upgrading: raw.upgrading === true,
     lock:
       raw.lock === undefined || raw.lock === null
         ? null

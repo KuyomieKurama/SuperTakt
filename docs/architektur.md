@@ -1319,11 +1319,26 @@ Der Startpfad ist deshalb umgebaut:
 * Der Aufgabenbereich (`startTaskpaneServer`) meldete „geht nicht" ohne zu sagen, ob ein
   Zertifikat fehlt, ein Recht oder der Port. Er nennt jetzt den Fehlerschlüssel der Laufzeit.
 
-**Was der Beendigungscode weiterhin nicht unterscheidet**, ist eine offene Naht zur Hülle: 78
-steht für fehlendes Startgeheimnis, fehlenden Benutzernamen, fehlendes
-Anwendungsdatenverzeichnis **und** für einen Bestand, der nicht auf den Stand zu bringen war. Die
-Hülle erklärt 78 mit „Startgeheimnis oder Windows-Benutzername oder Anwendungsdatenverzeichnis"
-und liegt im vierten Fall daneben. Das gehört zusammen mit O-AJ entschieden und nicht nebenbei.
+**Wie der Grund ins Fenster kommt (REQ-072, A-28.10).** Der Dienst endet je Startursache mit einem eigenen
+Code: 78 Übergabe der Sitzung, 73 Anwendungsdatenverzeichnis, 66 Öffnen, 65 Migration, 74 Port, 77 Datenschutz.
+Die Hülle liest zusätzlich das erste Wort von `reason` aus der letzten Fehlerzeile. `start_failure` in
+`sidecar.rs` macht daraus den Satz und eine Ursache (`cause`), nach der die Oberfläche die Schritte wählt
+(`startFailureSteps`). Zwei Tests halten das zusammen: `startup-shell-contract.test.ts` (jeder Schlüssel hat
+einen Satz) und ein Test in `sidecar.rs`, der die Codes aus `main.ts` liest.
+
+**Während eines Upgrades** antwortet der Dienst nicht. Er meldet davor `migration_pending` und danach
+`migration_done`; die Hülle gibt das als `upgrading` in `takt_shell_state` weiter. Solange es gilt, zeigt die
+Oberfläche „Ihre Daten werden für diese Fassung aktualisiert“ und beginnt ihre 30-Sekunden-Frist immer wieder
+neu. Für einen Dienst, der nichts meldet, gilt die Frist unverändert.
+
+**Beschädigter Bestand.** Vor der ersten Schreibhandlung eines Upgrades liest der Läufer den ganzen Bestand
+(`integrity_check`). Erst danach prüft er den alleinigen Zugriff, denn das schreibt die erste Seite neu.
+
+**Erneute Übernahme aus „Takt“.** Scheitert das Upgrade nach der Übernahme und arbeitet der Benutzer in der
+Vorfassung weiter, übernimmt der nächste Start deren Stand noch einmal, solange im neuen Ordner nicht gearbeitet
+wurde. Besteht der eingesetzte Stand seine Prüfung nicht, kommt der vorherige zurück, und der Start endet mit Meldung,
+statt weiterzulaufen: Wer im vorherigen Stand arbeitete, bekäme die Einträge aus „Takt“ sonst nie mehr herüber.
+Verfahren und Wiederaufnahme: `packages/storage/src/folder/replace-content.ts`, Regeln: verschluesselung.md.
 
 ---
 

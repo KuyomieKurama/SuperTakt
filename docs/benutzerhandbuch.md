@@ -919,6 +919,41 @@ gelang. Fehlermeldungen nennen weder Pfade noch Schlüssel.
 Zahlen und die Warnfrist sind einstellbar. Die jüngste Sicherung wird nie gelöscht, und SuperTakt löscht nur Dateien, die an Namen
 **und** Inhalt eindeutig von ihm stammen — nie eine fremde Datei im Ordner.
 
+### Beim Start einer neuen Fassung (Upgrade)
+
+Sie müssen nur die neue Fassung starten. Muss sie Ihre Daten auf ihren Stand bringen, geschieht das von selbst:
+
+1. SuperTakt legt eine **verschlüsselte Kopie des alten Stands** an, öffnet sie und vergleicht sie mit Ihren Daten. Ohne geprüfte Kopie
+   ändert SuperTakt nichts.
+2. Dann aktualisiert es die Daten, **ganz oder gar nicht**. Geht dabei etwas schief, stürzt der Rechner ab oder beenden Sie SuperTakt,
+   bleiben die Daten auf dem alten Stand. Der nächste Start versucht es erneut.
+
+Solange das läuft, steht im Fenster „Ihre Daten werden für diese Fassung aktualisiert“. Bei großen Beständen kann das dauern.
+
+**Wo die Kopie liegt.** Neben der Datenbank im Datenordner, unter Windows `%LOCALAPPDATA%\SuperTakt\Daten`, mit dem Namen
+`takt-vor-migration-<Stand>-<Datum>-<Uhrzeit>.db`. SuperTakt löscht diese Kopien nie und zeigt sie nicht unter „Vorhandene Sicherungen“;
+über die Oberfläche lassen sie sich nicht einspielen. Scheitert ein Upgrade mehrmals bei unveränderten Daten, wird dieselbe Kopie
+weiterverwendet.
+
+**Zurück zur alten Fassung „Takt“.** Ist der Umstieg von „Takt“ auf SuperTakt gescheitert, können Sie mit „Takt“ weiterarbeiten. Der
+nächste Start von SuperTakt übernimmt auch die Einträge, Anhänge und E-Mail-Dateien, die seitdem dazugekommen sind. Gelingt das nicht fehlerfrei, stellt SuperTakt
+den vorherigen Stand wieder her und startet nicht. „Takt“ bleibt dabei unverändert, und der nächste Start versucht es neu.
+
+Nach einem **gelungenen** Umstieg gilt das nicht mehr: Wer dann wieder in „Takt“ arbeitet, findet diese Einträge nicht in SuperTakt.
+SuperTakt startet mit den eigenen Daten, führt die beiden Bestände nicht zusammen und lässt den alten Ordner unverändert stehen.
+
+**Wenn SuperTakt nicht startet.** Das Fenster nennt die Ursache und die Schritte dazu:
+
+| Ursache | Was zu tun ist |
+|---|---|
+| Das Upgrade ist gescheitert | Die vorherige Fassung weiter benutzen und die Meldung an die Systembetreuung geben |
+| Die Kopie davor ließ sich nicht anlegen | Freien Platz und Schreibrechte prüfen, neu starten |
+| Die Daten aus „Takt“ ließen sich nicht fehlerfrei übernehmen | Freien Platz und Schreibrechte prüfen, neu starten; bis dahin die vorherige Fassung weiter benutzen |
+| Der Speicherplatz reicht nicht | Platz schaffen, aber nichts aus dem Datenordner löschen; neu starten. Nötig ist etwa das Dreifache der Datenbankgröße |
+| Die Daten stammen aus einer neueren Fassung | Die neuere Fassung starten |
+| Die Daten sind belegt | Das andere SuperTakt-Fenster schließen, neu starten |
+| Daten oder Datenordner lassen sich nicht öffnen | Prüfen, ob der Datenträger erreichbar ist und Ihr Konto zugreifen darf; neu starten |
+
 ### Zusätzlicher Ordner (USB-Stick, Netzfreigabe, Cloud-Ordner)
 
 Unter „Zusätzlicher Ordner“ wählen Sie einen beliebigen Ordner, zum Beispiel `D:\Sicherung` oder `\\Server\Freigabe\SuperTakt`. Jede

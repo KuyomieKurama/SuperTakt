@@ -13,6 +13,7 @@ export class ServiceNotReadyError extends Error {}
 export async function waitForService(
   handshake: () => Promise<Connection>,
   readShellState: () => Promise<ShellStateSnapshot | null>,
+  onUpgrading: (upgrading: boolean) => void = () => undefined,
 ): Promise<ShellStateSnapshot | null> {
   const timeoutError = new ServiceNotReadyError(
     "Der lokale Dienst ist nach 30 Sekunden noch nicht bereit. Bitte versuchen Sie es erneut. " +
@@ -22,12 +23,19 @@ export async function waitForService(
   let pendingRequest: AbortController | null = null;
   let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let giveUp: () => void = () => undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
-    deadlineTimer = setTimeout(() => {
+    giveUp = () => {
       reject(timeoutError);
       pendingRequest?.abort();
-    }, SERVICE_STARTUP_TIMEOUT_MS);
+    };
   });
+  const restartDeadline = () => {
+    clearTimeout(deadlineTimer);
+    deadlineTimer = setTimeout(giveUp, SERVICE_STARTUP_TIMEOUT_MS);
+  };
+  restartDeadline();
+  let upgrading = false;
 
   try {
     // Race each operation, not the whole worker: a late IPC reply must not resume startup after timeout.
@@ -44,6 +52,14 @@ export async function waitForService(
 
       // REQ-026: Der Dienst wartet auf ein Passwort oder einen Wiederherstellungsschlüssel. Warten hilft nicht.
       if (snapshot?.lock !== undefined && snapshot.lock !== null) return snapshot;
+
+      // REQ-072 U6: Ein gemeldetes Upgrade darf dauern. Jede Meldung beginnt die Frist neu; danach gilt sie wieder ganz.
+      const nowUpgrading = snapshot?.upgrading === true;
+      if (nowUpgrading) restartDeadline();
+      if (nowUpgrading !== upgrading) {
+        upgrading = nowUpgrading;
+        onUpgrading(upgrading);
+      }
 
       const controller = new AbortController();
       pendingRequest = controller;

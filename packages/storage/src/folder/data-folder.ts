@@ -30,25 +30,30 @@
  *   U0 weder alt noch neu                                  → nothing-to-do
  *   U1 nur alt (evtl. + Staging)                           → Staging leeren, bauen, festschreiben, Daten aus alt entfernen
  *   U2 neu mit takt.db + migration.json, kein alt          → done
- *   U3 neu mit takt.db + migration.json, alt da            → Entfernen der Daten aus dem alten Ordner wiederaufnehmen
+ *   U3 neu mit takt.db + migration.json, alt da            → alt unverändert: Entfernen der Daten aus dem alten Ordner wiederaufnehmen
+ *      alt verändert, in neu noch nicht gearbeitet         → erneut übernehmen (REQ-072), danach wie oben
+ *      alt verändert, in neu gearbeitet (oder unklar)      → mit neu starten, alt nicht anfassen (`old-changed-kept`)
  *   U4 neu mit takt.db, ohne migration.json                → frische Neuinstallation (alt fehlt) ODER Konflikt (alt da): nichts anfassen
  *   U5 neu ohne takt.db                                    → ohne alt: frische Einrichtung; mit alt: blockiert, nichts anfassen
+ *
+ * **Erneute Übernahme (REQ-072).** Scheitert das Upgrade nach der Übernahme, arbeitet der Benutzer mit der Vorfassung in „alt“
+ * weiter. Der nächste Lauf ersetzt dann den Inhalt von „neu“ durch den jetzigen Stand aus „alt“. Der Ordner „neu“ und seine
+ * `keys.json` bleiben dabei stehen; das Verfahren und die Wiederaufnahme nach einem Abbruch stehen in `replace-content.ts`.
+ * Besteht der Ersatz seine Prüfung am Platz nicht, kommt der vorherige Inhalt zurück und der Lauf endet
+ * (`replacement-rolled-back`); der nächste übernimmt neu.
+ * „Noch nicht gearbeitet“ heißt: Datenbank, Anhänge und Geheimnisse in „neu“ gleichen genau dem Übernahmeprotokoll.
  *
  * Dass in diesem Moment niemand in den alten Ordner schreibt, MUSS die Hülle vorher sicherstellen (D15, Einzelinstanz);
  * der Lauf prüft es zusätzlich nach (Hash der Kopie gegen den Ausgangsstand).
  */
 import { createHash } from 'node:crypto';
 import {
-  closeSync,
   copyFileSync,
   existsSync,
-  fsyncSync,
   lstatSync,
   mkdirSync,
-  openSync,
   readFileSync,
   readdirSync,
-  renameSync,
   rmSync,
   rmdirSync,
   statSync,
@@ -59,11 +64,15 @@ import { basename, join } from 'node:path';
 import { openBytes, sealBytes, isSealed, type EnvelopePurpose } from '../crypto/envelope.ts';
 import { wipeFile, wipeTree } from '../crypto/wipe.ts';
 import { openRawDatabase } from '../sqlite/driver.ts';
+import { fsyncFile, renameRetry } from './durable-file.ts';
+import { commitReplacement, finishReplacement, hasReplacement, replacementFolder, type ReplacePoint } from './replace-content.ts';
 import {
   compareSnapshots,
   encryptCopy,
   isPlaintextSqlite,
+  removeSet,
   snapshotOf,
+  verifyEncrypted,
   type DatabaseSnapshot,
 } from '../sqlite/encrypt-copy.ts';
 
@@ -151,6 +160,8 @@ export interface FolderState {
   readonly currentHasDb: boolean;
   readonly oldHasDb: boolean;
   readonly record: MigrationRecord | null;
+  /** Im neuen Ordner ist eine erneute Übernahme unvollendet; `takt.db` kann in diesem Augenblick fehlen. */
+  readonly replacing: boolean;
 }
 
 export type MigrationOutcome =
@@ -165,9 +176,12 @@ export type MigrationOutcome =
   | { readonly result: 'old-removal-pending'; readonly failed: readonly { readonly file: string; readonly code: string | null }[] }
   | { readonly result: 'old-changed-kept'; readonly changed: readonly string[] }
   | { readonly result: 'new-not-verified'; readonly failed: readonly string[] }
+  /** Die erneute Übernahme bestand ihre Prüfung nicht; der vorherige Stand liegt geprüft wieder da, der nächste Lauf übernimmt neu. */
+  | { readonly result: 'replacement-rolled-back'; readonly failed: readonly string[] }
   | { readonly result: 'conflict' | 'blocked' | 'aborted-source-changed'; readonly reason: string };
 
 export type MigrationPoint =
+  | ReplacePoint
   | 'stage-ready'
   | 'files-copied'
   | 'db-staged'
@@ -179,8 +193,8 @@ export type MigrationPoint =
   | 'old-removed';
 
 export interface MigrationOptions {
-  /** Der Datenschlüssel und der Text der `keys.json` dazu (von der Hülle). Nur für U1 nötig. */
-  readonly keys?: { readonly dataKey: Uint8Array; readonly keysFileText: string };
+  /** Der Datenschlüssel; dazu der Text der `keys.json`, solange es sie noch nicht gibt (von der Hülle, nur für U1 nötig). */
+  readonly keys?: { readonly dataKey: Uint8Array; readonly keysFileText: string | null };
   /** Alten Ordner nach erfolgreicher Prüfung entfernen (Vorgabe: ja, D10). */
   readonly removeOld?: boolean;
   /** Prüfpunkte für die Abbruchmatrix. Wirft der Haken, bricht der Lauf an dieser Stelle ab. */
@@ -190,35 +204,9 @@ export interface MigrationOptions {
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 const sha256File = (file: string): string => sha256(readFileSync(file));
 
-function fsyncFile(file: string): void {
-  const fd = openSync(file, 'r+');
-  try {
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-}
-
 function writeDurable(file: string, text: string): void {
   writeFileSync(file, text, { mode: 0o600 });
   fsyncFile(file);
-}
-
-/** Umbenennen mit Wiederholung: unter Windows scheitert es kurz, wenn ein Virenscanner oder Indexer Dateien im Ordner anfasst. */
-function renameRetry(from: string, to: string, tries = 8): void {
-  let last: unknown;
-  for (let attempt = 0; attempt < tries; attempt += 1) {
-    try {
-      renameSync(from, to);
-      return;
-    } catch (error) {
-      last = error;
-      const code = (error as { code?: unknown }).code;
-      if (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES') throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100 * (attempt + 1));
-    }
-  }
-  throw last;
 }
 
 /** Trägt der Ordner Datendateien (oder die Marke „wird entfernt“)? Ein nicht lesbarer Ordner gilt als „nein“, damit nichts angefasst wird. */
@@ -253,6 +241,7 @@ export function inspectFolders(paths: FolderPaths): FolderState {
     currentHasDb: hasDb(paths.current),
     oldHasDb: hasDb(paths.old),
     record,
+    replacing: hasReplacement(paths.current),
   };
 }
 
@@ -457,7 +446,16 @@ function clearStage(stage: string): void {
  */
 export function migrateDataFolder(paths: FolderPaths, options: MigrationOptions = {}): MigrationOutcome {
   const hook = options.hook ?? ((): void => undefined);
-  const state = inspectFolders(paths);
+  let state = inspectFolders(paths);
+
+  if (state.replacing) {
+    if (options.keys === undefined) {
+      return { result: 'blocked', reason: 'Zum Abschluss der erneuten Übernahme fehlt der Datenschlüssel; nichts wurde angefasst.' };
+    }
+    const stopped = completeReplacement(paths, options.keys.dataKey, hook);
+    if (stopped !== null) return stopped;
+    state = inspectFolders(paths);
+  }
 
   // „alt“ heißt ab hier: der alte Ordner trägt Datendateien. Ein alter Ordner, der nur noch die Vorfassung enthält, ist keiner.
   if (!state.oldHasData && !state.current) return { result: 'nothing-to-do' };
@@ -478,8 +476,20 @@ export function migrateDataFolder(paths: FolderPaths, options: MigrationOptions 
     if (options.keys === undefined) {
       return { result: 'blocked', reason: 'Zum Prüfen des neuen Ordners fehlt der Datenschlüssel; nichts wurde angefasst.' };
     }
+    const { dataKey } = options.keys;
+    let { record } = state;
+    if (
+      state.oldHasDb &&
+      isPlaintextSqlite(join(paths.old, 'takt.db')) &&
+      changedInOld(paths, record).length > 0 &&
+      holdsTakenState(paths.current, dataKey, record)
+    ) {
+      const retaken = takeOverAgain(paths, dataKey, hook);
+      if ('result' in retaken) return retaken;
+      record = retaken;
+    }
     // Wiederaufnahme nach dem Umzugsmoment: der neue Ordner ist inzwischen in Gebrauch (siehe verifyLive).
-    return finishOld(paths, state.record, options.keys.dataKey, options.removeOld ?? true, hook, 'live');
+    return finishOld(paths, record, dataKey, options.removeOld ?? true, hook, 'live');
   }
 
   // ---- U1 ----------------------------------------------------------------------------------------------------------
@@ -487,6 +497,7 @@ export function migrateDataFolder(paths: FolderPaths, options: MigrationOptions 
     return { result: 'blocked', reason: 'Für die Übernahme fehlt der Datenschlüssel; nichts wurde angefasst.' };
   }
   const { dataKey, keysFileText } = options.keys;
+  if (keysFileText === null) return { result: 'blocked', reason: 'Für die Übernahme fehlt der Text der Schlüsseldatei; nichts wurde angefasst.' };
   if (!state.oldHasDb) return { result: 'blocked', reason: 'Der alte Ordner enthält keine takt.db; nichts wurde angefasst.' };
   if (!isPlaintextSqlite(join(paths.old, 'takt.db'))) {
     return { result: 'blocked', reason: 'Die takt.db im alten Ordner ist keine Klartext-SQLite-Datei; nichts wurde angefasst.' };
@@ -496,11 +507,35 @@ export function migrateDataFolder(paths: FolderPaths, options: MigrationOptions 
   else mkdirSync(paths.stage, { mode: 0o700 });
   hook('stage-ready');
 
+  const record = buildStage(paths.old, paths.stage, dataKey, keysFileText, hook);
+  if ('result' in record) return record;
+
+  // 5. Festschreiben: ein Umbenennen. Hat die Hülle schon einen Ordner mit ihren Protokollen angelegt, wandern die
+  //    Protokolle ins Staging und der leere Ordner weicht (ein Umbenennen auf einen vorhandenen Ordner scheitert unter Windows).
+  if (shellLogsOnly) adoptShellLogs(paths.current, paths.stage);
+  renameRetry(paths.stage, paths.current);
+  hook('committed');
+
+  return finishOld(paths, record, dataKey, options.removeOld ?? true, hook, 'moment');
+}
+
+/**
+ * Baut in `stage` die verschlüsselte, geprüfte Fassung des alten Ordners samt Übernahmeprotokoll. Der alte Ordner wird nur
+ * gelesen. Festgeschrieben ist danach noch nichts.
+ */
+function buildStage(
+  old: string,
+  stage: string,
+  dataKey: Uint8Array,
+  keysFileText: string | null,
+  hook: (point: MigrationPoint) => void,
+  beforeVerify: (tree: TreeEntry[], snapshots: Record<string, DatabaseSnapshot>) => void = () => undefined,
+): MigrationRecord | MigrationOutcome {
   try {
     // 1. Ausgangsstand des alten Ordners festhalten (Rohbytes).
     const source: Record<string, SourceEntry> = {};
     for (const name of DB_FAMILY) {
-      const file = join(paths.old, name);
+      const file = join(old, name);
       if (existsSync(file)) {
         const bytes = readFileSync(file);
         source[name] = { bytes: bytes.length, sha256: sha256(bytes) };
@@ -511,15 +546,15 @@ export function migrateDataFolder(paths: FolderPaths, options: MigrationOptions 
     const tree: TreeEntry[] = [];
     const snapshots: Record<string, DatabaseSnapshot> = {};
     const rawHashes: Record<string, SourceEntry> = {};
-    copyTree({ source: paths.old, stage: paths.stage, key: dataKey, tree, rawHashes, snapshots });
+    copyTree({ source: old, stage: stage, key: dataKey, tree, rawHashes, snapshots });
     Object.assign(source, rawHashes);
     hook('files-copied');
 
     // 3. Die Datenbankfamilie als Klartextkopie in einen versteckten Unterordner des Staging, dort verschlüsseln.
-    const plainDir = join(paths.stage, '.plain');
+    const plainDir = join(stage, '.plain');
     mkdirSync(plainDir, { mode: 0o700 });
     for (const name of DB_FAMILY) {
-      const file = join(paths.old, name);
+      const file = join(old, name);
       if (existsSync(file)) copyFileSync(file, join(plainDir, name));
     }
     const torn = DB_FAMILY.filter(
@@ -527,11 +562,11 @@ export function migrateDataFolder(paths: FolderPaths, options: MigrationOptions 
     );
     if (torn.length > 0) {
       wipeTree(plainDir);
-      clearStage(paths.stage);
+      clearStage(stage);
       return { result: 'aborted-source-changed', reason: `Kopie weicht vom Ausgangsstand ab: ${torn.join(', ')}` };
     }
     try {
-      const done = encryptCopy(join(plainDir, 'takt.db'), join(paths.stage, 'takt.db'), dataKey);
+      const done = encryptCopy(join(plainDir, 'takt.db'), join(stage, 'takt.db'), dataKey);
       snapshots['takt.db'] = done.baseline;
     } finally {
       wipeTree(plainDir);
@@ -540,43 +575,179 @@ export function migrateDataFolder(paths: FolderPaths, options: MigrationOptions 
     hook('db-staged');
 
     // 4. Schlüsseldatei, Prüfung des Staging mit genau dem Schlüssel, den der Start später benutzt, Protokoll.
-    writeDurable(join(paths.stage, 'keys.json'), keysFileText);
+    if (keysFileText !== null) writeDurable(join(stage, 'keys.json'), keysFileText);
+    beforeVerify(tree, snapshots);
     const record: MigrationRecord = {
       version: 1,
-      from: basename(paths.old),
+      from: basename(old),
       createdAt: new Date().toISOString(),
       source,
       tree,
       snapshots,
     };
-    const failed = verifyFolder(paths.stage, dataKey, record);
+    const failed = verifyFolder(stage, dataKey, record);
     if (failed.length > 0) {
-      clearStage(paths.stage);
+      clearStage(stage);
       return { result: 'new-not-verified', failed };
     }
-    writeDurable(join(paths.stage, 'migration.json'), `${JSON.stringify(record, null, 1)}\n`);
+    writeDurable(join(stage, 'migration.json'), `${JSON.stringify(record, null, 1)}\n`);
     hook('record-written');
-    fsyncFile(join(paths.stage, 'takt.db'));
+    fsyncFile(join(stage, 'takt.db'));
     hook('before-commit');
-
-    // 5. Festschreiben: ein Umbenennen. Hat die Hülle schon einen Ordner mit ihren Protokollen angelegt, wandern die
-    //    Protokolle ins Staging und der leere Ordner weicht (ein Umbenennen auf einen vorhandenen Ordner scheitert unter Windows).
-    if (shellLogsOnly) adoptShellLogs(paths.current, paths.stage);
-    renameRetry(paths.stage, paths.current);
-    hook('committed');
-
-    return finishOld(paths, record, dataKey, options.removeOld ?? true, hook, 'moment');
+    return record;
   } catch (error) {
     // Hooks der Abbruchmatrix und echte Fehler gleich behandeln: der alte Ordner ist unberührt. Das Staging bleibt
     // stehen und wird beim nächsten Lauf geleert; es enthält verschlüsselte Daten, nie Klartext (.plain ist gelöscht).
     try {
-      const leftover = join(paths.stage, '.plain');
+      const leftover = join(stage, '.plain');
       if (existsSync(leftover)) wipeTree(leftover);
     } catch {
       /* Der ursprüngliche Fehler zählt. */
     }
     throw error;
   }
+}
+
+/**
+ * Führt eine festgeschriebene erneute Übernahme oder deren Rücknahme zu Ende und räumt Reste weg. Liefert den Ausgang, mit dem
+ * der Lauf enden muss, sonst `null`. Nach einer Rücknahme läuft er nicht weiter: Sonst arbeitete der Benutzer im vorherigen
+ * Stand, und seine neueren Einträge aus dem alten Ordner kämen nie mehr herüber.
+ */
+function completeReplacement(paths: FolderPaths, dataKey: Uint8Array, hook: (point: MigrationPoint) => void): MigrationOutcome | null {
+  const check = (problems: (record: MigrationRecord) => string[]) => (): string[] => {
+    const { record } = inspectFolders(paths);
+    if (record === null) return ['migration.json: fehlt'];
+    try {
+      return problems(record);
+    } catch {
+      return ['Prüfung nicht möglich'];
+    }
+  };
+  const { rolledBack, failed } = finishReplacement(
+    paths.current,
+    {
+      replacement: check((record) => verifyFolder(paths.current, dataKey, record)),
+      previous: check((record) => takenStateProblems(paths.current, dataKey, record)),
+      canRebuild: () => existsSync(join(paths.old, 'takt.db')) && isPlaintextSqlite(join(paths.old, 'takt.db')),
+    },
+    hook,
+  );
+  if (failed.length === 0) return null;
+  return { result: rolledBack ? 'replacement-rolled-back' : 'new-not-verified', failed };
+}
+
+/** Was ein gescheitertes Upgrade und die Hülle im neuen Ordner ändern dürfen: Protokolle und `vor-migration`-Kopien. */
+const mayDiffer = (path: string): boolean => DB_FAMILY.includes(path) || BACKUP_NAME.test(path) || KEEP_IN_STAGE.test(path);
+
+/** Worin Datenbank, Anhänge und Geheimnisse im neuen Ordner vom Übernahmeprotokoll abweichen. */
+function takenStateProblems(current: string, dataKey: Uint8Array, record: MigrationRecord): string[] {
+  const database = record.snapshots['takt.db'];
+  if (database === undefined) return ['takt.db: fehlt im Protokoll'];
+  const tree = record.tree.filter((entry) => !mayDiffer(entry.path));
+  const known = new Set(tree.map((entry) => entry.path));
+  return [
+    ...dataFilesUnder(current).filter((path) => !mayDiffer(path) && !known.has(path)).map((path) => `${path}: nicht im Protokoll`),
+    ...verifyFolder(current, dataKey, { tree, snapshots: { 'takt.db': database } }),
+  ];
+}
+
+/** Im neuen Ordner wurde nachweislich noch nicht gearbeitet. */
+function holdsTakenState(current: string, dataKey: Uint8Array, record: MigrationRecord): boolean {
+  try {
+    return takenStateProblems(current, dataKey, record).length === 0;
+  } catch {
+    return false; // Nicht sicher feststellbar: Dann bleibt der neue Ordner, wie er ist.
+  }
+}
+
+/** Ersetzt den Inhalt des neuen Ordners durch den jetzigen Stand des alten. `keys.json` und fertige Kopien bleiben. */
+function takeOverAgain(
+  paths: FolderPaths,
+  dataKey: Uint8Array,
+  hook: (point: MigrationPoint) => void,
+): MigrationRecord | MigrationOutcome {
+  const stage = replacementFolder(paths.current);
+  if (hasReplacement(paths.current)) {
+    // Läge noch alter Inhalt in `.uebernahme-alt`, gälte er bei einer Rücknahme als vorheriger Stand.
+    return { result: 'blocked', reason: 'Reste einer früheren Übernahme ließen sich nicht entfernen; nichts wurde angefasst.' };
+  }
+  mkdirSync(stage, { mode: 0o700 });
+  let record: MigrationRecord | MigrationOutcome;
+  try {
+    hook('stage-ready');
+    record = buildStage(paths.old, stage, dataKey, null, hook, (tree, snapshots) => {
+      // In den Protokollen des neuen Ordners schreibt die Hülle gerade.
+      for (const name of readdirSync(stage)) if (KEEP_IN_STAGE.test(name)) rmSync(join(stage, name));
+      // Einen Anhangsordner, den es im alten nicht mehr gibt, ersetzt ein leerer.
+      for (const dir of DATA_DIRS) {
+        if (!existsSync(join(paths.current, dir)) || existsSync(join(stage, dir))) continue;
+        mkdirSync(join(stage, dir), { mode: 0o700 });
+        tree.push({ path: dir, dir: true });
+      }
+      keepFinishedCopies(paths.current, stage, dataKey, tree, snapshots);
+    });
+    if ('result' in record) {
+      wipeTree(stage);
+      return record;
+    }
+    commitReplacement(paths.current, hook);
+  } catch (error) {
+    wipeTree(stage);
+    throw error;
+  }
+  return completeReplacement(paths, dataKey, hook) ?? record;
+}
+
+/**
+ * Fertige `vor-migration`-Kopien im neuen Ordner werden nie ersetzt. Liegt dort schon dieselbe, entfällt die neue; ist unter
+ * dem Namen etwas anderes, bekommt die neue einen freien Namen.
+ */
+function keepFinishedCopies(
+  current: string,
+  stage: string,
+  dataKey: Uint8Array,
+  tree: TreeEntry[],
+  snapshots: Record<string, DatabaseSnapshot>,
+): void {
+  for (const entry of tree.filter(({ path }) => BACKUP_NAME.test(path) && !path.includes('/'))) {
+    const present = join(current, entry.path);
+    if (!existsSync(present)) continue;
+    const staged = join(stage, entry.path);
+    const snapshot = snapshots[entry.path];
+    let same = false;
+    try {
+      same = snapshot === undefined ? sha256File(present) === entry.sha256 : verifyEncrypted(present, dataKey, snapshot).length === 0;
+    } catch {
+      // Nicht lesbar heißt: nicht dieselbe.
+    }
+    tree.splice(tree.indexOf(entry), 1);
+    delete snapshots[entry.path];
+    if (same) {
+      removeSet(staged);
+      continue;
+    }
+    let name = entry.path;
+    for (let counter = 2; existsSync(join(current, name)) || existsSync(join(stage, name)); counter += 1) {
+      name = entry.path.replace(/\.db$/, `-${counter}.db`);
+    }
+    renameRetry(staged, join(stage, name));
+    tree.push({ ...entry, path: name });
+    if (snapshot !== undefined) snapshots[name] = snapshot;
+  }
+}
+
+/** Datendateien des alten Ordners, die nicht mehr dem Ausgangsstand entsprechen. Hat das Entfernen begonnen, zählt das nicht. */
+function changedInOld(paths: FolderPaths, record: MigrationRecord): string[] {
+  if (existsSync(join(paths.old, REMOVING_MARKER))) return [];
+  const changed: string[] = [];
+  for (const [path, want] of Object.entries(record.source)) {
+    const file = join(paths.old, ...path.split('/'));
+    if (!existsSync(file) || statSync(file).size !== want.bytes || sha256File(file) !== want.sha256) changed.push(path);
+  }
+  for (const path of dataFilesUnder(paths.old)) {
+    if (record.source[path] === undefined) changed.push(path);
+  }
+  return changed;
 }
 
 /**
@@ -594,21 +765,14 @@ function finishOld(
 ): MigrationOutcome {
   const failedChecks = mode === 'moment' ? verifyFolder(paths.current, dataKey, record) : verifyLive(paths.current, dataKey);
   if (failedChecks.length > 0) return { result: 'new-not-verified', failed: failedChecks };
+  if (!removeOld && mode === 'moment') return { result: 'migrated-old-retained' };
+
+  const changed = changedInOld(paths, record);
+  if (changed.length > 0) return { result: 'old-changed-kept', changed };
   if (!removeOld) return { result: 'migrated-old-retained' };
 
   const marker = join(paths.old, REMOVING_MARKER);
-  if (!existsSync(marker)) {
-    const changed: string[] = [];
-    for (const [path, want] of Object.entries(record.source)) {
-      const file = join(paths.old, ...path.split('/'));
-      if (!existsSync(file) || statSync(file).size !== want.bytes || sha256File(file) !== want.sha256) changed.push(path);
-    }
-    for (const path of dataFilesUnder(paths.old)) {
-      if (record.source[path] === undefined) changed.push(path);
-    }
-    if (changed.length > 0) return { result: 'old-changed-kept', changed };
-    writeDurable(marker, 'geprüft gleich; wird entfernt\n');
-  }
+  if (!existsSync(marker)) writeDurable(marker, 'geprüft gleich; wird entfernt\n');
   hook('old-removing');
 
   // Zuerst alle Datendateien außer der Marke (damit ein Abbruch mittendrin wiederaufnehmbar bleibt), dann die Marke, dann der

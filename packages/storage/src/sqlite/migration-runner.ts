@@ -1,13 +1,14 @@
 /**
- * Migrationen je Richtung transaktional ausführen; geänderte Prüfsummen bereits gelaufener
- * Vorwärtsdateien ablehnen.
- * Vorher mit VACUUM INTO sichern: Einfaches Kopieren kann WAL-Inhalte verlieren,
- * Rückwärtsmigrationen können Nutzdaten entfernen.
+ * Migrationen ausführen; geänderte Prüfsummen bereits gelaufener Vorwärtsdateien ablehnen.
+ *
+ * Vorwärts gilt ganz oder gar nicht (REQ-072): alleiniger Zugriff, geprüfte Kopie (`upgrade-copy.ts`), dann alle Schritte
+ * samt Endprüfung in **einer** Transaktion. Bis zum COMMIT steht das Neue nur im WAL. Fehler, Absturz und Stromausfall
+ * lassen deshalb den alten Stand zurück, ohne dass eine Datei getauscht werden muss.
  */
 
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 import type {
   AppliedMigration,
@@ -19,14 +20,18 @@ import type {
 import {
   errorCodeOf,
   isBusyResultCode,
+  isDiskFull,
   migrationFailure,
   migrationFailureReason,
   sqliteResultCodeOf,
 } from '../migration.ts';
 import type { Timestamp } from '@takt/domain';
 
-import { integer, secureDatabaseFiles, text, type SqlConnection } from './database.ts';
+import { sleepSync } from '../folder/durable-file.ts';
+import { integer, text, type SqlConnection } from './database.ts';
+import type { DatabaseKey } from './driver.ts';
 import { completeTagColorMigration } from './tag-color-migration.ts';
+import { ensureVerifiedCopy, freeBytesIn } from './upgrade-copy.ts';
 
 /** Tabelle des Läufers. Sie ist nicht Teil einer Migration — sie trägt sie. */
 const SCHEMA_MIGRATION = `
@@ -137,7 +142,27 @@ export interface MigrationRunnerOptions {
   readonly now: () => Timestamp;
   /** Ort der Sicherungskopien. Ohne Angabe neben der Datenbankdatei. */
   readonly backupDirectory?: string;
+  /** Datenschlüssel des Bestands; ohne ihn ließe sich die Kopie nicht öffnen und prüfen. */
+  readonly encryption?: DatabaseKey | null;
+  /** Nur für Tests: freier Platz im Ordner der Kopie. */
+  readonly freeBytes?: (directory: string) => number | null;
+  /** Nur für Tests: wird an jeder Stelle des Ablaufs gerufen, damit sie dort abbrechen können. */
+  readonly onUpgradePoint?: (point: UpgradePoint) => void;
 }
+
+/** Die Stellen eines Upgrades in ihrer Reihenfolge; `step-<n>` folgt auf jeden einzelnen Schritt. */
+export type UpgradePoint =
+  | 'copy-written'
+  | 'copy-verified'
+  | 'copy-ready'
+  | 'transaction-open'
+  | `step-${number}`
+  | 'result-verified'
+  | 'committed';
+
+/** So lange wartet ein Upgrade auf eine zweite Verbindung, etwa auf eine Fassung, die sich gerade beendet. */
+const EXCLUSIVE_ACCESS_TRIES = 10;
+const EXCLUSIVE_ACCESS_PAUSE_MS = 300;
 
 /**
  * Die Meldung eines Wurfs, ohne über seine Gestalt zu raten.
@@ -162,7 +187,9 @@ function classify(
 ): MigrationFailureReason {
   const sqlite = sqliteResultCodeOf(error);
   if (isBusyResultCode(sqlite)) return { kind: 'database_busy', sqlite };
-  return fallback(errorCodeOf(error), sqlite);
+  const code = errorCodeOf(error);
+  if (isDiskFull(code, sqlite)) return { kind: 'disk_full', code, sqlite };
+  return fallback(code, sqlite);
 }
 
 /**
@@ -244,7 +271,7 @@ export function createMigrationRunner(
   };
 
   /**
-   * Eine Migration in **einer** Transaktion.
+   * Ein Rückwärtsschritt in **einer** Transaktion. Vorwärts: siehe `applyAllUp`.
    *
    * `PRAGMA foreign_keys` wirkt nicht innerhalb einer offenen Transaktion und
    * wird deshalb davor gesetzt — genau so, wie die Kopfkommentare der
@@ -282,25 +309,16 @@ export function createMigrationRunner(
    * zurück. Eine Migration, die mittendrin wirft, hinterließe sonst eine
    * Verbindung mit einer Einstellung, die niemand mehr gesetzt hat.
    */
-  const applyOne = (migration: Migration, direction: 'up' | 'down', now: Timestamp): void => {
-    const sql = direction === 'up' ? migration.up : migration.down;
+  const applyDown = (migration: Migration): void => {
+    const sql = migration.down;
     const withoutForeignKeys = FOREIGN_KEYS_OFF.test(sql);
 
     conn.exec(withoutForeignKeys ? 'PRAGMA foreign_keys = OFF;' : 'PRAGMA foreign_keys = ON;');
     conn.exec('BEGIN IMMEDIATE;');
     try {
       conn.exec(sql);
-      if (direction === 'up') DATA_STEPS[migration.version]?.(conn);
-      assertNoDanglingReferences(conn, migration, direction);
-      if (direction === 'up') {
-        conn
-          .prepare(
-            'INSERT INTO schema_migration (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)',
-          )
-          .run(migration.version, migration.name, migration.checksum, now);
-      } else {
-        conn.prepare('DELETE FROM schema_migration WHERE version = ?').run(migration.version);
-      }
+      assertNoDanglingReferences(conn, migration, 'down');
+      conn.prepare('DELETE FROM schema_migration WHERE version = ?').run(migration.version);
       conn.exec('COMMIT;');
     } catch (error) {
       try {
@@ -339,6 +357,94 @@ export function createMigrationRunner(
        */
       conn.exec('PRAGMA legacy_alter_table = OFF;');
     }
+  };
+
+  /**
+   * Alle ausstehenden Schritte in **einer** Transaktion. Die Fremdschlüsselprüfung ruht dabei für alle: Der Schalter
+   * wirkt nicht innerhalb einer Transaktion, und einzelne Schritte bauen Tabellen mit Kindern um. Die Gegenprobe läuft
+   * trotzdem nach jedem Schritt.
+   */
+  const applyAllUp = (pending: readonly Migration[], versionBeforeCopy: number): void => {
+    let runningVersion = pending[0]?.version ?? 0;
+    conn.exec('PRAGMA foreign_keys = OFF;');
+    try {
+      conn.exec('BEGIN IMMEDIATE;');
+      // Hat seit der Kopie jemand geschrieben, fehlte das in der Kopie.
+      if (dataVersion() !== versionBeforeCopy) {
+        throw migrationFailure({ kind: 'database_busy', sqlite: null }, 'Der Bestand wurde gerade von anderer Seite geändert.');
+      }
+      reached('transaction-open');
+      for (const migration of pending) {
+        runningVersion = migration.version;
+        conn.exec(migration.up);
+        DATA_STEPS[migration.version]?.(conn);
+        assertNoDanglingReferences(conn, migration, 'up');
+        conn
+          .prepare('INSERT INTO schema_migration (version, name, checksum, applied_at) VALUES (?, ?, ?, ?)')
+          .run(migration.version, migration.name, migration.checksum, options.now());
+        reached(`step-${migration.version}`);
+      }
+      assertUpgradeResult();
+      reached('result-verified');
+      conn.exec('COMMIT;');
+    } catch (error) {
+      try {
+        conn.exec('ROLLBACK;');
+      } catch {
+        /* Die Transaktion war nicht offen oder ist bereits beendet. */
+      }
+      throw failWith(error, (code, sqlite) => ({
+        kind: 'migration_failed',
+        version: runningVersion,
+        direction: 'up',
+        code,
+        sqlite,
+      }));
+    } finally {
+      // Beides sind Einstellungen der Verbindung; ROLLBACK nimmt sie nicht zurück.
+      conn.exec('PRAGMA foreign_keys = ON;');
+      conn.exec('PRAGMA legacy_alter_table = OFF;');
+    }
+    reached('committed');
+  };
+
+  const reached = (point: UpgradePoint): void => options.onUpgradePoint?.(point);
+
+  /** Liest den ganzen Bestand und schreibt nichts. */
+  const isIntact = (): boolean => {
+    const row = conn.prepare('PRAGMA integrity_check').get();
+    return row !== undefined && text(row, 'integrity_check') === 'ok';
+  };
+
+  /** Prüfung des neuen Stands, bevor er gilt (F4). Die Fremdschlüssel hat jeder Schritt schon geprüft. */
+  const assertUpgradeResult = (): void => {
+    const state = currentState();
+    if (state.kind !== 'current') throw new Error(`Nach dem Upgrade ist der Stand nicht der erwartete (${state.kind}).`);
+    if (!isIntact()) throw new Error('Der Bestand besteht nach dem Upgrade seine Prüfung nicht.');
+  };
+
+  /** Ändert sich, sobald eine **andere** Verbindung etwas festschreibt. */
+  const dataVersion = (): number => {
+    const row = conn.prepare('PRAGMA data_version').get();
+    return row === undefined ? 0 : integer(row, 'data_version');
+  };
+
+  /**
+   * Stellt sicher, dass niemand sonst den Bestand offen hat, etwa eine noch laufende ältere Fassung. Sie arbeitete sonst
+   * auf einem Schema weiter, das sie nicht kennt. SQLite verlässt den WAL-Betrieb nur bei alleinigem Zugriff und meldet
+   * sonst „belegt"; am Inhalt ändert der Wechsel nichts.
+   */
+  const requireExclusiveAccess = (): void => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        conn.exec('PRAGMA journal_mode = DELETE;');
+        break;
+      } catch (error) {
+        if (!isBusyResultCode(sqliteResultCodeOf(error)) || attempt === EXCLUSIVE_ACCESS_TRIES) throw error;
+        sleepSync(EXCLUSIVE_ACCESS_PAUSE_MS);
+      }
+    }
+    conn.exec('PRAGMA journal_mode = WAL;');
   };
 
   /**
@@ -393,31 +499,30 @@ export function createMigrationRunner(
         return { from, to: from, backup: null };
       }
 
-      // Die Sicherungskopie ist der eigentliche Rückweg (siehe Kopf). Scheitert
-      // sie, wird **nicht** migriert — und der Grund dafür ist ein anderer als
-      // der einer gescheiterten Migration: Hier ist der Bestand unversehrt und
-      // ungeändert, dort steht eine zurückgenommene Transaktion dahinter.
-      let backup: string | null;
-      try {
-        backup = createBackup(conn, options, from);
-      } catch (error) {
-        throw failWith(error, (code, sqlite) => ({ kind: 'backup_failed', from, code, sqlite }));
-      }
-
-      for (const migration of pending) {
+      // Stand 0 ist eine leere Datei, und im Arbeitsspeicher gibt es keine: beides hat nichts, was zu sichern wäre.
+      let backup: string | null = null;
+      let versionBeforeCopy = dataVersion();
+      if (options.databasePath !== null && from > 0) {
         try {
-          applyOne(migration, 'up', options.now());
+          // Vor dem ersten Schreiben: requireExclusiveAccess schreibt die erste Seite neu, ein beschädigter Bestand bleibt unberührt.
+          if (!isIntact()) throw Object.assign(new Error('Der Bestand besteht seine Prüfung nicht.'), { code: 'SQLITE_CORRUPT' });
+          requireExclusiveAccess();
+          versionBeforeCopy = dataVersion();
+          backup = ensureVerifiedCopy(conn, {
+            databasePath: options.databasePath,
+            directory: options.backupDirectory ?? dirname(options.databasePath),
+            encryption: options.encryption ?? null,
+            fromVersion: from,
+            now: options.now(),
+            freeBytes: options.freeBytes ?? freeBytesIn,
+            hook: reached,
+          });
         } catch (error) {
-          throw failWith(error, (code, sqlite) => ({
-            kind: 'migration_failed',
-            version: migration.version,
-            direction: 'up',
-            code,
-            sqlite,
-          }));
+          throw failWith(error, (code, sqlite) => ({ kind: 'backup_failed', from, code, sqlite }));
         }
       }
 
+      applyAllUp(pending, versionBeforeCopy);
       return { from, to: highestKnown(), backup };
     },
 
@@ -435,7 +540,7 @@ export function createMigrationRunner(
           );
         }
         try {
-          applyOne(migration, 'down', options.now());
+          applyDown(migration);
         } catch (error) {
           throw failWith(error, (code, sqlite) => ({
             kind: 'migration_failed',
@@ -476,66 +581,4 @@ function assertNoDanglingReferences(
       `Migration ${migration.version} (${direction}) hinterlässt ${violations} Verweis(e) ins Leere. Es wird nichts festgeschrieben.`,
     );
   }
-}
-
-/**
- * Sicherungskopie vor dem Migrieren.
- *
- * Ohne Dateipfad — also im Arbeitsspeicher — gibt es nichts zu sichern; das
- * ist der Prüfpfad, und dort ist `null` die richtige Antwort.
- */
-function createBackup(
-  conn: SqlConnection,
-  options: MigrationRunnerOptions,
-  fromVersion: number,
-): string | null {
-  if (options.databasePath === null) return null;
-
-  // Ein Bestand auf Fassung 0 ist eine leere Datei. Eine Sicherungskopie davon
-  // sichert nichts und legt bei jeder Neuinstallation eine Datei ab, die
-  // niemand je wieder ansieht.
-  if (fromVersion === 0) return null;
-
-  const directory = options.backupDirectory ?? dirnameOf(options.databasePath);
-  if (!existsSync(directory)) return null;
-
-  const stamp = options.now().replace(/[:-]/g, '').replace('T', '-').replace('Z', '');
-  const base = baseNameOf(options.databasePath).replace(/\.db$/i, '');
-
-  // `VACUUM INTO` weigert sich, eine vorhandene Datei zu überschreiben — und
-  // das ist richtig: Die vorhandene Datei könnte die einzige Sicherung eines
-  // früheren Laufs sein. Der Zeitstempel ist sekundengenau, zwei Migrationen
-  // in derselben Sekunde sind also möglich. Statt zu überschreiben oder
-  // abzubrechen, bekommt die zweite einen Zähler.
-  let target = join(directory, `${base}-vor-migration-${fromVersion}-${stamp}.db`);
-  let counter = 2;
-  while (existsSync(target)) {
-    target = join(directory, `${base}-vor-migration-${fromVersion}-${stamp}-${counter}.db`);
-    counter += 1;
-  }
-
-  // `VACUUM INTO` schreibt einen in sich stimmigen Bestand, auch wenn das
-  // WAL-Journal gerade Inhalt hat — anders als ein `copyFile`, das eine
-  // Sicherung ohne die zuletzt geschriebenen Buchungen ergäbe. Der Zielpfad ist
-  // kein Wert aus einer Anfrage, sondern aus dem Anwendungsdatenverzeichnis
-  // (B-1.6).
-  conn.prepare('VACUUM INTO ?').run(target);
-
-  // Die Sicherung ist eine vollständige zweite Kundendatenbank und erbt sonst
-  // den weiten Vorgabemodus von SQLite (B-7.2, S-03 aus T-023). Sie liegt zwar
-  // im Anwendungsdatenverzeichnis mit `0700`, aber genau diese Datei ist die,
-  // die jemand herauskopiert — sie heißt „vor-migration" und sieht aus wie
-  // etwas, das man aufhebt.
-  secureDatabaseFiles(target);
-  return target;
-}
-
-function baseNameOf(path: string): string {
-  const index = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
-  return index < 0 ? path : path.slice(index + 1);
-}
-
-function dirnameOf(path: string): string {
-  const index = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
-  return index <= 0 ? '.' : path.slice(0, index);
 }

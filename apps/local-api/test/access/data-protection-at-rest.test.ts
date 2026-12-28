@@ -369,6 +369,52 @@ describe('Start: Schlüssel, Ordnerwechsel, Passwort (prepareEncryptedData)', ()
     expect(last.ok).toBe(true);
   });
 
+  it('REQ-072: Besteht die erneute Übernahme ihre Prüfung nicht, endet der Start mit Meldung; der nächste übernimmt alles', async () => {
+    const { DatabaseSync } = await import('node:sqlite');
+    const old = join(root, 'Takt');
+    mkdirSync(old, { recursive: true });
+    const inOld = (sql: string): void => {
+      const plain = new DatabaseSync(join(old, 'takt.db'));
+      plain.exec(sql);
+      plain.close();
+    };
+    inOld("CREATE TABLE t(x TEXT); INSERT INTO t VALUES('alt');");
+    const dk = randomBytes(32);
+    const start = (keysFileText: string | null, hook?: (point: string) => void) =>
+      prepareEncryptedData({
+        dataDir: dataDir(),
+        key: { mode: 'data-key', dataKey: dk, keysFileText },
+        legacyDir: legacyDir(),
+        ensureDir,
+        deferOldRemoval: true,
+        ...(hook === undefined ? {} : { hook }),
+      });
+    const count = (): unknown => {
+      const db = openRawDatabase(join(dataDir(), 'takt.db'), { key: dk });
+      try {
+        return db.prepare('SELECT count(*) AS n FROM t').get();
+      } finally {
+        db.close();
+      }
+    };
+    expect((await start(KEYS_TEXT)).ok).toBe(true);
+    inOld("INSERT INTO t VALUES('nachtrag');");
+    const before = readFileSync(join(old, 'takt.db'));
+
+    // Beide Umbenennungen für takt.db und migration.json sind geschehen: Der Ersatz liegt am Platz und wird beschädigt.
+    let moves = 0;
+    const failed = await start(null, (point) => {
+      if (point === 'replace-moved' && ++moves === 4) writeFileSync(join(dataDir(), 'takt.db'), randomBytes(8192));
+    });
+    expect(failed).toMatchObject({ ok: false, reason: 'migration_rolled_back' });
+    expect(!failed.ok && failed.sentence).toMatch(/„Takt“ ist unverändert.*vorherige Fassung weiter.*nächste Start/);
+    expect(count()).toEqual({ n: 1 });
+    expect(readFileSync(join(old, 'takt.db')).equals(before)).toBe(true);
+
+    expect((await start(null)).ok).toBe(true);
+    expect(count()).toEqual({ n: 2 });
+  });
+
   it('REQ-028: ohne alten Ordner gibt es nichts abzuschließen, und der Datenordner bekommt dadurch nichts dazu', async () => {
     const dk = randomBytes(32);
     const result = await prepareEncryptedData({
