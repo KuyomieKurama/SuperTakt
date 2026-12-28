@@ -66,7 +66,7 @@ describe('completion and undo (W2, W4–W6)', () => {
   it('removes an unchanged next todo and restores the rule; a changed next todo remains', async () => {
     const id = await create({ dueDate: '2026-03-31', recurrence: monthly });
     const before = (await detail(id)).recurrence;
-    const next = (await done(id)).data.nextTodo.id;
+    await done(id);
     const reopened = await reopen(id);
     expect(reopened.status, JSON.stringify(reopened)).toBe(200);
     expect(reopened.data).toMatchObject({ nextTodo: null, nextTodoOutcome: 'removed' });
