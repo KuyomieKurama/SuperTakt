@@ -18,7 +18,7 @@
  * ist der SHA-256 darüber; jede Abweichung wäre eine andere Prüfsumme und damit
  * ein Bestand, den die gebündelte Fassung nicht mehr annimmt.
  *
- * 76 Datei(en).
+ * 78 Datei(en).
  */
 
 export const EMBEDDED_MIGRATION_FILES: Readonly<Record<string, string>> = Object.freeze({
@@ -98,4 +98,6 @@ export const EMBEDDED_MIGRATION_FILES: Readonly<Record<string, string>> = Object
   "0037_collapsed_board_columns.up.sql": "-- Takt — Migration 0037 \"collapsed_board_columns\", Vorwärtsrichtung\n-- Deckt: A-27.16 (REQ-062, K2)\n--\n-- Die Kennungen der eingeklappten Kanban-Spalten als JSON-Feld. Eine Ansichtseinstellung wie Dichte und\n-- Bewegung, deshalb in derselben Zeile (E-011): Sie übersteht Neustart und Datenarchiv. Eine Spalte, die\n-- nicht genannt ist, steht ausgeklappt da; neue Spalten starten damit ausgeklappt. Eine Kennung, deren\n-- Spalte es nicht mehr gibt, bleibt wirkungslos.\n\nALTER TABLE app_setting ADD COLUMN collapsed_column_ids TEXT NOT NULL DEFAULT '[]'\n  CHECK (json_valid(collapsed_column_ids) AND json_type(collapsed_column_ids) = 'array');\n",
   "0038_kanban_column_width.down.sql": "-- Takt — Migration 0038 \"kanban_column_width\", Rückwärtsrichtung\n--\n-- Benannter Verlust: Die gewählte Spaltenbreite. Alle Kanban-Spalten stehen wieder in der normalen Breite da.\n\nALTER TABLE app_setting DROP COLUMN kanban_column_width;\n",
   "0038_kanban_column_width.up.sql": "-- Takt — Migration 0038 \"kanban_column_width\", Vorwärtsrichtung\n-- Deckt: A-27.18 (REQ-069)\n--\n-- Eine Breite für alle Kanban-Spalten. 'normal' ist die Breite, die jeder Bestand bisher hatte.\n\nALTER TABLE app_setting ADD COLUMN kanban_column_width TEXT NOT NULL DEFAULT 'normal'\n  CHECK (kanban_column_width IN ('narrow', 'normal', 'wide'));\n",
+  "0039_todo_checklist.down.sql": "-- Takt — Migration 0039 \"todo_checklist\", Rückwärtsrichtung\n--\n-- Benannter Verlust: alle Checklistenpunkte. Todos, Zeiten und Vermerke bleiben unberührt.\n\nDROP TABLE todo_checklist_item;\n",
+  "0039_todo_checklist.up.sql": "-- Takt — Migration 0039 \"todo_checklist\", Vorwärtsrichtung\n-- Deckt: A-2.7 (REQ-071)\n--\n-- Punkte gehen mit ihrem Todo. Bestehende Todos haben keine Zeile und damit keine Checkliste.\n\nCREATE TABLE todo_checklist_item (\n  id       TEXT    NOT NULL PRIMARY KEY,\n  todo_id  TEXT    NOT NULL REFERENCES todo (id) ON DELETE CASCADE,\n  text     TEXT    NOT NULL CHECK (typeof(text) = 'text' AND length(trim(text)) > 0 AND length(text) <= 500),\n  done     INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),\n  position INTEGER NOT NULL CHECK (typeof(position) = 'integer' AND position >= 0)\n);\n\nCREATE INDEX ix_todo_checklist_item_todo ON todo_checklist_item (todo_id, position, id);\n",
 });

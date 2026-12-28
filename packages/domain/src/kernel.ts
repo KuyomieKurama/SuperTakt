@@ -7,6 +7,7 @@ declare const brand: unique symbol;
 export type Branded<T extends string> = string & { readonly [brand]: T };
 
 export type TodoId = Branded<'TodoId'>;
+export type ChecklistItemId = Branded<'ChecklistItemId'>;
 export type TagId = Branded<'TagId'>;
 export type TagFolderId = Branded<'TagFolderId'>;
 export type StatusId = Branded<'StatusId'>;

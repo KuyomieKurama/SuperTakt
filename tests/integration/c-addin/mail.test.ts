@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveMail } from '../../../apps/outlook-addin/src/office/save-mail.ts';
 import { getTodo, getTodoNote } from '../../../apps/web/src/features/todos/api.ts';
 import { addinClient, FORM, INVENTED_MAIL, issueToken } from '../support/addin.ts';
+import { call } from '../support/http.ts';
 import { startIntegrationService, type IntegrationService } from '../support/service.ts';
 import { connectWebClient } from '../support/web.ts';
 
@@ -68,6 +69,46 @@ describe('e-mail to todo', () => {
     ]);
     connectWebClient(service);
     expect((await getTodo(todoId)).mails).toHaveLength(2);
+  });
+
+  it('no add-in answer carries checklist items or their numbers (A-2.7, REQ-071)', async () => {
+    const ITEM = 'PUNKT-NUR-INTERN';
+    const { todoId } = await created();
+    const token = await issueToken(service);
+    expect((await call(service, 'POST', `/todos/${todoId}/checklist`, { texts: [ITEM] })).status).toBe(201);
+    expect((await call(service, 'GET', `/todos/${todoId}`)).data.checklistProgress).toEqual({ done: 0, total: 1 });
+
+    const mail = {
+      identity: 'erfunden-checkliste', subject: 'Nachfrage', sender: 'erika@example.invalid',
+      receivedAt: null, internetMessageId: null, outlookLink: null, excerpt: null,
+    };
+    const append = { requestId: '00000000-0000-4000-8000-000000000071', callNumber: '1234567', mail, note: '', attachments: null };
+    const answers: [string, string, number, unknown?][] = [
+      ['GET', '/addin/context', 200],
+      ['GET', '/addin/todo-matches?callNumber=1234567', 200],
+      ['POST', `/addin/todos/${todoId}/mails`, 200, append],
+      // The repeated request is answered from the stored receipt.
+      ['POST', `/addin/todos/${todoId}/mails`, 200, append],
+      ['POST', '/addin/todos', 201, { title: 'Weitere erfundene Aufgabe', callNumber: '7654321', tagIds: [], note: '' }],
+    ];
+    for (const [method, path, status, body] of answers) {
+      const answer = await call(service, method, path, body, token);
+      expect(answer.status, `${method} ${path}`).toBe(status);
+      const text = JSON.stringify(answer.data);
+      expect(text, `${method} ${path}`).not.toContain(ITEM);
+      expect(text.toLowerCase(), `${method} ${path}`).not.toContain('checklist');
+    }
+    expect(JSON.stringify(service.rows('SELECT response FROM addin_mail_receipt'))).not.toContain('hecklist');
+
+    for (const [method, path, body] of [
+      ['GET', `/todos/${todoId}/checklist`],
+      ['POST', `/todos/${todoId}/checklist`, { texts: ['Verwehrt'] }],
+      ['PUT', `/todos/${todoId}/checklist/order`, { itemIds: [] }],
+      ['POST', `/todos/${todoId}/checklist/restore`, { text: 'Verwehrt', done: false, position: 0 }],
+    ] as [string, string, unknown?][]) {
+      expect((await call(service, method, path, body, token)).status, `${method} ${path}`).toBe(401);
+    }
+    expect(service.rows('SELECT text FROM todo_checklist_item')).toEqual([{ text: ITEM }]);
   });
 
   it('an unknown target todo arrives as not found and stores nothing', async () => {

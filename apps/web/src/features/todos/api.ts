@@ -251,6 +251,67 @@ export function clearTodoDone(id: Id): Promise<TodoDoneResult> {
   return request<TodoDoneResult>(`/todos/${encodeURIComponent(id)}/done`, { method: "DELETE" });
 }
 
+/* Checkliste (A-2.7, REQ-071). Sie bleibt wie der Vermerk in der Anwendung. */
+
+/** Text, Zustand und Platz; genug, um einen gelöschten Punkt zurückzuholen. */
+export interface ChecklistItemContent {
+  readonly text: ForeignText;
+  readonly done: boolean;
+  /** Platz in der Liste, ab 0. */
+  readonly position: number;
+}
+
+export interface ChecklistItem extends ChecklistItemContent {
+  readonly id: Id;
+}
+
+export function listTodoChecklist(todoId: Id): Promise<{ items: readonly ChecklistItem[] }> {
+  return request<{ items: readonly ChecklistItem[] }>(`/todos/${encodeURIComponent(todoId)}/checklist`);
+}
+
+/** Legt alle Texte in einem Vorgang am Ende an und antwortet nur mit den neuen Punkten. */
+export function addTodoChecklistItems(todoId: Id, texts: readonly DraftText[]): Promise<{ items: readonly ChecklistItem[] }> {
+  return request<{ items: readonly ChecklistItem[] }>(`/todos/${encodeURIComponent(todoId)}/checklist`, {
+    method: "POST",
+    body: { texts },
+  });
+}
+
+export function updateTodoChecklistItem(
+  todoId: Id,
+  itemId: Id,
+  change: { readonly text?: DraftText; readonly done?: boolean },
+): Promise<ChecklistItem> {
+  return request<ChecklistItem>(
+    `/todos/${encodeURIComponent(todoId)}/checklist/${encodeURIComponent(itemId)}`,
+    { method: "PATCH", body: change },
+  );
+}
+
+/** `itemIds` nennt alle Punkte genau einmal; sonst antwortet der Dienst mit `conflict`. */
+export function reorderTodoChecklist(todoId: Id, itemIds: readonly Id[]): Promise<{ items: readonly ChecklistItem[] }> {
+  return request<{ items: readonly ChecklistItem[] }>(`/todos/${encodeURIComponent(todoId)}/checklist/order`, {
+    method: "PUT",
+    body: { itemIds },
+  });
+}
+
+/** Die Antwort ist der gelöschte Punkt; `restoreTodoChecklistItem` nimmt sie unverändert entgegen. */
+export function removeTodoChecklistItem(todoId: Id, itemId: Id): Promise<ChecklistItemContent> {
+  return request<ChecklistItemContent>(
+    `/todos/${encodeURIComponent(todoId)}/checklist/${encodeURIComponent(itemId)}`,
+    { method: "DELETE" },
+  );
+}
+
+/** Der zurückgeholte Punkt hat eine neue Kennung. */
+export function restoreTodoChecklistItem(todoId: Id, content: ChecklistItemContent): Promise<ChecklistItem> {
+  return request<ChecklistItem>(`/todos/${encodeURIComponent(todoId)}/checklist/restore`, {
+    method: "POST",
+    body: content,
+  });
+}
+
 /* Ablage auf eine Kanban-Spalte (REQ-038) */
 
 /** Antwort von `POST /todos/{id}/drop`; `changed: false` heißt: Es war nichts zu tun. */

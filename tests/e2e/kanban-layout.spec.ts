@@ -29,6 +29,7 @@ test('Kanban keeps filters together and gives a single column readable space; ma
     else if (path === '/pools') data = [column];
     else if (path === '/board') data = { generatedAt: '2026-09-16T08:00:00Z', appearances: [], columns: [{ column, todos: [todo], total: 30, nextCursor: 'more' }] };
     else if (path === '/todos/task/attachments') data = { items: [] };
+    else if (path === '/todos/task/checklist') data = { items: [] };
     else if (path === '/time-entries') data = { items: [], total: 0, nextCursor: null };
     else if (path === '/todos/task') data = { todo, totalSeconds: 0, openSeconds: 0 };
     else if (path === '/todos/task/note') data = { todoId: 'task', text: '', updatedAt: todo.updatedAt };

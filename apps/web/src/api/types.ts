@@ -17,7 +17,7 @@
  * die Oberfläche erzeugt keine davon selbst.
  */
 
-import type { PoolMovement, PoolDropCompletion, PriorityColor, DesignTheme, Density, ExportStatus, TodoMatchOrigin, UiLanguage } from "@takt/domain";
+import type { ChecklistProgress, PoolMovement, PoolDropCompletion, PriorityColor, DesignTheme, Density, ExportStatus, TodoMatchOrigin, UiLanguage } from "@takt/domain";
 import type {
   PoolCompletionFilter,
   PoolExportFilter,
@@ -317,6 +317,8 @@ export interface Todo {
   readonly dueDate: CalendarDay | null;
   readonly createdAt: Timestamp;
   readonly updatedAt: Timestamp;
+  /** Only lists and the board carry these numbers (A-2.7); without them no progress is shown. */
+  readonly checklistProgress?: ChecklistProgress;
 }
 
 /* Status eines Todos (A-5.4, E-023, E-054)                              */

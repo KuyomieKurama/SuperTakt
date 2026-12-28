@@ -12,6 +12,7 @@ export * from './due-date.ts';
 export * from './attachment.ts';
 export * from './email-attachment.ts';
 export * from './text-length.ts';
+export * from './checklist.ts';
 export * from './enumeration.ts';
 export * from './tag.ts';
 export * from './pool.ts';

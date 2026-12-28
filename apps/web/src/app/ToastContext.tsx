@@ -55,6 +55,8 @@ export interface ToastInput {
    * (reordering, welle-18-fluss.md 3.3) never stack.
    */
   readonly replaceKey?: string;
+  /** Only for the close button, not when the action, the timer or `replaceKey` removes the message. */
+  readonly onClose?: () => void;
 }
 
 interface Toast extends ToastInput {
@@ -297,7 +299,15 @@ function ToastItem({
           </div>
         )}
       </div>
-      <IconButton label={labels().dismissMessage} icon="x" size="sm" onClick={() => onDismiss(id)} />
+      <IconButton
+        label={labels().dismissMessage}
+        icon="x"
+        size="sm"
+        onClick={() => {
+          toast.onClose?.();
+          onDismiss(id);
+        }}
+      />
     </li>
   );
 }

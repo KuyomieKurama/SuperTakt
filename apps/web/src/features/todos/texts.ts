@@ -304,6 +304,64 @@ const de = {
   deleteBookingTitle: "Buchung löschen?",
   deleteBookingLead: (duration: string, day: string) => `${duration} vom ${day} werden entfernt.`,
   deleteBookingConsequence: "Die Tagesgruppe dieses Todos wird dadurch kleiner, und der gerundete Exportwert ändert sich mit.",
+
+  // Checkliste (A-2.7)
+  checklist: "Checkliste",
+  checklistStays: "Bleibt in SuperTakt",
+  checklistCount: (done: number, total: number) => `${String(done)} von ${String(total)} abgehakt`,
+  checklistProgress: (done: number, total: number) => `${String(done)} von ${String(total)}`,
+  checklistProgressName: (done: number, total: number) => {
+    if (done < total) return `Checkliste: ${String(done)} von ${String(total)} Punkten abgehakt`;
+    return total === 1 ? "Checkliste: der Punkt ist abgehakt" : `Checkliste: alle ${String(total)} Punkte abgehakt`;
+  },
+  checklistAdd: "Punkt hinzufügen",
+  checklistPlaceholder: "Punkt hinzufügen …",
+  checklistNewItem: "Neuer Punkt",
+  checklistAddKeys: "Enter legt an.",
+  checklistItems: "Checklistenpunkte",
+  checklistRename: (name: string) => `${name} umbenennen`,
+  checklistActions: (name: string) => `Aktionen für ${name}`,
+  checklistItemText: "Text des Punkts",
+  checklistMenu: { rename: "Umbenennen", up: "Nach oben", down: "Nach unten", top: "An den Anfang", bottom: "Ans Ende" },
+  checklistDeleteKey: "Entf",
+  checklistAtTop: "Steht schon oben.",
+  checklistAtBottom: "Steht schon unten.",
+  checklistTextMissing: "Text eingeben.",
+  checklistRenameMissing: "Ein Punkt braucht Text. Zum Entfernen „Löschen“ verwenden.",
+  checklistForbiddenCharacter: "Steuerzeichen und Richtungszeichen sind in einem Punkt nicht erlaubt.",
+  checklistAddFailed: "Der Punkt wurde nicht gespeichert.",
+  checklistAddManyFailed: "Die Punkte wurden nicht gespeichert.",
+  checklistRenameFailed: "Die Änderung wurde nicht gespeichert.",
+  checklistRowError: {
+    checkFailed: "Nicht gespeichert. Der Punkt ist wieder offen.",
+    uncheckFailed: "Nicht gespeichert. Der Punkt ist wieder abgehakt.",
+  },
+  checklistDeleteFailed: "Der Punkt wurde nicht gelöscht",
+  checklistMoveFailed: "Die Reihenfolge wurde nicht gespeichert",
+  checklistMoveSavedLater: "Die Reihenfolge wurde doch gespeichert",
+  checklistDeleted: (name: string) => `${name} gelöscht.`,
+  checklistMoreDeleted: (count: number) =>
+    count === 1
+      ? "Noch ein weiterer gelöschter Punkt lässt sich zurückholen."
+      : `Noch ${String(count)} weitere gelöschte Punkte lassen sich zurückholen.`,
+  checklistUndoKeys: "Auch mit Strg+Z.",
+  checklistAdded: (name: string) => `${name} hinzugefügt.`,
+  checklistAddedMany: (count: number) => `${String(count)} Punkte hinzugefügt.`,
+  checklistMoved: (name: string, position: number, total: number) =>
+    `${name} steht jetzt an Position ${String(position)} von ${String(total)}.`,
+  checklistRestored: (name: string) => `${name} ist wieder da.`,
+  checklistRestoreGone: (name: string) => `${name} lässt sich nicht mehr zurückholen`,
+  checklistTodoGone: "Das Todo wurde inzwischen gelöscht.",
+  checklistPasteLabel: "Ein Punkt je Zeile",
+  checklistPasteAdd: (count: number) => (count === 1 ? "1 Punkt hinzufügen" : `${String(count)} Punkte hinzufügen`),
+  checklistPasteDiscard: "Verwerfen",
+  checklistPasteKeys: "Enter fügt hinzu, Umschalt+Enter macht eine neue Zeile, Esc verwirft.",
+  checklistTooManyLines: (limit: number) => `Höchstens ${String(limit)} Punkte auf einmal. Bitte Zeilen entfernen.`,
+  checklistLineTooLong: (line: number, limit: number) => `Zeile ${String(line)} ist länger als ${String(limit)} Zeichen.`,
+  checklistLineForbidden: (line: number) => `Zeile ${String(line)} enthält Steuerzeichen oder Richtungszeichen.`,
+  checklistCharacters: (count: number, limit: number) => `${String(count)} / ${String(limit)} Zeichen`,
+  checklistLoading: "Checkliste wird geladen",
+  checklistLoadFailed: "Die Checkliste konnte nicht geladen werden",
 };
 
 const en: typeof de = {
@@ -586,6 +644,62 @@ const en: typeof de = {
   deleteBookingTitle: "Delete booking?",
   deleteBookingLead: (duration: string, day: string) => `${duration} of ${day} are removed.`,
   deleteBookingConsequence: "This todo's day group becomes smaller, and the rounded export value changes with it.",
+
+  // Checklist (A-2.7)
+  checklist: "Checklist",
+  checklistStays: "Stays in SuperTakt",
+  checklistCount: (done: number, total: number) => `${String(done)} of ${String(total)} checked`,
+  checklistProgress: (done: number, total: number) => `${String(done)} of ${String(total)}`,
+  checklistProgressName: (done: number, total: number) => {
+    if (done < total) return `Checklist: ${String(done)} of ${String(total)} items checked`;
+    return total === 1 ? "Checklist: the item is checked" : `Checklist: all ${String(total)} items checked`;
+  },
+  checklistAdd: "Add item",
+  checklistPlaceholder: "Add item …",
+  checklistNewItem: "New item",
+  checklistAddKeys: "Enter adds the item.",
+  checklistItems: "Checklist items",
+  checklistRename: (name: string) => `Rename ${name}`,
+  checklistActions: (name: string) => `Actions for ${name}`,
+  checklistItemText: "Item text",
+  checklistMenu: { rename: "Rename", up: "Move up", down: "Move down", top: "Move to top", bottom: "Move to bottom" },
+  checklistDeleteKey: "Del",
+  checklistAtTop: "Already at the top.",
+  checklistAtBottom: "Already at the bottom.",
+  checklistTextMissing: "Enter a text.",
+  checklistRenameMissing: "An item needs a text. Use “Delete” to remove it.",
+  checklistForbiddenCharacter: "Control and direction characters are not allowed in an item.",
+  checklistAddFailed: "The item was not saved.",
+  checklistAddManyFailed: "The items were not saved.",
+  checklistRenameFailed: "The change was not saved.",
+  checklistRowError: {
+    checkFailed: "Not saved. The item is open again.",
+    uncheckFailed: "Not saved. The item is checked again.",
+  },
+  checklistDeleteFailed: "The item was not deleted",
+  checklistMoveFailed: "The order was not saved",
+  checklistMoveSavedLater: "The order was saved after all",
+  checklistDeleted: (name: string) => `${name} deleted.`,
+  checklistMoreDeleted: (count: number) =>
+    count === 1 ? "1 more deleted item can be restored." : `${String(count)} more deleted items can be restored.`,
+  checklistUndoKeys: "Also with Ctrl+Z.",
+  checklistAdded: (name: string) => `${name} added.`,
+  checklistAddedMany: (count: number) => `${String(count)} items added.`,
+  checklistMoved: (name: string, position: number, total: number) =>
+    `${name} is now at position ${String(position)} of ${String(total)}.`,
+  checklistRestored: (name: string) => `${name} is back.`,
+  checklistRestoreGone: (name: string) => `${name} can no longer be brought back`,
+  checklistTodoGone: "The todo has been deleted in the meantime.",
+  checklistPasteLabel: "One item per line",
+  checklistPasteAdd: (count: number) => (count === 1 ? "Add 1 item" : `Add ${String(count)} items`),
+  checklistPasteDiscard: "Discard",
+  checklistPasteKeys: "Enter adds, Shift+Enter starts a new line, Esc discards.",
+  checklistTooManyLines: (limit: number) => `At most ${String(limit)} items at once. Please remove lines.`,
+  checklistLineTooLong: (line: number, limit: number) => `Line ${String(line)} is longer than ${String(limit)} characters.`,
+  checklistLineForbidden: (line: number) => `Line ${String(line)} contains control or direction characters.`,
+  checklistCharacters: (count: number, limit: number) => `${String(count)} / ${String(limit)} characters`,
+  checklistLoading: "Loading checklist",
+  checklistLoadFailed: "The checklist could not be loaded",
 };
 
 export function todoTexts(): typeof de {

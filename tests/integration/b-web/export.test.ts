@@ -12,6 +12,7 @@ import {
 } from '../../../apps/web/src/features/export/api.ts';
 import { updateSettings } from '../../../apps/web/src/features/settings/api.ts';
 import { createTodo } from '../../../apps/web/src/features/todos/api.ts';
+import { call } from '../support/http.ts';
 import { startIntegrationService, type IntegrationService } from '../support/service.ts';
 import { connectWebClient } from '../support/web.ts';
 
@@ -73,6 +74,35 @@ describe('export', () => {
 
     expect(preview.rows).toEqual([{ Leistung: PERFORMANCE }]);
     expect(JSON.stringify(preview)).not.toContain(NOTE);
+  });
+
+  it('never delivers checklist items, whatever source and transformation a template uses (A-2.7, REQ-071)', async () => {
+    const ITEM = 'PUNKT-NUR-INTERN';
+    const todoId = await bookedTodo();
+    const added = await call(service, 'POST', `/todos/${todoId}/checklist`, { texts: [ITEM] });
+    expect(added.status).toBe(201);
+    await updateSettings({ exportDirectory: service.exportDirectory });
+
+    const sources = (await call(service, 'GET', '/export/sources')).data as unknown;
+    const paths = [...new Set(JSON.stringify(sources).match(/(?:todo|group|system)\.[A-Za-z]+/g))];
+    expect(paths).toContain('todo.title');
+    const template = await createExportTemplate('Alle Quellen', {
+      version: 1,
+      fields: paths.flatMap((source) =>
+        (['raw', 'base64'] as const).map((transformation) => ({ name: `${source.replace('.', '_')}-${transformation}`, source, transformation }))),
+    } as Parameters<typeof createExportTemplate>[1]);
+
+    const preview = await previewExport(template.id);
+    expect(JSON.stringify(preview)).toContain(base64('Erfundene Exportaufgabe'));
+    await runExport(template.id);
+    const [name] = await readdir(service.exportDirectory);
+    const content = await readFile(`${service.exportDirectory}/${name}`, 'utf8');
+    expect(content).toContain(base64('Erfundene Exportaufgabe'));
+    for (const output of [JSON.stringify(preview), content]) {
+      expect(output).not.toContain(ITEM);
+      expect(output).not.toContain(base64(ITEM));
+      expect(output.toLowerCase()).not.toContain('checklist');
+    }
   });
 
   it('without an export folder the run arrives as an error and marks nothing', async () => {

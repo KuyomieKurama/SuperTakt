@@ -12,6 +12,7 @@ import { Foreign } from "../../shared/ui/Foreign";
 import { Icon } from "../../shared/ui/Icon";
 import { Menu, type MenuEntry } from "../../shared/ui/Menu";
 import { IconButton } from "../../shared/ui/Primitives";
+import { ChecklistProgress, hasChecklistProgress } from "./ChecklistProgress";
 import { TodoTagsCell, type TodoTagLabel } from "./TodoTagsCell";
 import { todoTexts } from "./texts";
 
@@ -249,9 +250,13 @@ function TodoTableRowView({
         ein Lauf es merkt.
       */}
       <td className="todo-cell--title">
-        <a className="todo-row__title" href={href("todo", todo.id)}>
+        <a
+          className={cx("todo-row__title", hasChecklistProgress(todo.checklistProgress) && "todo-row__title--with-progress")}
+          href={href("todo", todo.id)}
+        >
           <Foreign value={todo.title} />
         </a>
+        <ChecklistProgress progress={todo.checklistProgress} />
       </td>
 
       <td className="todo-cell--status">

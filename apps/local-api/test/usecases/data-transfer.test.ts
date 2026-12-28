@@ -359,7 +359,7 @@ describe('Takt-Datenarchiv (A-20.4 und A-20.5)', () => {
       title: 'Ohne Nachweis', callNumber: null, statusId: null, tagIds: [], note: '', noEvidence: true, now: NOW,
     }, []));
     const archive = await exportDataArchive(context);
-    expect(archive.schemaVersion).toBe(18);
+    expect(archive.schemaVersion).toBe(19);
     expect((await importDataArchive(context, archive)).ok).toBe(true);
     await database.transactions.inTransaction(async unit => expect((await unit.todos.load(todo.id))?.noEvidence).toBe(true));
     const legacy = { ...archive, schemaVersion: 12, data: { ...archive.data, tables: { ...archive.data.tables,
@@ -376,7 +376,7 @@ describe('Takt-Datenarchiv (A-20.4 und A-20.5)', () => {
       await unit.settings.update({ theme: 'dark', designTheme: 'catppuccin-mocha', density: 'compact', motionIntensity: 'expressive', promptOnTimerStop: false, idleDetectionEnabled: false, idleKeepTimerRunning: false, idleThresholdMinutes: 15, now: NOW });
     });
     const archive = await exportDataArchive(context);
-    expect(archive.schemaVersion).toBe(18);
+    expect(archive.schemaVersion).toBe(19);
     await database.transactions.inTransaction(async (unit) => {
       await unit.settings.update({ theme: 'light', designTheme: 'classic', density: 'comfortable', motionIntensity: 'subtle', promptOnTimerStop: true, idleDetectionEnabled: true, idleKeepTimerRunning: true, idleThresholdMinutes: 5, now: NOW });
     });
@@ -386,14 +386,14 @@ describe('Takt-Datenarchiv (A-20.4 und A-20.5)', () => {
     });
   });
 
-  it('A-28.1/A-28.2: eine Fassung-10-Sicherung liest neue Darstellungswerte als Vorgabe; Fassung 18 überlebt abweichende Werte im Rundlauf; Fassung 19 wird abgewiesen (T-397)', async () => {
+  it('A-28.1/A-28.2: eine Fassung-10-Sicherung liest neue Darstellungswerte als Vorgabe; Fassung 19 überlebt abweichende Werte im Rundlauf; Fassung 20 wird abgewiesen (T-397)', async () => {
     const { database, context } = await setup();
     opened = database;
     await database.transactions.inTransaction(async (unit) => {
       await unit.settings.update({ versionCheckEnabled: false, uiLanguage: 'en', motionIntensity: 'expressive', now: NOW });
     });
     const archive = await exportDataArchive(context);
-    expect(archive.schemaVersion).toBe(18);
+    expect(archive.schemaVersion).toBe(19);
     expect(archive.data.tables.app_setting[0]?.['version_check_enabled']).toBe(0);
     expect(archive.data.tables.app_setting[0]?.['ui_language']).toBe('en');
     expect(archive.data.tables.app_setting[0]?.['motion_intensity']).toBe('expressive');
@@ -431,8 +431,8 @@ describe('Takt-Datenarchiv (A-20.4 und A-20.5)', () => {
       expect(await unit.settings.load()).toMatchObject({ versionCheckEnabled: false, uiLanguage: 'en', motionIntensity: 'expressive' });
     });
 
-    // Fassung 19 liegt über der höchsten lesbaren und wird abgewiesen, nicht geraten.
-    const tooNew = { ...archive, schemaVersion: 19 };
+    // Fassung 20 liegt über der höchsten lesbaren und wird abgewiesen, nicht geraten.
+    const tooNew = { ...archive, schemaVersion: 20 };
     expect((await importDataArchive(context, tooNew)).ok).toBe(false);
   });
 
@@ -462,6 +462,54 @@ describe('Takt-Datenarchiv (A-20.4 und A-20.5)', () => {
     };
     expect((await importDataArchive(context, legacy)).ok).toBe(true);
     expect(await collapsed()).toEqual([]);
+  });
+
+  it('A-2.7: die Checkliste überlebt den Rundlauf mit Text, Häkchen und Reihenfolge; eine Fassung-18-Sicherung ergibt Todos ohne Punkte (REQ-071)', async () => {
+    const { database, context } = await setup();
+    opened = database;
+    const todo = await database.transactions.inTransaction((unit) => unit.todos.create({
+      title: 'Mit Checkliste', callNumber: null, statusId: null, tagIds: [], note: '', now: NOW,
+    }, []));
+    const items = () => database.transactions.inTransaction((unit) => unit.checklist.list(todo.id));
+    await database.transactions.inTransaction(async (unit) => {
+      const added = await unit.checklist.append(todo.id, ['Eins', 'Zwei', 'Drei']);
+      if (!added.ok) throw new Error(added.error.message);
+      const [one, two, three] = added.value.map((item) => item.id);
+      await unit.checklist.update(todo.id, two!, { done: true });
+      await unit.checklist.reorder(todo.id, [three!, one!, two!]);
+    });
+    const before = await items();
+    expect(before.map((item) => [item.text, item.done])).toEqual([['Drei', false], ['Eins', false], ['Zwei', true]]);
+
+    const archive = await exportDataArchive(context);
+    await database.transactions.inTransaction(async (unit) => { for (const item of before) await unit.checklist.remove(todo.id, item.id); });
+    expect((await importDataArchive(context, archive)).ok).toBe(true);
+    expect(await items()).toEqual(before);
+
+    const { todo_checklist_item: _omitted, ...tables } = archive.data.tables;
+    expect((await importDataArchive(context, { ...archive, schemaVersion: 18, data: { ...archive.data, tables } })).ok).toBe(true);
+    expect(await items()).toEqual([]);
+    await database.transactions.inTransaction(async (unit) => expect(await unit.todos.load(todo.id)).toEqual(todo));
+
+    // The same archive as version 19 lacks a table and is refused, not guessed.
+    expect((await importDataArchive(context, { ...archive, data: { ...archive.data, tables } })).ok).toBe(false);
+  });
+
+  it('A-2.7: ein Archiv mit ungültigem Punkttext wird abgewiesen und ändert nichts (REQ-071)', async () => {
+    const { database, context } = await setup();
+    opened = database;
+    const todo = await database.transactions.inTransaction((unit) => unit.todos.create({
+      title: 'Mit Checkliste', callNumber: null, statusId: null, tagIds: [], note: '', now: NOW,
+    }, []));
+    await database.transactions.inTransaction((unit) => unit.checklist.append(todo.id, ['Bleibt']));
+    const archive = await exportDataArchive(context);
+    const [row] = archive.data.tables.todo_checklist_item;
+    for (const text of ['', ' Rand ', 'a\u202Eb', 'x'.repeat(501), null]) {
+      const tables = { ...archive.data.tables, todo_checklist_item: [{ ...row!, text }] };
+      expect((await importDataArchive(context, { ...archive, data: { ...archive.data, tables } })).ok, String(text)).toBe(false);
+    }
+    const kept = await database.transactions.inTransaction((unit) => unit.checklist.list(todo.id));
+    expect(kept.map((item) => item.text)).toEqual(['Bleibt']);
   });
 
   it('A-27.18: die Breite der Kanban-Spalten überlebt den Rundlauf; eine Fassung-17-Sicherung ergibt „Normal“ (REQ-069)', async () => {
@@ -738,7 +786,7 @@ describe('A-19.34 — die Bytes der übernommenen Dateien reisen mit dem Archiv 
     });
 
     const archive = await exportDataArchive(context);
-    expect(archive.schemaVersion).toBe(18);
+    expect(archive.schemaVersion).toBe(19);
     expect(archive.data.files).toHaveLength(1);
     expect(archive.data.files[0]?.base64).toBe(bytes.toString('base64'));
     // Die Bytes sind da — die Sicherung meldet keinen Verlust.
@@ -842,7 +890,7 @@ describe('T-301/T-305 — die alte Richtung: eine Fassung-6-Sicherung überschre
     });
 
     const archive = await exportDataArchive(context);
-    expect(archive.schemaVersion).toBe(18);
+    expect(archive.schemaVersion).toBe(19);
     expect(archive.data.tables.app_setting[0]?.['idle_keep_timer_running']).toBe(0);
 
     // Der Bestand ändert sich, bevor die Sicherung wieder eingespielt wird —
@@ -877,7 +925,7 @@ describe('parseArchive — die neun Abweisungen aus T-301 Abschnitt 4 (Fassung 6
   type Mutator = (archive: TaktDataArchive) => unknown;
 
   const CASES: readonly (readonly [string, Mutator])[] = [
-    ['Fassung 19 — über der höchsten lesbaren', (a) => ({ ...a, schemaVersion: 19 })],
+    ['Fassung 20 — über der höchsten lesbaren', (a) => ({ ...a, schemaVersion: 20 })],
     ['Fassung 0', (a) => ({ ...a, schemaVersion: 0 })],
     ['die Fassung als Zeichenkette "6" statt einer Zahl', (a) => ({ ...a, schemaVersion: '6' })],
     [

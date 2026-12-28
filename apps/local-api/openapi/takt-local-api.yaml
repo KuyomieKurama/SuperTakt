@@ -109,6 +109,8 @@ tags:
     description: Todos und Tickets (A-2.*).
   - name: Notizen
     description: Die persönliche Todo-Notiz (A-7.1, A-7.2). Getrennte Ressource, siehe R-06.
+  - name: Checkliste
+    description: Die Punkte am Todo (A-2.7). Getrennte Ressource, nie im Export und nie im Add-in.
   - name: Tags
     description: Tags und Tag-Ordner (A-4.*).
   - name: Pools
@@ -541,7 +543,7 @@ paths:
                       - type: object
                         required: [items]
                         properties:
-                          items: { type: array, items: { $ref: '#/components/schemas/Todo' } }
+                          items: { type: array, items: { $ref: '#/components/schemas/TodoWithProgress' } }
         '400': { $ref: '#/components/responses/TokenInUrl' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/OriginRejected' }
@@ -850,6 +852,181 @@ paths:
                     required: [path]
                     properties:
                       path: { type: string }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /todos/{todoId}/checklist:
+    parameters: [{ $ref: '#/components/parameters/TodoId' }]
+    get:
+      tags: [Checkliste]
+      operationId: listTodoChecklist
+      summary: Checkliste eines Todos lesen
+      description: |
+        Die Punkte in ihrer Reihenfolge (A-2.7). Eigene Ressource wie die Notiz:
+        Für ein Add-in-Token unerreichbar und in keinem Export.
+      responses:
+        '200':
+          description: Die Punkte. Leer, wenn es keine gibt.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/ChecklistItems' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Checkliste]
+      operationId: addTodoChecklistItems
+      summary: Punkte anlegen
+      description: |
+        Hängt einen oder mehrere offene Punkte ans Ende, in einem Vorgang: Ist ein
+        Text ungültig, entsteht keiner. `updatedAt` des Todos bleibt unverändert,
+        wie bei jeder Änderung der Checkliste.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChecklistItemsCreate' }
+      responses:
+        '201':
+          description: Nur die neuen Punkte.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/ChecklistItems' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /todos/{todoId}/checklist/order:
+    parameters: [{ $ref: '#/components/parameters/TodoId' }]
+    put:
+      tags: [Checkliste]
+      operationId: reorderTodoChecklist
+      summary: Reihenfolge der Punkte setzen
+      description: |
+        Nennt alle Punkte der Checkliste genau einmal. Fehlt einer, ist einer
+        doppelt oder fremd, antwortet der Dienst mit `409` und ändert nichts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChecklistOrder' }
+      responses:
+        '200':
+          description: Alle Punkte in der neuen Reihenfolge.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/ChecklistItems' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /todos/{todoId}/checklist/restore:
+    parameters: [{ $ref: '#/components/parameters/TodoId' }]
+    post:
+      tags: [Checkliste]
+      operationId: restoreTodoChecklistItem
+      summary: Gelöschten Punkt zurückholen
+      description: |
+        Nimmt die Antwort des Löschens entgegen und setzt den Punkt mit Text,
+        Häkchen und Position wieder ein, unter einer **neuen** Kennung. Eine
+        Position hinter dem Ende bedeutet das Ende.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChecklistItemContent' }
+      responses:
+        '201':
+          description: Der wiederhergestellte Punkt.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/ChecklistItem' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /todos/{todoId}/checklist/{itemId}:
+    parameters:
+      - { $ref: '#/components/parameters/TodoId' }
+      - { $ref: '#/components/parameters/ChecklistItemId' }
+    patch:
+      tags: [Checkliste]
+      operationId: updateTodoChecklistItem
+      summary: Text oder Häkchen eines Punkts ändern
+      description: |
+        `done` ist ein Zielwert, kein Umschalten. Mindestens ein Feld ist nötig.
+        Ein Punkt eines anderen Todos ist `404`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChecklistItemUpdate' }
+      responses:
+        '200':
+          description: Der geänderte Punkt.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/ChecklistItem' }
+        '400': { $ref: '#/components/responses/TokenInUrl' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+    delete:
+      tags: [Checkliste]
+      operationId: removeTodoChecklistItem
+      summary: Punkt löschen
+      description: |
+        Antwortet mit dem Inhalt des Punkts; er ist der Rumpf für
+        `POST /todos/{todoId}/checklist/restore`.
+      responses:
+        '200':
+          description: Gelöscht. Text, Häkchen und Position des Punkts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/ChecklistItemContent' }
         '400': { $ref: '#/components/responses/TokenInUrl' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/OriginRejected' }
@@ -1599,7 +1776,7 @@ paths:
                       - type: object
                         required: [items]
                         properties:
-                          items: { type: array, items: { $ref: '#/components/schemas/Todo' } }
+                          items: { type: array, items: { $ref: '#/components/schemas/TodoWithProgress' } }
         '400': { $ref: '#/components/responses/TokenInUrl' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/OriginRejected' }
@@ -5358,6 +5535,11 @@ components:
       in: path
       required: true
       schema: { $ref: '#/components/schemas/Id' }
+    ChecklistItemId:
+      name: itemId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
     AttachmentId:
       name: attachmentId
       in: path
@@ -5596,7 +5778,7 @@ components:
 
     DataArchiveTables:
       type: object
-      required: [todo_status, tag_folder, tag, todo, todo_note, todo_tag, time_entry, timer_heartbeat, timer_idle, todo_attachment_kind, todo_attachment, pool, pool_rule, default_tag, export_template, export_run, export_run_group, export_run_entry, export_audit, app_setting]
+      required: [todo_status, tag_folder, tag, todo, todo_note, todo_tag, time_entry, timer_heartbeat, timer_idle, todo_attachment_kind, todo_attachment, todo_checklist_item, pool, pool_rule, default_tag, export_template, export_run, export_run_group, export_run_entry, export_audit, app_setting]
       properties:
         todo_status: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
         todo_priority: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
@@ -5612,6 +5794,7 @@ components:
         timer_idle: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
         todo_attachment_kind: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
         todo_attachment: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
+        todo_checklist_item: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
         pool: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
         pool_rule: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
         default_tag: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
@@ -5707,13 +5890,15 @@ components:
         format: { type: string, const: de.supertakt.data-archive }
         schemaVersion:
           type: integer
-          const: 18
+          const: 19
           description: |
             Version 16 (REQ-041, A-6.10) allows `todo_id: null` in `time_entry`
-            and `timer_idle` (time without a todo); versions 1 to 18 are read.
+            and `timer_idle` (time without a todo); versions 1 to 19 are read.
             Version 17 (REQ-062, A-27.16) adds `collapsed_column_ids` to `app_setting`.
             Version 18 (REQ-069, A-27.18) adds `kanban_column_width` to `app_setting`
             (older archives use `normal`).
+            Version 19 (REQ-071, A-2.7) adds the table `todo_checklist_item`
+            (todos of older archives have no checklist).
             Always written as the current version; the lines below describe
             the versions up to 12. Version 6 is
             the first with `data.files`; version 11 adds `version_check_enabled`
@@ -7252,7 +7437,7 @@ components:
         column: { $ref: '#/components/schemas/PoolWithResolution' }
         todos:
           type: array
-          items: { $ref: '#/components/schemas/Todo' }
+          items: { $ref: '#/components/schemas/TodoWithProgress' }
         nextCursor:
           oneOf: [{ type: string }, { type: 'null' }]
           description: |
@@ -7320,6 +7505,76 @@ components:
         color: { $ref: '#/components/schemas/Color' }
         createdAt: { $ref: '#/components/schemas/Timestamp' }
         updatedAt: { $ref: '#/components/schemas/Timestamp' }
+
+    ChecklistProgress:
+      type: object
+      description: Abgehakte und alle Punkte eines Todos (A-2.7). `total` ist 0, wenn es keine gibt.
+      required: [done, total]
+      properties:
+        done: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0 }
+
+    TodoWithProgress:
+      description: |
+        Ein Todo in Liste, Pool und Board: flach wie überall, dazu die zwei
+        Zahlen der Checkliste. Kein Feld trägt den Text eines Punkts. Das
+        Schema `Todo` hat sie nicht, weil auch das Add-in es bekommt.
+      allOf:
+        - $ref: '#/components/schemas/Todo'
+        - type: object
+          required: [checklistProgress]
+          properties:
+            checklistProgress: { $ref: '#/components/schemas/ChecklistProgress' }
+
+    ChecklistItemContent:
+      type: object
+      additionalProperties: false
+      required: [text, done, position]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 500 }
+        done: { type: boolean }
+        position: { type: integer, minimum: 0, description: 'Platz in der Liste, ab 0.' }
+
+    ChecklistItem:
+      type: object
+      required: [id, text, done, position]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        text: { type: string, minLength: 1, maxLength: 500 }
+        done: { type: boolean }
+        position: { type: integer, minimum: 0, description: 'Platz in der Liste, ab 0.' }
+
+    ChecklistItems:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ChecklistItem' } }
+
+    ChecklistItemsCreate:
+      type: object
+      additionalProperties: false
+      required: [texts]
+      properties:
+        texts:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { type: string, minLength: 1, maxLength: 500 }
+
+    ChecklistItemUpdate:
+      type: object
+      additionalProperties: false
+      description: Mindestens eines der beiden Felder.
+      properties:
+        text: { type: string, minLength: 1, maxLength: 500 }
+        done: { type: boolean }
+
+    ChecklistOrder:
+      type: object
+      additionalProperties: false
+      required: [itemIds]
+      properties:
+        itemIds: { type: array, items: { $ref: '#/components/schemas/Id' } }
 
     TodoSearchHit:
       description: |
@@ -8072,10 +8327,11 @@ components:
 
         Der interne Vermerk steht hier nicht (A-7.2, R-06). Er hat eine eigene
         Ressource, und der Aufruf dorthin ist im Quelltext auffindbar.
-      required: [todo, totalSeconds, openSeconds, attachments]
+      required: [todo, totalSeconds, openSeconds, checklistProgress, attachments]
       properties:
         mails: { type: array, items: { $ref: '#/components/schemas/MailEntry' } }
         todo: { $ref: '#/components/schemas/Todo' }
+        checklistProgress: { $ref: '#/components/schemas/ChecklistProgress' }
         attachments:
           type: array
           items: { $ref: '#/components/schemas/Attachment' }

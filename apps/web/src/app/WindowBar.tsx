@@ -209,7 +209,11 @@ export function WindowBar({ onSettings, onAbout, onWindowFailure, onEditFailure 
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented) {
+        // Alt gehörte zu einem Tastenkürzel der Seite; das Loslassen darf den Fokus nicht in die Leiste holen.
+        altArmed.current = false;
+        return;
+      }
       const shortcut = globalShortcut(event, mac);
       if (shortcut === "settings") {
         event.preventDefault();

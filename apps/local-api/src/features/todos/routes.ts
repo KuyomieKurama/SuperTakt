@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type {
   AttachmentId,
   CalendarDay,
+  ChecklistItemId,
   DueSortDirection,
   DueState,
   PoolId,
@@ -15,7 +16,7 @@ import type {
   Todo,
   TodoId,
 } from '@takt/domain';
-import { CALL_NUMBER_MAX_LENGTH, TODO_TAG_IDS_MAX, TODO_TAG_NAMES_MAX } from '@takt/domain';
+import { CALL_NUMBER_MAX_LENGTH, MAX_CHECKLIST_ITEMS_PER_ADD, TODO_TAG_IDS_MAX, TODO_TAG_NAMES_MAX } from '@takt/domain';
 
 import type { AppContext } from '../../context.ts';
 import {
@@ -39,11 +40,20 @@ import {
   readAttachmentImage,
   removeAttachment,
 } from './attachments.ts';
+import {
+  addChecklistItems,
+  listChecklist,
+  removeChecklistItem,
+  reorderChecklist,
+  restoreChecklistItem,
+  updateChecklistItem,
+} from './checklist.ts';
 import { data, fail, failValidation } from '../../http/problem.ts';
 import {
   attachmentPathSchema,
   attachmentTitleSchema,
   attachmentUrlSchema,
+  checklistTextSchema,
   commaSeparatedIds,
   dueDateSchema,
   idSchema,
@@ -110,6 +120,22 @@ const updateSchema = z.object({
 });
 
 const noteSchema = z.object({ text: textSchema });
+
+const addChecklistSchema = z
+  .object({ texts: z.array(checklistTextSchema).min(1).max(MAX_CHECKLIST_ITEMS_PER_ADD) })
+  .strict();
+
+/** `done` is a target value, never a toggle, so a repeated request changes nothing. */
+const updateChecklistSchema = z
+  .object({ text: checklistTextSchema.optional(), done: z.boolean().optional() })
+  .strict()
+  .refine((value) => value.text !== undefined || value.done !== undefined, { message: 'Nennen Sie text oder done.' });
+
+const reorderChecklistSchema = z.object({ itemIds: z.array(idSchema) }).strict();
+
+const restoreChecklistSchema = z
+  .object({ text: checklistTextSchema, done: z.boolean(), position: z.number().int().min(0) })
+  .strict();
 
 /**
  * Einen Anhang hinzufügen (A-19.9, A-19.10).
@@ -250,6 +276,10 @@ export const REQUEST_SCHEMAS = Object.freeze({
   updateTodo: updateSchema,
   putTodoNote: noteSchema,
   addTodoAttachment: addAttachmentSchema,
+  addTodoChecklistItems: addChecklistSchema,
+  updateTodoChecklistItem: updateChecklistSchema,
+  reorderTodoChecklist: reorderChecklistSchema,
+  restoreTodoChecklistItem: restoreChecklistSchema,
 });
 
 export function createTodoRoutes(context: AppContext): Hono<TaktEnv> {
@@ -377,6 +407,57 @@ export function createTodoRoutes(context: AppContext): Hono<TaktEnv> {
     if (!parsed.success) return failValidation(c, toFieldErrors(parsed.error));
 
     const result = await writeTodoNote(context, c.req.param('todoId') as TodoId, parsed.data.text);
+    return result.ok ? data(c, result.value) : fail(c, result.error);
+  });
+
+  // Checkliste (A-2.7). Wie der Vermerk nur über die eigene Ressource.
+  routes.get('/:todoId/checklist', async (c) => {
+    const result = await listChecklist(context, c.req.param('todoId') as TodoId);
+    return result.ok ? data(c, { items: result.value }) : fail(c, result.error);
+  });
+
+  routes.post('/:todoId/checklist', async (c) => {
+    const parsed = addChecklistSchema.safeParse(await readJson(c.req.raw));
+    if (!parsed.success) return failValidation(c, toFieldErrors(parsed.error));
+    const result = await addChecklistItems(context, c.req.param('todoId') as TodoId, parsed.data.texts);
+    return result.ok ? data(c, { items: result.value }, 201) : fail(c, result.error);
+  });
+
+  routes.put('/:todoId/checklist/order', async (c) => {
+    const parsed = reorderChecklistSchema.safeParse(await readJson(c.req.raw));
+    if (!parsed.success) return failValidation(c, toFieldErrors(parsed.error));
+    const result = await reorderChecklist(context, c.req.param('todoId') as TodoId, parsed.data.itemIds as ChecklistItemId[]);
+    return result.ok ? data(c, { items: result.value }) : fail(c, result.error);
+  });
+
+  routes.post('/:todoId/checklist/restore', async (c) => {
+    const parsed = restoreChecklistSchema.safeParse(await readJson(c.req.raw));
+    if (!parsed.success) return failValidation(c, toFieldErrors(parsed.error));
+    const result = await restoreChecklistItem(context, c.req.param('todoId') as TodoId, parsed.data);
+    return result.ok ? data(c, result.value, 201) : fail(c, result.error);
+  });
+
+  routes.patch('/:todoId/checklist/:itemId', async (c) => {
+    const parsed = updateChecklistSchema.safeParse(await readJson(c.req.raw));
+    if (!parsed.success) return failValidation(c, toFieldErrors(parsed.error));
+    const result = await updateChecklistItem(
+      context,
+      c.req.param('todoId') as TodoId,
+      c.req.param('itemId') as ChecklistItemId,
+      {
+        ...(parsed.data.text === undefined ? {} : { text: parsed.data.text }),
+        ...(parsed.data.done === undefined ? {} : { done: parsed.data.done }),
+      },
+    );
+    return result.ok ? data(c, result.value) : fail(c, result.error);
+  });
+
+  routes.delete('/:todoId/checklist/:itemId', async (c) => {
+    const result = await removeChecklistItem(
+      context,
+      c.req.param('todoId') as TodoId,
+      c.req.param('itemId') as ChecklistItemId,
+    );
     return result.ok ? data(c, result.value) : fail(c, result.error);
   });
 

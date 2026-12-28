@@ -43,6 +43,16 @@ die das Outlook-Add-in per konfigurierbarem regulärem Ausdruck aus der E-Mail e
 die Standardquelle für das Exportfeld `Call` (siehe Abschnitt 8). Das Feld darf leer bleiben;
 eine Buchung ohne Call-Nummer ist exportierbar, sofern die gewählte Exportvorlage das zulässt.
 
+**Nachtrag — A-2.7 (2026-12-27, REQ-071).** Ein Todo kann eine Checkliste tragen: beliebig viele
+Punkte aus Text (höchstens 500 Zeichen), Häkchen und fester, änderbarer Reihenfolge. Ein Punkt ist
+kein eigenes Todo und hat weder Zeit noch Frist, Tags oder Status. In den Todo-Details lassen sich
+Punkte anlegen, abhaken, wieder öffnen, umbenennen, umordnen und löschen; ein gelöschter Punkt lässt
+sich zurückholen. Kanban-Karte und Todo-Liste zeigen den Fortschritt („2 von 5“), sofern Punkte
+vorhanden sind. Checkliste und Erledigt-Zustand des Todos beeinflussen einander nicht, und Änderungen
+an der Checkliste zählen nicht als Änderung des Todos für die Sortierung „Zuletzt geändert“. Die
+Checkliste ist Teil des Datenarchivs, gelangt aber wie der Vermerk (A-7.2) in keinen Export an das
+Abrechnungstool und nicht an das Outlook-Add-in.
+
 ---
 
 ## 3. Todo-Pools

@@ -4,6 +4,7 @@ import type { MailEntry } from '@takt/domain';
 
 import type {
   CalendarDay,
+  ChecklistProgress,
   PoolMovement,
   StatusId,
   Tag,
@@ -32,6 +33,7 @@ import type { Page, Pagination, UnitOfWork } from '@takt/storage';
 import { type AppContext, type UseCaseResult, now } from '../../context.ts';
 import { NO_ENTRIES, completionMovementStates, poolMovementNamer } from '../../pool-movement.ts';
 import { type AttachmentView, releaseUnclaimedBlobs, toAttachmentView } from './attachments.ts';
+import { type TodoWithProgress, withChecklistProgress } from './checklist.ts';
 import { AbortTodoCreate, resolveTagNames } from '../../tag-names.ts';
 
 export interface CreateTodoInput {
@@ -256,8 +258,9 @@ export function listTodos(
   context: AppContext,
   filter: TodoFilter,
   pagination: Pagination,
-): Promise<Page<Todo>> {
-  return context.transactions.inTransaction((unit) => unit.todos.search(filter, pagination));
+): Promise<Page<TodoWithProgress>> {
+  return context.transactions.inTransaction(async (unit) =>
+    withChecklistProgress(unit, await unit.todos.search(filter, pagination)));
 }
 
 /**
@@ -274,6 +277,8 @@ export interface TodoDetail {
   readonly totalSeconds: number;
   /** Offene, noch nicht exportierte Sekunden. Für die Kennzeichnung in der Liste. */
   readonly openSeconds: number;
+  /** Nur die zwei Zahlen (A-2.7); die Punkte liefert die eigene Ressource. */
+  readonly checklistProgress: ChecklistProgress;
   /** Die Anhänge (A-19.8, A-19.11). Leer, wenn es keine gibt. */
   readonly attachments: readonly AttachmentView[];
   readonly mails: readonly MailEntry[];
@@ -341,6 +346,7 @@ export async function loadTodo(
       todo,
       totalSeconds: sums.get(id) ?? 0,
       openSeconds,
+      checklistProgress: (await unit.checklist.progress([id])).get(id) ?? { done: 0, total: 0 },
       attachments: attachments.map(toAttachmentView),
       mails: await unit.mails.list(id),
     });

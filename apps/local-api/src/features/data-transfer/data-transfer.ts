@@ -35,6 +35,7 @@ import {
   LEGACY_MAX_TITLE_CHARACTERS,
   MAX_ATTACHMENT_IMAGE_BYTES,
   MAX_ATTACHMENT_TITLE_CHARACTERS,
+  MAX_CHECKLIST_TEXT_CHARACTERS,
   MAX_EMAIL_ATTACHMENT_BYTES,
   MAX_EMAIL_DISPLAY_NAME_CHARACTERS,
   MAX_NAME_LENGTH,
@@ -99,12 +100,13 @@ export const DATA_ARCHIVE_FORMAT = 'de.supertakt.data-archive' as const;
 // todo, so they are read unchanged, and an older reader refuses a version 16 archive instead of misreading it.
 // Version 17 (REQ-062, A-27.16) adds `app_setting.collapsed_column_ids`; older archives have no collapsed column.
 // Version 18 (REQ-069, A-27.18) adds `app_setting.kanban_column_width`; older archives use the normal width.
-export const DATA_ARCHIVE_VERSION = 18 as const;
+// Version 19 (REQ-071, A-2.7) adds the table `todo_checklist_item`; todos of older archives have no checklist.
+export const DATA_ARCHIVE_VERSION = 19 as const;
 
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Die Fassungen, die eingelesen werden. Alles andere wird abgewiesen, nicht geraten. */
-const READABLE_VERSIONS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+const READABLE_VERSIONS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
 
 /** Die Fassungen **ohne** `data.files` — sie kennen die Bytes der Anhänge nicht. */
 const VERSIONS_WITHOUT_FILES = Object.freeze([1, 2, 3, 4, 5]);
@@ -244,6 +246,7 @@ const ARCHIVED_NAME_COLUMNS: Readonly<Partial<Record<DataArchiveTable, readonly 
     { column: 'title', maxLength: MAX_ATTACHMENT_TITLE_CHARACTERS, optional: true },
     { column: 'display_name', maxLength: MAX_EMAIL_DISPLAY_NAME_CHARACTERS, optional: true },
   ],
+  todo_checklist_item: [{ column: 'text', maxLength: MAX_CHECKLIST_TEXT_CHARACTERS, optional: false }],
   export_run: [{ column: 'windows_user', maxLength: MAX_WINDOWS_USER_CHARACTERS, optional: false }],
   export_audit: [{ column: 'actor', maxLength: MAX_WINDOWS_USER_CHARACTERS, optional: false }],
 };
@@ -331,7 +334,7 @@ export function parseArchive(value: unknown): UseCaseResult<TaktDataArchive> {
   const tables = {} as Record<(typeof DATA_ARCHIVE_TABLES)[number], readonly ArchiveRow[]>;
   let mappedTagColors: ReturnType<typeof assignTagColors> = [];
   for (const table of DATA_ARCHIVE_TABLES) {
-    const rows = (table === 'todo_priority' && version < 10) || ((table === 'pool_drop_action' || table === 'pool_drop_tag') && version < 14) || (table === 'tag_color_migration' && version < 15) || ((table === 'todo_mail' || table === 'addin_mail_receipt') && version < 7) || (table === 'timer_idle' && version <= 3) ? [] : rawTables[table];
+    const rows = (table === 'todo_priority' && version < 10) || ((table === 'pool_drop_action' || table === 'pool_drop_tag') && version < 14) || (table === 'tag_color_migration' && version < 15) || (table === 'todo_checklist_item' && version < 19) || ((table === 'todo_mail' || table === 'addin_mail_receipt') && version < 7) || (table === 'timer_idle' && version <= 3) ? [] : rawTables[table];
     if (!Array.isArray(rows) || rows.length > 250_000) {
       return { ok: false, error: taktError('validation_error', `Die Tabelle „${table}“ fehlt oder ist zu groß.`) };
     }

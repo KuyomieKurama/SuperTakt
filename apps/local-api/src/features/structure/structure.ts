@@ -26,7 +26,6 @@ import type {
   TagFolderId,
   TagId,
   TagTree,
-  Todo,
   TodoFilter,
   TaktError,
   TodoStatus,
@@ -46,6 +45,7 @@ import type { Page, Pagination, PoolAxesResolution, UnitOfWork } from '@takt/sto
 
 import { type AppContext, type UseCaseResult, now } from '../../context.ts';
 import type { CardFilter } from '../todos/filter.ts';
+import { type TodoWithProgress, withChecklistProgress } from '../todos/checklist.ts';
 
 // Tags und Ordner (A-4.*)
 
@@ -485,14 +485,14 @@ export async function listPoolMembers(
   includeCompleted: boolean,
   pagination: Pagination,
   cards: CardFilter = {},
-): Promise<UseCaseResult<Page<Todo>>> {
+): Promise<UseCaseResult<Page<TodoWithProgress>>> {
   return context.transactions.inTransaction(async (unit) => {
     const pool = await unit.pools.load(id);
     if (pool === null) return err(taktError('not_found', 'Diesen Pool gibt es nicht.'));
 
     const filter: TodoFilter =
       pool.completion !== 'any' ? {} : includeCompleted ? {} : { onlyOpen: true };
-    return ok(await unit.pools.members(id, { ...filter, ...cards }, pagination));
+    return ok(await withChecklistProgress(unit, await unit.pools.members(id, { ...filter, ...cards }, pagination)));
   });
 }
 

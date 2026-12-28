@@ -547,6 +547,7 @@ const goodPage = {
         tagIds: [],
         createdAt: '2026-01-01T00:00:00Z',
         updatedAt: '2026-01-01T00:00:00Z',
+        checklistProgress: { done: 0, total: 0 },
       },
     ],
     nextCursor: null,

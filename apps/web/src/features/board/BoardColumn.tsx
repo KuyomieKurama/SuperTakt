@@ -487,6 +487,7 @@ function toCard(
     trackedSeconds: summaries.secondsByTodo.get(todo.id) ?? 0,
     exportSummary: summaries.byTodo.get(todo.id) ?? EMPTY_SUMMARY,
     noEvidence: todo.noEvidence === true,
+    ...(todo.checklistProgress === undefined ? {} : { checklistProgress: todo.checklistProgress }),
     timerRunning,
     statusName,
     done: todo.completedAt !== null,
