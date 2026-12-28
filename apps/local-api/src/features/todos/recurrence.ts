@@ -5,7 +5,7 @@
  * the removal are in the same transaction as every writing caller.
  */
 
-import type { CalendarDay, Recurrence, RecurrenceRule, TaktError, Timestamp, Todo, TodoId } from '@takt/domain';
+import type { CalendarDay, RecurrenceRule, TaktError, Timestamp, Todo, TodoId } from '@takt/domain';
 import {
   RECURRENCE_NEEDS_DUE_DATE_MESSAGE,
   dayOfMonth,

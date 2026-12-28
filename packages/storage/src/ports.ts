@@ -367,7 +367,7 @@ export interface RecurrencePort {
   write(todoId: TodoId, recurrence: Recurrence): Promise<void>;
   remove(todoId: TodoId): Promise<void>;
   successor(todoId: TodoId): Promise<TodoSuccessor | null>;
-  recordSuccessor(todoId: TodoId, successor: TodoSuccessor): Promise<void>;
+  recordSuccessor(todoId: TodoId, successor: Pick<TodoSuccessor, 'todoId' | 'createdRevision'>): Promise<void>;
   forgetSuccessor(todoId: TodoId): Promise<void>;
   /** Does any later todo of this series still carry a rule? */
   continuesInSuccessor(todoId: TodoId): Promise<boolean>;
