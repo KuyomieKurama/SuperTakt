@@ -97,6 +97,110 @@ describe('completion and undo (W2, W4–W6)', () => {
     expect(item.text).toBe('Punkt');
   });
 
+  async function nextOfFreshParent() {
+    const parent = await create();
+    const response = await done(parent);
+    expect(response.status).toBe(200);
+    return { parent, successor: response.data.nextTodo.id as string };
+  }
+
+  async function expectUndoKeeps(parent: string, successor: string) {
+    const undone = await reopen(parent);
+    expect(undone.status).toBe(200);
+    expect(undone.data).toMatchObject({ nextTodoOutcome: 'kept', nextTodo: { id: successor } });
+  }
+
+  it('keeps a successor after one field change (F7)', async () => {
+    const { parent, successor } = await nextOfFreshParent();
+    expect((await call(service, 'PATCH', `/todos/${successor}`, { title: 'Einmal geändert' })).status).toBe(200);
+    await expectUndoKeeps(parent, successor);
+  });
+
+  it('keeps a successor after one tag or status change (F7)', async () => {
+    const tag = (await call(service, 'POST', '/tags', { name: 'F7-Tag' })).data.id;
+    const status = (await call(service, 'POST', '/todo-statuses', { name: 'F7-Status' })).data.id;
+    const { parent, successor } = await nextOfFreshParent();
+    expect((await call(service, 'PATCH', `/todos/${successor}`, { tagIds: [tag], statusId: status })).status).toBe(200);
+    await expectUndoKeeps(parent, successor);
+  });
+
+  it('keeps a successor after one note change (F7)', async () => {
+    const { parent, successor } = await nextOfFreshParent();
+    expect((await call(service, 'PUT', `/todos/${successor}/note`, { text: 'geänderter Vermerk' })).status).toBe(200);
+    await expectUndoKeeps(parent, successor);
+  });
+
+  it('keeps a successor after one checklist change (F7)', async () => {
+    const parent = await create();
+    const sourceItem = (await call(service, 'POST', `/todos/${parent}/checklist`, { texts: ['Punkt'] })).data.items[0];
+    const successor = (await done(parent)).data.nextTodo.id as string;
+    const item = (await call(service, 'GET', `/todos/${successor}/checklist`)).data.items[0];
+    expect(item.text).toBe(sourceItem.text);
+    expect((await call(service, 'PATCH', `/todos/${successor}/checklist/${item.id}`, { done: true })).status).toBe(200);
+    await expectUndoKeeps(parent, successor);
+  });
+
+  it('keeps a successor after one manual booking and its removal (F6, F7)', async () => {
+    const { parent, successor } = await nextOfFreshParent();
+    const booking = await call(service, 'POST', '/time-entries', {
+      todoId: successor, startedAt: '2026-03-10T08:00:00Z', endedAt: '2026-03-10T08:30:00Z', note: 'F7',
+    });
+    expect(booking.status).toBe(201);
+    expect((await call(service, 'DELETE', `/time-entries/${booking.data.id}`)).status).toBe(204);
+    await expectUndoKeeps(parent, successor);
+  });
+
+  it('keeps a successor after one timer start (F6, F7)', async () => {
+    const { parent, successor } = await nextOfFreshParent();
+    const started = await call(service, 'POST', '/timer/start', { todoId: successor, stopRunning: false });
+    expect(started.status).toBe(201);
+    service.clock.advance(600);
+    expect((await call(service, 'POST', '/timer/stop', {})).status).toBe(200);
+    await expectUndoKeeps(parent, successor);
+  });
+
+  it('keeps a successor after one attachment change (F7)', async () => {
+    const { parent, successor } = await nextOfFreshParent();
+    expect((await call(service, 'POST', `/todos/${successor}/attachments`, { kind: 'link', url: 'https://example.test/f7', title: 'F7' })).status).toBe(201);
+    await expectUndoKeeps(parent, successor);
+  });
+
+  // No session-token route can attach an Outlook mail to an existing todo: that write path is
+  // deliberately add-in-token-only (`POST /addin/todos/:todoId/mails`), so F7 mail is recorded
+  // as not exercised rather than counted as green in the report.
+  it.skip('does not claim F7 mail coverage without the add-in credentialed write path', () => undefined);
+
+  it('keeps a successor after it is completed and creates its own successor (F7)', async () => {
+    const { parent, successor } = await nextOfFreshParent();
+    const secondDone = await done(successor);
+    expect(secondDone.status).toBe(200);
+    expect(secondDone.data.nextTodoOutcome).toBe('created');
+    await expectUndoKeeps(parent, successor);
+  });
+
+  it('does not create another successor when timer and booking reopen the completed parent (F6)', async () => {
+    const timerParent = await create();
+    const timerSuccessor = (await done(timerParent)).data.nextTodo.id as string;
+    const started = await call(service, 'POST', '/timer/start', { todoId: timerParent, stopRunning: false });
+    expect(started.status).toBe(201);
+    expect(todoIds()).toHaveLength(2);
+    service.clock.advance(600);
+    const stopped = await call(service, 'POST', '/timer/stop', {});
+    expect(stopped.status).toBe(200);
+    expect((await call(service, 'DELETE', `/time-entries/${stopped.data.entry.id}`)).status).toBe(204);
+    expect(todoIds()).toEqual([timerParent, timerSuccessor].sort());
+
+    const bookingParent = await create();
+    const bookingSuccessor = (await done(bookingParent)).data.nextTodo.id as string;
+    const booking = await call(service, 'POST', '/time-entries', {
+      todoId: bookingParent, startedAt: '2026-03-10T08:00:00Z', endedAt: '2026-03-10T08:30:00Z', note: 'F6',
+    });
+    expect(booking.status).toBe(201);
+    expect(todoIds()).toHaveLength(4);
+    expect((await call(service, 'DELETE', `/time-entries/${booking.data.id}`)).status).toBe(204);
+    expect(todoIds()).toEqual([timerParent, timerSuccessor, bookingParent, bookingSuccessor].sort());
+  });
+
   it('does the same when completing and undoing a Kanban drop', async () => {
     const column = await call(service, 'POST', '/pools', { name: 'Fertig', placement: 'board', completion: 'done', dropAction: { completion: 'set' } });
     const id = await create();

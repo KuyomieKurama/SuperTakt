@@ -122,3 +122,43 @@ Ablage-/Ablage-Rücknahme in Zeile 100 abgedeckt.
 - Vollständiges `pnpm check`: `EXIT=101`; die Logdatei weist ausschließlich die bekannte Rust-Basisabweichung (`cargo test --lib`: zwei Zertifikatstests) aus.
 - Separates `pnpm build` unter `flock /work/e2e.lock`: `EXIT=0`.
 - **Anforderungshash:** unverändert `3d81e8473b785485`.
+
+## Revision Runde 2 — explizite F7/F6-Testmatrix (Fortsetzung)
+
+Diese Matrix ergänzt die vorigen Nachweise; sie ist **keine Gesamtfreigabe**. Alle als geprüft
+genannten Wege laufen gegen den real zusammengesetzten lokalen HTTP-Dienst in
+`tests/integration/a-service/recurrence.test.ts`. Der Fokuslauf maß **16 bestanden, 1 übersprungen,
+EXIT=0**.
+
+| Festlegung/Kategorie | Testname | Tatsächlicher Schreib-/Rücknahmeweg | Gemessenes Ergebnis |
+| --- | --- | --- | --- |
+| F7 Feld, einmal | `keeps a successor after one field change (F7)` | `PUT /todos/{parent}/done` → `PATCH /todos/{successor}` → `DELETE /todos/{parent}/done` | Nachfolger bleibt (`kept`). |
+| F7 Feld, zurückändern | `keeps a successor after a field or checklist change was reset to its original value (F7)` | wie oben, Titel ändern und auf Ausgangswert zurückstellen | Nachfolger bleibt (`kept`). |
+| F7 Tags/Status | `keeps a successor after one tag or status change (F7)` | `POST /tags` + `POST /todo-statuses` → `PATCH /todos/{successor}` mit `tagIds` und `statusId` → Done-Undo | Nachfolger bleibt (`kept`) nach realem Tag- und Status-Schreibweg. |
+| F7 Vermerk | `keeps a successor after one note change (F7)` | `PUT /todos/{successor}/note` → Done-Undo | Nachfolger bleibt (`kept`). |
+| F7 Checkliste, einmal | `keeps a successor after one checklist change (F7)` | `POST /todos/{parent}/checklist` → Done → `PATCH /todos/{successor}/checklist/{item}` → Done-Undo | Nachfolger bleibt (`kept`). |
+| F7 Checkliste, zurückändern | `keeps a successor after a field or checklist change was reset to its original value (F7)` | Häkchen setzen und wieder entfernen → Done-Undo | Nachfolger bleibt (`kept`); unabhängig von `updated_at`. |
+| F7 Buchung | `keeps a successor after one manual booking and its removal (F6, F7)` | `POST /time-entries` am Nachfolger → `DELETE /time-entries/{id}` → Done-Undo | Nachfolger bleibt (`kept`). |
+| F7 Timer | `keeps a successor after one timer start (F6, F7)` | `POST /timer/start` am Nachfolger → `POST /timer/stop` → Done-Undo | Nachfolger bleibt (`kept`). |
+| F7 Anhang | `keeps a successor after one attachment change (F7)` | `POST /todos/{successor}/attachments` (`kind: link`) → Done-Undo | Nachfolger bleibt (`kept`). |
+| F7 Mail | `does not claim F7 mail coverage without the add-in credentialed write path` (**übersprungen**) | Der einzige vorhandene Weg ist das Add-in-token-geschützte `POST /addin/todos/{todoId}/mails`; der Sitzungstest stellt kein Add-in-Credential bereit. | **Nicht geprüft, nicht grün ausgewiesen.** Keine Testlockerung; der übersprungene Test erklärt den Grund direkt. |
+| F7 Erledigt | `keeps a successor after it is completed and creates its own successor (F7)` | Nachfolger über `PUT /todos/{successor}/done` erledigen → Undo des Eltern-Todos | Eltern-Undo behält den ersten Nachfolger (`kept`). |
+| F7 eigener Nachfolger | `keeps a successor after it is completed and creates its own successor (F7)` | Der Nachfolger erzeugt über seinen Done-Weg selbst einen Folge-Nachfolger | Erster Nachfolger bleibt, kein zweiter Parallelstrang. |
+| F6 normale Erledigung/Undo | `removes an unchanged next todo and restores the rule; a changed next todo remains` | `PUT /todos/{todoId}/done` → `DELETE /todos/{todoId}/done` | Unverändert wird entfernt, verändert bleibt (`removed` bzw. `kept`). |
+| F6 parallel/wiederholt | `creates exactly one next todo, also for concurrent and repeated requests` | drei parallele plus eine wiederholte `PUT /todos/{todoId}/done` | Exakt eine Antwort `created`, genau zwei Todos. |
+| F6 Ablage/Drop-Undo | `does the same when completing and undoing a Kanban drop` | `POST /todos/{todoId}/drop` auf Abschluss-Spalte → `POST /todos/{todoId}/drop/undo` | Nachfolger wird entfernt (`removed`). |
+| F6 Timerstart und Rücknahme | `does not create another successor when timer and booking reopen the completed parent (F6)` | Eltern-`Done` → `POST /timer/start` → `POST /timer/stop` → `DELETE /time-entries/{id}` | Exakt der vorhandene Nachfolger; Timer/sein Rückweg erzeugen keinen weiteren. |
+| F6 Buchung und Rücknahme | `does not create another successor when timer and booking reopen the completed parent (F6)` | Eltern-`Done` → `POST /time-entries` → `DELETE /time-entries/{id}` | Exakt der vorhandene Nachfolger; Buchung/ihre Rücknahme erzeugen keinen weiteren. |
+
+Der alte Fehler der bloß zustandsvergleichenden Rücknahme wurde bereits in der vorigen
+Runde durch die beiden Rückänderungsproben reproduzierbar rot (**EXIT=1**) und mit der
+monotonen Revision grün (**EXIT=0**) nachgewiesen. Diese Fortsetzung läuft auf HEAD
+`30a2262b742b73d8b04e08903378e135f6ab80b9` fort und ändert ausschließlich die
+explizite Matrixprobe; ein separater Lauf auf `ec6e353` wurde nicht vorgenommen, damit
+der gemeinsame Arbeitsbaum nicht verändert wird.
+
+## Abschlussprüfung Runde 2 — Fortsetzung
+
+- Betroffene Suite: `TMPDIR=/work/tmp-repro/req074-a-r2-cont/tmp pnpm exec vitest run tests/integration/a-service/recurrence.test.ts --passWithNoTests` → **16 passed, 1 skipped, EXIT=0**.
+- Vollständiges `pnpm check`, eigenes Log `/work/tmp-repro/req074-a-r2-cont/logs/pnpm-check.log`: **EXIT=101** ausschließlich durch die bekannte Rust-Basisabweichung `outlook_certificate::unix::tests::{native_linux_flow_installs_only_after_confirmation_and_verifies_tls,partial_store_failure_is_reported_and_successful_stores_survive}` (`108 passed; 2 failed; 1 ignored`).
+- Separates `pnpm build` unter `flock /work/e2e.lock`, eigenes Log `/work/tmp-repro/req074-a-r2-cont/logs/pnpm-build.log`: **EXIT=0**.
