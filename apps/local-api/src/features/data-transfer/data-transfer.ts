@@ -297,7 +297,8 @@ function hasValidRecurrences(tables: DataArchiveTables): boolean {
       dueDates.has(row['successor_id']) &&
       row['todo_id'] !== row['successor_id'] &&
       !todosWithRule.has(row['todo_id']) &&
-      /^[0-9a-f]{64}$/.test(String(row['created_state'])),
+      Number.isSafeInteger(row['created_revision']) && Number.isSafeInteger(row['current_revision']) &&
+      Number(row['created_revision']) >= 0 && Number(row['current_revision']) >= Number(row['created_revision']),
   );
   return (
     rulesAreValid &&

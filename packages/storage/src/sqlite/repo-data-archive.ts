@@ -55,7 +55,7 @@ const TABLES: Readonly<Record<DataArchiveTable, TableDefinition>> = Object.freez
   todo_checklist_item: { columns: ['id', 'todo_id', 'text', 'done', 'position'], orderBy: 'todo_id, position, id' },
   // REQ-074, version 20: older archives have no repeating todos.
   todo_recurrence: { columns: ['todo_id', 'repeat_interval', 'unit', 'weekdays', 'anchor_day'], orderBy: 'todo_id' },
-  todo_successor: { columns: ['todo_id', 'successor_id', 'created_state'], orderBy: 'todo_id' },
+  todo_successor: { columns: ['todo_id', 'successor_id', 'created_revision', 'current_revision'], orderBy: 'todo_id' },
   pool: { columns: ['id', 'name', 'match_mode', 'include_subfolders', 'position', 'created_at', 'updated_at', 'placement', 'completion', 'export_state'], orderBy: 'position, id' },
   pool_rule: { columns: ['pool_id', 'role', 'tag_id', 'folder_id', 'status_id'], orderBy: 'pool_id, role, tag_id, folder_id, status_id' },
   // REQ-038, Fassung 14: Ablage-Aktion je Spalte. Ältere Archive führen beide Tabellen nicht (= keine Aktion).

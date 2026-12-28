@@ -1,11 +1,9 @@
 /**
  * Repeating todos (A-2.8): completing one creates the next, taking that back removes it again.
  *
- * Every function runs inside the transaction of its caller. `inTransaction` only rolls back on a throw,
- * so a failure after the first write is thrown here and never returned.
+ * The monotone successor revision is changed by storage triggers, so its check and
+ * the removal are in the same transaction as every writing caller.
  */
-
-import { createHash } from 'node:crypto';
 
 import type { CalendarDay, Recurrence, RecurrenceRule, TaktError, Timestamp, Todo, TodoId } from '@takt/domain';
 import {
@@ -80,35 +78,6 @@ export async function applyRecurrence(
 }
 
 /**
- * Checksum of everything a user can change in a todo. The checklist is part of it because its changes do not
- * touch `updatedAt`, and `updatedAt` itself is not: it counts whole seconds and would miss a quick change.
- */
-async function contentChecksum(unit: UnitOfWork, todo: Todo): Promise<string> {
-  const note = await unit.notes.load(todo.id);
-  const checklist = await unit.checklist.list(todo.id);
-  const content = JSON.stringify([
-    todo.title,
-    todo.callNumber,
-    todo.statusId,
-    todo.completedAt,
-    todo.dueDate,
-    todo.dueTime ?? null,
-    todo.estimateMinutes ?? null,
-    todo.noExport ?? false,
-    todo.noEvidence ?? false,
-    todo.priorityId ?? null,
-    [...todo.tagIds].sort(),
-    note?.text ?? '',
-    checklist.map((item) => [item.text, item.done]),
-    recurrenceContent(await unit.recurrences.load(todo.id)),
-  ]);
-  return createHash('sha256').update(content).digest('hex');
-}
-
-const recurrenceContent = (recurrence: Recurrence | null) =>
-  recurrence === null ? null : [recurrence.interval, recurrence.unit, recurrence.weekdays, recurrence.anchorDay];
-
-/**
  * Creates the next todo after `completed` was marked as done, if it repeats.
  *
  * `completed` carries the tags from before the completion, because a drop action may change them. The rule
@@ -154,7 +123,7 @@ export async function createNextTodo(
   await unit.recurrences.write(next.id, recurrenceOnDate(recurrence, dueDate));
   await unit.recurrences.recordSuccessor(completed.id, {
     todoId: next.id,
-    createdState: await contentChecksum(unit, next),
+    createdRevision: 0,
   });
   return { nextTodo: describe(next), nextTodoOutcome: 'created' };
 }
@@ -170,8 +139,7 @@ export async function removeNextTodo(unit: UnitOfWork, reopened: Todo): Promise<
   if (next === null) return NO_NEXT_TODO_CHANGE;
 
   const recurrence = await unit.recurrences.load(next.id);
-  const isUnchanged =
-    (await contentChecksum(unit, next)) === successor.createdState && !(await unit.recurrences.hasActivity(next.id));
+  const isUnchanged = successor.currentRevision === successor.createdRevision;
   // Without a due date the old todo cannot take the rule back, so the series goes on in the next one.
   if (!isUnchanged || recurrence === null || reopened.dueDate === null) {
     return { nextTodo: describe(next), nextTodoOutcome: 'kept' };

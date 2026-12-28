@@ -48,15 +48,19 @@ export function createRecurrencePort(conn: SqlConnection): RecurrencePort {
     },
 
     async successor(todoId) {
-      const row = conn.prepare('SELECT successor_id, created_state FROM todo_successor WHERE todo_id = ?').get(todoId);
+      const row = conn.prepare('SELECT successor_id, created_revision, current_revision FROM todo_successor WHERE todo_id = ?').get(todoId);
       if (row === undefined) return null;
-      return { todoId: text(row, 'successor_id') as TodoId, createdState: text(row, 'created_state') };
+      return {
+        todoId: text(row, 'successor_id') as TodoId,
+        createdRevision: integer(row, 'created_revision'),
+        currentRevision: integer(row, 'current_revision'),
+      };
     },
 
     async recordSuccessor(todoId, successor) {
       conn
-        .prepare('INSERT INTO todo_successor (todo_id, successor_id, created_state) VALUES (?, ?, ?)')
-        .run(todoId, successor.todoId, successor.createdState);
+        .prepare('INSERT INTO todo_successor (todo_id, successor_id, created_revision, current_revision) VALUES (?, ?, ?, ?)')
+        .run(todoId, successor.todoId, successor.createdRevision, successor.createdRevision);
     },
 
     async forgetSuccessor(todoId) {

@@ -2,5 +2,27 @@
 --
 -- Benannter Verlust: alle Wiederholungen und die Verweise auf das nächste Todo. Die Todos selbst bleiben unberührt.
 
+DROP TRIGGER trg_todo_successor_child_revision;
+DROP TRIGGER trg_todo_successor_recurrence_delete_revision;
+DROP TRIGGER trg_todo_successor_recurrence_update_revision;
+DROP TRIGGER trg_todo_successor_recurrence_insert_revision;
+DROP TRIGGER trg_todo_successor_mail_delete_revision;
+DROP TRIGGER trg_todo_successor_mail_update_revision;
+DROP TRIGGER trg_todo_successor_mail_insert_revision;
+DROP TRIGGER trg_todo_successor_attachment_delete_revision;
+DROP TRIGGER trg_todo_successor_attachment_update_revision;
+DROP TRIGGER trg_todo_successor_attachment_insert_revision;
+DROP TRIGGER trg_todo_successor_time_delete_revision;
+DROP TRIGGER trg_todo_successor_time_update_revision;
+DROP TRIGGER trg_todo_successor_time_insert_revision;
+DROP TRIGGER trg_todo_successor_checklist_delete_revision;
+DROP TRIGGER trg_todo_successor_checklist_update_revision;
+DROP TRIGGER trg_todo_successor_checklist_insert_revision;
+DROP TRIGGER trg_todo_successor_note_delete_revision;
+DROP TRIGGER trg_todo_successor_note_update_revision;
+DROP TRIGGER trg_todo_successor_note_insert_revision;
+DROP TRIGGER trg_todo_successor_tag_delete_revision;
+DROP TRIGGER trg_todo_successor_tag_insert_revision;
+DROP TRIGGER trg_todo_successor_todo_revision;
 DROP TABLE todo_successor;
 DROP TABLE todo_recurrence;

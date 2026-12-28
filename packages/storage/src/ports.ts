@@ -349,8 +349,10 @@ export interface ChecklistPort {
 /** The todo that came out of completing another one. */
 export interface TodoSuccessor {
   readonly todoId: TodoId;
-  /** Checksum of its content when it was created; see `features/todos/recurrence.ts` in the service. */
-  readonly createdState: string;
+  /** Revision of the successor when it was created; it never decreases. */
+  readonly createdRevision: number;
+  /** Current successor revision, atomically read with the successor reference. */
+  readonly currentRevision: number;
 }
 
 /**

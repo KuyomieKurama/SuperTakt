@@ -80,6 +80,23 @@ describe('completion and undo (W2, W4–W6)', () => {
     expect(todoIds()).toHaveLength(2);
   });
 
+  it('keeps a successor after a field or checklist change was reset to its original value (F7)', async () => {
+    const fieldParent = await create();
+    const fieldSuccessor = (await done(fieldParent)).data.nextTodo.id;
+    await call(service, 'PATCH', `/todos/${fieldSuccessor}`, { title: 'Zwischenstand' });
+    await call(service, 'PATCH', `/todos/${fieldSuccessor}`, { title: 'Wiederkehrend' });
+    expect((await reopen(fieldParent)).data).toMatchObject({ nextTodoOutcome: 'kept', nextTodo: { id: fieldSuccessor } });
+
+    const checklistParent = await create();
+    const item = (await call(service, 'POST', `/todos/${checklistParent}/checklist`, { texts: ['Punkt'] })).data.items[0];
+    const checklistSuccessor = (await done(checklistParent)).data.nextTodo.id;
+    const successorItem = (await call(service, 'GET', `/todos/${checklistSuccessor}/checklist`)).data.items[0];
+    await call(service, 'PATCH', `/todos/${checklistSuccessor}/checklist/${successorItem.id}`, { done: true });
+    await call(service, 'PATCH', `/todos/${checklistSuccessor}/checklist/${successorItem.id}`, { done: false });
+    expect((await reopen(checklistParent)).data).toMatchObject({ nextTodoOutcome: 'kept', nextTodo: { id: checklistSuccessor } });
+    expect(item.text).toBe('Punkt');
+  });
+
   it('does the same when completing and undoing a Kanban drop', async () => {
     const column = await call(service, 'POST', '/pools', { name: 'Fertig', placement: 'board', completion: 'done', dropAction: { completion: 'set' } });
     const id = await create();
