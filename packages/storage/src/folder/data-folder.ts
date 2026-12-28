@@ -39,6 +39,8 @@
  * **Erneute Übernahme (REQ-072).** Scheitert das Upgrade nach der Übernahme, arbeitet der Benutzer mit der Vorfassung in „alt“
  * weiter. Der nächste Lauf ersetzt dann den Inhalt von „neu“ durch den jetzigen Stand aus „alt“. Der Ordner „neu“ und seine
  * `keys.json` bleiben dabei stehen; das Verfahren und die Wiederaufnahme nach einem Abbruch stehen in `replace-content.ts`.
+ * Besteht der Ersatz seine Prüfung am Platz nicht, kommt der vorherige Inhalt zurück und der Lauf endet
+ * (`replacement-rolled-back`); der nächste übernimmt neu.
  * „Noch nicht gearbeitet“ heißt: Datenbank, Anhänge und Geheimnisse in „neu“ gleichen genau dem Übernahmeprotokoll.
  *
  * Dass in diesem Moment niemand in den alten Ordner schreibt, MUSS die Hülle vorher sicherstellen (D15, Einzelinstanz);
@@ -174,6 +176,8 @@ export type MigrationOutcome =
   | { readonly result: 'old-removal-pending'; readonly failed: readonly { readonly file: string; readonly code: string | null }[] }
   | { readonly result: 'old-changed-kept'; readonly changed: readonly string[] }
   | { readonly result: 'new-not-verified'; readonly failed: readonly string[] }
+  /** Die erneute Übernahme bestand ihre Prüfung nicht; der vorherige Stand liegt geprüft wieder da, der nächste Lauf übernimmt neu. */
+  | { readonly result: 'replacement-rolled-back'; readonly failed: readonly string[] }
   | { readonly result: 'conflict' | 'blocked' | 'aborted-source-changed'; readonly reason: string };
 
 export type MigrationPoint =
@@ -448,8 +452,8 @@ export function migrateDataFolder(paths: FolderPaths, options: MigrationOptions 
     if (options.keys === undefined) {
       return { result: 'blocked', reason: 'Zum Abschluss der erneuten Übernahme fehlt der Datenschlüssel; nichts wurde angefasst.' };
     }
-    const failed = completeReplacement(paths, options.keys.dataKey, hook);
-    if (failed.length > 0) return { result: 'new-not-verified', failed };
+    const stopped = completeReplacement(paths, options.keys.dataKey, hook);
+    if (stopped !== null) return stopped;
     state = inspectFolders(paths);
   }
 
@@ -604,32 +608,53 @@ function buildStage(
   }
 }
 
-/** Führt eine festgeschriebene erneute Übernahme zu Ende und räumt Reste weg. Liefert die Fehler der Prüfung. */
-function completeReplacement(paths: FolderPaths, dataKey: Uint8Array, hook: (point: MigrationPoint) => void): readonly string[] {
-  return finishReplacement(
+/**
+ * Führt eine festgeschriebene erneute Übernahme oder deren Rücknahme zu Ende und räumt Reste weg. Liefert den Ausgang, mit dem
+ * der Lauf enden muss, sonst `null`. Nach einer Rücknahme läuft er nicht weiter: Sonst arbeitete der Benutzer im vorherigen
+ * Stand, und seine neueren Einträge aus dem alten Ordner kämen nie mehr herüber.
+ */
+function completeReplacement(paths: FolderPaths, dataKey: Uint8Array, hook: (point: MigrationPoint) => void): MigrationOutcome | null {
+  const check = (problems: (record: MigrationRecord) => string[]) => (): string[] => {
+    const { record } = inspectFolders(paths);
+    if (record === null) return ['migration.json: fehlt'];
+    try {
+      return problems(record);
+    } catch {
+      return ['Prüfung nicht möglich'];
+    }
+  };
+  const { rolledBack, failed } = finishReplacement(
     paths.current,
-    () => {
-      const { record } = inspectFolders(paths);
-      return record === null ? ['migration.json: fehlt'] : verifyFolder(paths.current, dataKey, record);
+    {
+      replacement: check((record) => verifyFolder(paths.current, dataKey, record)),
+      previous: check((record) => takenStateProblems(paths.current, dataKey, record)),
+      canRebuild: () => existsSync(join(paths.old, 'takt.db')) && isPlaintextSqlite(join(paths.old, 'takt.db')),
     },
     hook,
   );
+  if (failed.length === 0) return null;
+  return { result: rolledBack ? 'replacement-rolled-back' : 'new-not-verified', failed };
 }
 
 /** Was ein gescheitertes Upgrade und die Hülle im neuen Ordner ändern dürfen: Protokolle und `vor-migration`-Kopien. */
 const mayDiffer = (path: string): boolean => DB_FAMILY.includes(path) || BACKUP_NAME.test(path) || KEEP_IN_STAGE.test(path);
 
-/** Im neuen Ordner wurde nachweislich noch nicht gearbeitet: Datenbank, Anhänge und Geheimnisse gleichen dem Übernahmeprotokoll. */
-function holdsTakenState(current: string, dataKey: Uint8Array, record: MigrationRecord): boolean {
+/** Worin Datenbank, Anhänge und Geheimnisse im neuen Ordner vom Übernahmeprotokoll abweichen. */
+function takenStateProblems(current: string, dataKey: Uint8Array, record: MigrationRecord): string[] {
   const database = record.snapshots['takt.db'];
-  if (database === undefined) return false;
+  if (database === undefined) return ['takt.db: fehlt im Protokoll'];
+  const tree = record.tree.filter((entry) => !mayDiffer(entry.path));
+  const known = new Set(tree.map((entry) => entry.path));
+  return [
+    ...dataFilesUnder(current).filter((path) => !mayDiffer(path) && !known.has(path)).map((path) => `${path}: nicht im Protokoll`),
+    ...verifyFolder(current, dataKey, { tree, snapshots: { 'takt.db': database } }),
+  ];
+}
+
+/** Im neuen Ordner wurde nachweislich noch nicht gearbeitet. */
+function holdsTakenState(current: string, dataKey: Uint8Array, record: MigrationRecord): boolean {
   try {
-    const tree = record.tree.filter((entry) => !mayDiffer(entry.path));
-    const known = new Set(tree.map((entry) => entry.path));
-    return (
-      dataFilesUnder(current).every((path) => mayDiffer(path) || known.has(path)) &&
-      verifyFolder(current, dataKey, { tree, snapshots: { 'takt.db': database } }).length === 0
-    );
+    return takenStateProblems(current, dataKey, record).length === 0;
   } catch {
     return false; // Nicht sicher feststellbar: Dann bleibt der neue Ordner, wie er ist.
   }
@@ -642,6 +667,10 @@ function takeOverAgain(
   hook: (point: MigrationPoint) => void,
 ): MigrationRecord | MigrationOutcome {
   const stage = replacementFolder(paths.current);
+  if (hasReplacement(paths.current)) {
+    // Läge noch alter Inhalt in `.uebernahme-alt`, gälte er bei einer Rücknahme als vorheriger Stand.
+    return { result: 'blocked', reason: 'Reste einer früheren Übernahme ließen sich nicht entfernen; nichts wurde angefasst.' };
+  }
   mkdirSync(stage, { mode: 0o700 });
   let record: MigrationRecord | MigrationOutcome;
   try {
@@ -666,8 +695,7 @@ function takeOverAgain(
     wipeTree(stage);
     throw error;
   }
-  const failed = completeReplacement(paths, dataKey, hook);
-  return failed.length > 0 ? { result: 'new-not-verified', failed } : record;
+  return completeReplacement(paths, dataKey, hook) ?? record;
 }
 
 /**

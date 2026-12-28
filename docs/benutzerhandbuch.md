@@ -936,7 +936,8 @@ Solange das läuft, steht im Fenster „Ihre Daten werden für diese Fassung akt
 weiterverwendet.
 
 **Zurück zur alten Fassung „Takt“.** Ist der Umstieg von „Takt“ auf SuperTakt gescheitert, können Sie mit „Takt“ weiterarbeiten. Der
-nächste Start von SuperTakt übernimmt auch die Einträge, Anhänge und E-Mail-Dateien, die seitdem dazugekommen sind.
+nächste Start von SuperTakt übernimmt auch die Einträge, Anhänge und E-Mail-Dateien, die seitdem dazugekommen sind. Gelingt das nicht fehlerfrei, stellt SuperTakt
+den vorherigen Stand wieder her und startet nicht. „Takt“ bleibt dabei unverändert, und der nächste Start versucht es neu.
 
 Nach einem **gelungenen** Umstieg gilt das nicht mehr: Wer dann wieder in „Takt“ arbeitet, findet diese Einträge nicht in SuperTakt.
 SuperTakt startet mit den eigenen Daten, führt die beiden Bestände nicht zusammen und lässt den alten Ordner unverändert stehen.
@@ -947,6 +948,7 @@ SuperTakt startet mit den eigenen Daten, führt die beiden Bestände nicht zusam
 |---|---|
 | Das Upgrade ist gescheitert | Die vorherige Fassung weiter benutzen und die Meldung an die Systembetreuung geben |
 | Die Kopie davor ließ sich nicht anlegen | Freien Platz und Schreibrechte prüfen, neu starten |
+| Die Daten aus „Takt“ ließen sich nicht fehlerfrei übernehmen | Freien Platz und Schreibrechte prüfen, neu starten; bis dahin die vorherige Fassung weiter benutzen |
 | Der Speicherplatz reicht nicht | Platz schaffen, aber nichts aus dem Datenordner löschen; neu starten. Nötig ist etwa das Dreifache der Datenbankgröße |
 | Die Daten stammen aus einer neueren Fassung | Die neuere Fassung starten |
 | Die Daten sind belegt | Das andere SuperTakt-Fenster schließen, neu starten |

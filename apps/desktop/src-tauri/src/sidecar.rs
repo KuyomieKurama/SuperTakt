@@ -416,6 +416,7 @@ fn start_failure(token: &str) -> Option<(&'static str, &'static str)> {
         "unknown" => ("upgrade_failed", "Die Daten ließen sich aus unbekanntem Grund nicht auf den Stand dieser Fassung bringen."),
         "backup_failed" => ("copy_failed", "Vor dem Aktualisieren der Daten ließ sich keine geprüfte Sicherungskopie anlegen. SuperTakt hat deshalb nicht damit begonnen. Ihre Daten sind unverändert."),
         "disk_full" => ("disk_full", "Der freie Speicherplatz reicht nicht, um die Daten zu sichern und zu aktualisieren. Ihre Daten sind unverändert."),
+        "migration_rolled_back" => ("copy_failed", "Die Daten aus dem alten Ordner „Takt“ ließen sich nicht fehlerfrei übernehmen. SuperTakt hat den vorherigen Stand wiederhergestellt. Der Ordner „Takt“ ist unverändert, Sie können die vorherige Fassung weiter benutzen. Der nächste Start versucht die Übernahme neu."),
         "database_too_new" | "keys_newer_version" => ("newer_version", "Die Daten stammen aus einer neueren Fassung von SuperTakt. Diese Fassung kann sie nicht öffnen. Ihre Daten sind unverändert."),
         "database_busy" => ("busy", "Die Daten werden gerade von einem anderen Programm benutzt, wahrscheinlich von einem zweiten SuperTakt. Ihre Daten sind unverändert."),
         "state_unreadable" | "store_unopenable" => ("unopenable", "Der Datenbestand ließ sich nicht öffnen oder nicht lesen. SuperTakt hat daran nichts geändert. Ihre Daten sind unverändert."),
@@ -583,6 +584,7 @@ mod tests {
             (66, "store_unopenable", "unopenable"),
             (73, "appdata_unusable", "unopenable"),
             (77, "folder_unusable", "unopenable"),
+            (77, "migration_rolled_back", "copy_failed"),
         ];
         for (code, token, cause) in cases {
             let line = format!("{{\"level\":\"error\",\"message\":\"x\",\"reason\":\"{token} code=enospc\"}}\n");

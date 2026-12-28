@@ -1336,7 +1336,9 @@ neu. Für einen Dienst, der nichts meldet, gilt die Frist unverändert.
 
 **Erneute Übernahme aus „Takt“.** Scheitert das Upgrade nach der Übernahme und arbeitet der Benutzer in der
 Vorfassung weiter, übernimmt der nächste Start deren Stand noch einmal, solange im neuen Ordner nicht gearbeitet
-wurde. Verfahren und Wiederaufnahme: `packages/storage/src/folder/replace-content.ts`, Regeln: verschluesselung.md.
+wurde. Besteht der eingesetzte Stand seine Prüfung nicht, kommt der vorherige zurück, und der Start endet mit Meldung,
+statt weiterzulaufen: Wer im vorherigen Stand arbeitete, bekäme die Einträge aus „Takt“ sonst nie mehr herüber.
+Verfahren und Wiederaufnahme: `packages/storage/src/folder/replace-content.ts`, Regeln: verschluesselung.md.
 
 ---
 

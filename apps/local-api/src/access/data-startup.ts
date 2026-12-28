@@ -43,6 +43,7 @@ export type DataStartFailure =
   | 'migration_blocked'
   | 'migration_conflict'
   | 'migration_not_verified'
+  | 'migration_rolled_back'
   | 'migration_source_changed'
   | 'folder_unusable';
 
@@ -83,6 +84,8 @@ const SENTENCES: Record<DataStartFailure, string> = {
     'Es gibt sowohl einen alten Ordner „Takt“ als auch einen Ordner „SuperTakt“ mit Daten. SuperTakt wählt nicht selbst; es wurde nichts verändert und nichts gelöscht.',
   migration_not_verified:
     'Die Übernahme der Daten ließ sich nicht nachprüfen. Der alte Ordner „Takt“ ist unverändert, es wurde nichts gelöscht.',
+  migration_rolled_back:
+    'Die Daten aus dem alten Ordner „Takt“ ließen sich nicht fehlerfrei übernehmen. SuperTakt hat den vorherigen Stand wiederhergestellt. Der Ordner „Takt“ ist unverändert, Sie können die vorherige Fassung weiter benutzen. Der nächste Start versucht die Übernahme neu.',
   migration_source_changed:
     'Der alte Ordner „Takt“ wurde während der Übernahme verändert (läuft noch eine zweite SuperTakt-Instanz?). Es wurde nichts gelöscht; bitte alle SuperTakt-Fenster schließen und erneut starten.',
   folder_unusable:
@@ -204,6 +207,8 @@ export async function prepareEncryptedData(input: PrepareInput): Promise<DataSta
         return fail('migration_conflict');
       case 'new-not-verified':
         return fail('migration_not_verified');
+      case 'replacement-rolled-back':
+        return fail('migration_rolled_back');
       case 'aborted-source-changed':
         return fail('migration_source_changed');
       default:

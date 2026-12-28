@@ -77,7 +77,12 @@ Beim ersten Start mit altem Ordner, der **Datendateien** enthält:
    wurde dort nicht gearbeitet: Der Stand aus dem alten Ordner wird erneut übernommen. Der Ersatz entsteht verschlüsselt und geprüft in
    `.uebernahme-neu`, gilt mit dem Umbenennen in `.uebernahme-bereit` und wird dann Eintrag für Eintrag eingesetzt; der bisherige
    Inhalt liegt bis zur bestandenen Prüfung in `.uebernahme-alt`. Datenordner, Datenschlüssel und `keys.json` bleiben stehen, fertige
-   `vor-migration`-Kopien auch. Einen Abbruch führt der nächste Start zu Ende. Wurde im neuen Ordner gearbeitet oder ist das nicht
+   `vor-migration`-Kopien auch. Einen Abbruch führt der nächste Start zu Ende.
+   Besteht der Ersatz seine Prüfung am Platz nicht, wird er mit dem Umbenennen von `.uebernahme-bereit` in `.uebernahme-verworfen`
+   abgelehnt: Seine Einträge gehen dorthin, der bisherige Inhalt kommt samt `migration.json`, WAL und SHM zurück und wird geprüft.
+   Erst danach wird der abgelehnte Ersatz entfernt. Der Start endet mit `migration_rolled_back`, der nächste übernimmt neu aus dem
+   alten Ordner. Besteht auch der bisherige Inhalt nicht oder fehlt der alte Ordner inzwischen, wird nichts gelöscht, und der
+   Start endet mit `migration_not_verified`. Wurde im neuen Ordner gearbeitet oder ist das nicht
    sicher feststellbar, startet SuperTakt mit dem neuen Ordner und lässt den alten unverändert (`old-changed-kept`).
 4. **Konflikt oder Blockade** (z. B. beide Ordner mit Daten): Abbruch mit verständlicher Meldung, **beide Ordner unverändert**,
    die Daten bleiben im alten Ordner nutzbar (D14).

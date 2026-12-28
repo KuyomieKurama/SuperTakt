@@ -40,6 +40,13 @@ describe('Startursachen in Dienst und Hülle', () => {
     expect(shellKeys).toContain(key.split(' ')[0]);
   });
 
+  it('die zurückgenommene Übernahme aus „Takt“ hat in Dienst und Hülle denselben Satz', () => {
+    const service = readFileSync(join(repository, 'apps/local-api/src/access/data-startup.ts'), 'utf8');
+    const sentence = service.split('  migration_rolled_back:')[1]?.split("'")[1];
+    expect(sentence).toContain('„Takt“ ist unverändert');
+    expect(sidecar).toContain(`"migration_rolled_back" => ("copy_failed", "${sentence}")`);
+  });
+
   it('jede Ursache, bei der nichts geändert wurde, sagt es auch', () => {
     for (const key of ['database_too_new', 'database_busy', 'state_unreadable', 'backup_failed', 'disk_full', 'store_unopenable'] as const) {
       expect(STARTUP_SENTENCES[key], key).toContain('nichts');
