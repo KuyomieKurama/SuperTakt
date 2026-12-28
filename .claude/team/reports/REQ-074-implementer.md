@@ -2,7 +2,7 @@
 
 - **req_id / hash:** REQ-074 / `3d81e8473b785485`
 - **Branch:** `feat/req-074-wiederholungen`
-- **Stand:** `66598eb` (vor Abschlussprüfung)
+- **Stand:** Abschluss folgt mit Commit; Arbeitsbaum nach Abschlussprüfung sauber.
 
 ## Umsetzung
 
@@ -70,9 +70,15 @@ Abschlussantworten enthalten zusätzlich:
 - OpenAPI-Prüfung: `pnpm --filter @takt/local-api proof:openapi` erfolgreich (115 Fälle).
 - Fokuslauf nach dem letzten Commit: 98 Tests in 3 Dateien erfolgreich.
 
+## Abschlussprüfung
+
+- Vollständiges `pnpm check`: Exit 101 ausschließlich wegen der zwei bekannten Rust-Zertifikatstests
+  (`108 passed; 2 failed; 1 ignored` in `cargo test --lib`). Alle vorherigen Prüfphasen einschließlich
+  Typecheck, Proofs, Bundleprüfung und JavaScript-Testläufe liefen durch.
+- `pnpm build` separat: Exit 0. Vite meldet nur die bestehende Warnung zum großen Web-Bundle.
+- Vollständiger Vitest-Lauf vor den Abschlussänderungen: 3.160 bestanden, 2 übersprungen (219 Dateien).
+
 ## Nicht geprüft / Rest
 
-- Der abschließende vollständige `pnpm check` und danach `pnpm build` laufen bzw. folgen separat
-  gemäß Auftrag; bekannte rote Rust-Zertifikatstests werden im Abschluss genau ausgewiesen.
 - Bau B (Formulare, Texte, Tastatur/Fokus, deutsche und englische Darstellung) ist ausdrücklich
   nicht Teil dieses Baus und bleibt der Oberflächenkarte vorbehalten.
