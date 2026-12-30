@@ -8,7 +8,7 @@ import { quotedName } from "../../lib/foreign";
 import { describeDropChanges } from "../../lib/dropAction";
 import { movementSentence, stillInSentence, withMovement } from "../../lib/movement";
 import { dropTodo, undoTodoDrop, type TodoDropResult } from "../todos/api";
-import { withNextTodo } from "../todos/nextTodo";
+import { originOfNextTodo, withNextTodo } from "../todos/nextTodo";
 import { undoFailedTitle } from "../todos/undoDone";
 import { todoTexts } from "../todos/texts";
 import { boardTexts } from "./texts";
@@ -41,12 +41,14 @@ export function useCardDrop() {
               tone: "info",
               replaceKey: TOAST_KEY,
               title: text.movedUndoneTitle(quotedName(todo.title)),
-              body: withMovement(text.movedUndoneBody, movementSentence(undone.poolMovement, "booking")),
+              body: withMovement(text.movedUndoneBody, movementSentence(undone.poolMovement, "booking", originOfNextTodo(undone))),
             }, undone));
           })
-          .catch((cause: unknown) =>
-            toasts.failure(undoFailedTitle(), errorMessage(cause), isServiceError(cause)),
-          );
+          .catch((cause: unknown) => {
+            // The answer may be lost after the service has saved: show the stored state.
+            bump();
+            toasts.failure(undoFailedTitle(), errorMessage(cause), isServiceError(cause));
+          });
       },
     }),
     [bump, toasts],
@@ -76,10 +78,12 @@ export function useCardDrop() {
         return;
       }
       const changed = describeDropChanges(result.changes, names);
+      const origin = originOfNextTodo(result);
+      const describeChanged = origin === undefined ? text.movedChanged : text.movedChangedOrigin[origin];
       const parts = [
-        movementSentence(result.poolMovement, "booking"),
-        stillInSentence(result.poolMovement),
-        changed === null ? null : text.movedChanged(changed),
+        movementSentence(result.poolMovement, "booking", origin),
+        stillInSentence(result.poolMovement, origin),
+        changed === null ? null : describeChanged(changed),
       ].filter((part): part is string => part !== null);
       toasts.show(withNextTodo(todo.id, {
         tone: "success",

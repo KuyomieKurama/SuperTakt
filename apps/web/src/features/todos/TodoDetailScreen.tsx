@@ -45,7 +45,7 @@ import { TodoDetailAside } from "./TodoDetailAside";
 import { InfoHint } from "../../shared/ui/InfoHint";
 import { TodoDoneSwitch } from "./TodoDoneSwitch";
 import { TodoFormDialog } from "./TodoFormDialog";
-import { takeHeadingFocus } from "./nextTodo";
+import { dropHeadingFocus, takeHeadingFocus } from "./nextTodo";
 import { TodoNoteCard } from "./TodoNoteCard";
 import { groupByDay } from "./todoDayGroups";
 import { foreignText } from "../../lib/foreign";
@@ -139,6 +139,10 @@ export function TodoDetailScreen({ todoId }: TodoDetailScreenProps) {
   useEffect(() => {
     if (shownTodoId !== null && takeHeadingFocus(shownTodoId)) heading.current?.focus();
   }, [shownTodoId]);
+  const loadingFailed = detail.state.status === "error";
+  useEffect(() => {
+    if (loadingFailed) dropHeadingFocus();
+  }, [loadingFailed]);
 
   const removeEntry = useCallback(() => {
     const entry = pendingDelete;

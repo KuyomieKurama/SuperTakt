@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   cleanupAnyTimer,
+  clearTodoDone,
   createPool,
   createTag,
   createTodo,
@@ -11,6 +12,7 @@ import {
   listSeries,
   listTimeEntriesByTodo,
   loadTodoDetail,
+  loadTodoNote,
   markTodoDone,
   setKanbanColumnWidth,
   setUiLanguage,
@@ -249,6 +251,82 @@ test.describe('W1, W9: einstellen, ändern, entfernen', () => {
     expect(saved.recurrence ?? null).toBeNull();
   });
 
+  const DEADLINE_WORDS = {
+    de: {
+      edit: 'Frist und Wiederholung ändern', dialog: 'Todo bearbeiten', due: 'Frist', repeat: 'Wiederholung', save: 'Speichern', daily: 'Täglich',
+      tooEarly: '31.12.1969', valid: germanDate(TOMORROW), lost: 'Ohne Frist wird die Wiederholung beim Speichern entfernt.',
+      invalid: 'Eine Frist ist ein Tag', refused: 'Diese Reihe läuft schon in einem späteren Todo weiter. Ändern Sie die Wiederholung dort und wählen Sie hier „Keine Wiederholung“.',
+    },
+    en: {
+      edit: 'Change due date and repeat', dialog: 'Edit todo', due: 'Due date', repeat: 'Repeat', save: 'Save', daily: 'Daily',
+      tooEarly: '31/12/1969', valid: TOMORROW.split('-').reverse().join('/'), lost: 'Saving without a due date removes the repeat.',
+      invalid: 'A due date is a day', refused: 'This series already continues in a later todo. Change the repeat there and choose “No repeat” here.',
+    },
+  } as const;
+
+  for (const language of ['de', 'en'] as const) {
+    const words = DEADLINE_WORDS[language];
+
+    test(`${language}: nur eine leere Frist kündigt den Verlust der Wiederholung an, eine ungültige nennt ihren Fehler`, async ({ page }) => {
+      const todo = await createDaily();
+      await setUiLanguage(language);
+      await gotoTodo(page, todo.id);
+      await page.getByRole('button', { name: words.edit }).click();
+      const dialog = page.getByRole('dialog', { name: words.dialog });
+      const due = dialog.getByRole('textbox', { name: words.due, exact: true });
+      const repeat = dialog.getByRole('combobox', { name: words.repeat, exact: true });
+      const politeNotice = dialog.locator('[aria-live="polite"]', { hasText: words.lost });
+
+      await due.fill('');
+      await expect(politeNotice).toHaveCount(1);
+      await expect(due).toBeFocused();
+      await expect(due).toHaveAccessibleDescription(new RegExp(words.lost.replaceAll('.', '\\.')));
+
+      await due.fill(words.tooEarly);
+      await due.press('Tab');
+      await expect(repeat).toBeDisabled();
+      await expect(dialog).not.toContainText(words.lost);
+      await dialog.getByRole('button', { name: words.save }).click();
+      await expect(due).toBeFocused();
+      await expect(due).toHaveAttribute('aria-invalid', 'true');
+      await expect(due).toHaveAccessibleDescription(new RegExp(words.invalid));
+      await expect(dialog).not.toContainText(words.lost);
+
+      await due.fill(words.valid);
+      await due.press('Tab');
+      await expect(due).not.toHaveAttribute('aria-invalid', 'true');
+      await expect(repeat).toBeEnabled();
+      await expect(repeat).toContainText(words.daily);
+      await dialog.getByRole('button', { name: words.save }).click();
+      await expect(dialog).toBeHidden();
+      expect(await onlyTodo()).toMatchObject({ dueDate: TOMORROW, recurrence: DAILY });
+    });
+
+    test(`${language}: läuft die Reihe schon weiter, lehnt der Dienst ab und der Dialog sagt, was zu tun ist`, async ({ page }) => {
+      const todo = await createDaily();
+      await markTodoDone(todo.id);
+      const next = await expectOneSuccessor(todo.id);
+      await updateTodoNote(next.id, 'geändert');
+      await clearTodoDone(todo.id);
+      await setUiLanguage(language);
+      await gotoTodo(page, todo.id);
+      await page.locator('.detail__deadline-card').getByRole('button').click();
+      const dialog = page.getByRole('dialog', { name: words.dialog });
+      const repeat = dialog.getByRole('combobox', { name: words.repeat, exact: true });
+      await dialog.getByRole('textbox', { name: /^(Titel|Title)/ }).fill(`${title} neu`);
+      await repeat.click();
+      await page.getByRole('option', { name: words.daily }).click();
+      const answer = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().endsWith(`/todos/${todo.id}`));
+      await dialog.getByRole('button', { name: words.save }).click();
+      expect((await answer).status()).toBe(409);
+      await expect(dialog.locator('.repeat-field').getByRole('alert').filter({ hasText: words.refused })).toBeVisible();
+      await expect(repeat).toBeFocused();
+      await expect(repeat).toContainText(words.daily);
+      await expect(dialog.getByRole('textbox', { name: /^(Titel|Title)/ })).toHaveValue(`${title} neu`);
+      expect((await loadTodoDetail(todo.id)).todo.title).toBe(title);
+    });
+  }
+
   test('ungültige Eingaben werden benannt und nicht gesendet', async ({ page }) => {
     const todo = await createTodo({ title, dueDate: TODAY, recurrence: { interval: 2, unit: 'week', weekdays: [weekdayOf(TODAY)] } });
     const dialog = await openEditDialog(page, todo.id);
@@ -323,6 +401,26 @@ test.describe('W2, W7: jeder Weg legt genau ein nächstes Todo an und meldet es'
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
   });
 
+  test('scheitert das Laden nach „Zum neuen Todo“, versetzt ein späteres normales Öffnen den Fokus nicht', async ({ page }) => {
+    const todo = await createDaily();
+    await gotoTodo(page, todo.id);
+    await doneSwitch(page).click();
+    await expectCreatedMessage(page);
+    const next = await expectOneSuccessor(todo.id);
+    await page.route(new RegExp(`/todos/${next.id}$`), (route) => route.abort());
+    await toast(page).getByRole('button', { name: 'Zum neuen Todo' }).click();
+    await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible();
+    await page.unrouteAll({ behavior: 'wait' });
+
+    await gotoTodos(page, { q: title });
+    await expect(row(page)).toBeVisible();
+    await gotoTodo(page, next.id);
+    const heading = page.getByRole('heading', { level: 1, name: title });
+    await expect(heading).toBeVisible();
+    await expect(doneSwitch(page)).not.toBeChecked();
+    await expect(heading).not.toBeFocused();
+  });
+
   test('Details nennen die Regel in Worten', async ({ page }) => {
     const todo = await createDaily();
     await gotoTodo(page, todo.id);
@@ -352,10 +450,14 @@ test.describe('W2, W7: jeder Weg legt genau ein nächstes Todo an und meldet es'
     await dragTo(page, target.x + target.width / 2, target.y + 80);
     await page.mouse.up();
     await expectCreatedMessage(page);
+    await expect(toast(page).locator('.toast__body')).toContainText(
+      `Das erledigte Todo steht jetzt in „${board.targetName}“ und ist aus „Offen-${title}“ verschwunden. Geändert am erledigten Todo: als erledigt markiert.`,
+    );
     await expectOneSuccessor(board.todo.id);
 
     await toast(page).getByRole('button', { name: 'Rückgängig' }).click();
     await expect(toast(page).locator('.toast__body')).toContainText('Das neue Todo wurde entfernt.');
+    await expect(toast(page).locator('.toast__body')).toContainText(`Das wieder geöffnete Todo steht jetzt in „Offen-${title}“`);
     expect(await onlyTodo()).toMatchObject({ id: board.todo.id, completedAt: null });
     expect((await onlyTodo()).recurrence).toMatchObject({ ...DAILY });
   });
@@ -430,10 +532,62 @@ test.describe('W6: zurücknehmen', () => {
     await expectOneSuccessor(todo.id);
     await toast(page).getByRole('button', { name: 'Rückgängig' }).click();
     await expect(toast(page)).toHaveCount(1);
-    await expect(toast(page).locator('.toast__body')).toContainText('Das neue Todo wurde entfernt. Dieses Todo wiederholt sich wieder.');
+    await expect(toast(page).locator('.toast__body')).toContainText('Das neue Todo wurde entfernt. Die Wiederholung gilt wieder für das ursprüngliche Todo.');
     expect(await onlyTodo()).toMatchObject({ id: todo.id, completedAt: null });
     expect((await onlyTodo()).recurrence).toMatchObject({ ...DAILY });
     await expect(page.locator('.detail__repeat')).toContainText('Täglich');
+  });
+
+  test('ein unverändert gespeichertes neues Todo gilt als unverändert und verschwindet', async ({ page }) => {
+    const todo = await createDaily();
+    await markTodoDone(todo.id);
+    const next = await expectOneSuccessor(todo.id);
+    const dialog = await openEditDialog(page, next.id);
+    await dialog.getByRole('button', { name: 'Speichern' }).click();
+    await expect(dialog).toBeHidden();
+    await gotoTodo(page, todo.id);
+    await expect(doneSwitch(page)).toBeChecked();
+    await doneSwitch(page).click();
+    await expect(toast(page).filter({ hasText: 'Das neue Todo wurde entfernt.' })).toBeVisible();
+    expect(await onlyTodo()).toMatchObject({ id: todo.id, completedAt: null });
+  });
+
+  test('verlorene Antwort beim Zurücknehmen in den Details: die Ansicht zeigt den gespeicherten Stand', async ({ page }) => {
+    const todo = await createDaily();
+    await gotoTodo(page, todo.id);
+    await doneSwitch(page).click();
+    await expectCreatedMessage(page);
+    await expect(doneSwitch(page)).toBeChecked();
+    await page.route(/\/todos\/[^/]+\/done$/, async (route) => {
+      expect((await route.fetch()).ok()).toBe(true);
+      await route.abort();
+    });
+    await toast(page).getByRole('button', { name: 'Rückgängig' }).click();
+    await expect(toast(page)).toContainText('Das Zurücknehmen hat nicht geklappt');
+    await expect(doneSwitch(page)).not.toBeChecked();
+    await expect(page.locator('.detail__repeat')).toContainText('Täglich');
+    await expect(toast(page)).toContainText('Das Zurücknehmen hat nicht geklappt');
+    expect(await onlyTodo()).toMatchObject({ id: todo.id, completedAt: null });
+  });
+
+  test('verlorene Antwort beim Zurücknehmen einer Ablage: das Board zeigt den gespeicherten Stand', async ({ page }) => {
+    const board = await createDoneBoard();
+    await gotoBoard(page);
+    await openCardMenuItem(page, board.sourceId, 'Verschieben nach …');
+    const dialog = page.getByRole('dialog', { name: 'Karte verschieben' });
+    await dialog.getByText(board.targetName, { exact: true }).click();
+    await dialog.getByRole('button', { name: 'Verschieben', exact: true }).click();
+    await expectCreatedMessage(page);
+    await expect(columnById(page, board.targetId).locator('.kcard')).toHaveCount(1);
+    await page.route(/\/todos\/[^/]+\/drop\/undo$/, async (route) => {
+      expect((await route.fetch()).ok()).toBe(true);
+      await route.abort();
+    });
+    await toast(page).getByRole('button', { name: 'Rückgängig' }).click();
+    await expect(toast(page)).toContainText('Das Zurücknehmen hat nicht geklappt');
+    await expect(columnById(page, board.targetId).locator('.kcard')).toHaveCount(0);
+    await expect(columnById(page, board.sourceId).locator(`[data-card-id="${board.todo.id}"]`)).toBeVisible();
+    expect(await onlyTodo()).toMatchObject({ id: board.todo.id, completedAt: null });
   });
 
   test('ein geändertes neues Todo bleibt, behält als einziges die Regel, und die Meldung sagt es', async ({ page }) => {
@@ -443,6 +597,7 @@ test.describe('W6: zurücknehmen', () => {
     await expectCreatedMessage(page);
     const next = await expectOneSuccessor(todo.id);
     await updateTodoNote(next.id, 'geändert');
+    expect(await loadTodoNote(next.id)).toBe('geändert');
     await toast(page).getByRole('button', { name: 'Rückgängig' }).click();
     await expect(toast(page).locator('.toast__body')).toContainText('Das neue Todo bleibt bestehen.');
     await expect(toast(page).locator('.toast__body')).toContainText(germanDate(TOMORROW));
@@ -473,28 +628,44 @@ test.describe('REQ-075: erledigte Fristen sind neutral', () => {
     ['überfällig', YESTERDAY, 'Überfällig — Frist: '],
     ['heute fällig', TODAY, 'Heute fällig — Frist: '],
   ] as const) {
-    test(`${name}: Liste, Karte und Details zeigen erledigt nur das Datum, nach der Rücknahme wieder den Zustand`, async ({ page }) => {
-      const board = await createDoneBoard(dueDate, null);
-      const neutral = `Frist: ${germanDate(dueDate)}`;
-      const flag = page.locator('.detail__deadline');
-      await gotoTodo(page, board.todo.id);
-      await expect(flag).toHaveAttribute('aria-label', openName + germanDate(dueDate));
+    for (const [repetition, recurrence, ruleName] of [
+      ['ohne Wiederholung', null, ''],
+      ['mit Wiederholung', DAILY, ', wiederholt sich: Täglich'],
+    ] as const) {
+      test(`${name}, ${repetition}: Liste, Karte und Details zeigen erledigt nur das Datum, nach der Rücknahme wieder den Zustand`, async ({ page }) => {
+        const board = await createDoneBoard(dueDate, recurrence);
+        const neutral = `Frist: ${germanDate(dueDate)}`;
+        const open = `${openName}${germanDate(dueDate)}`;
+        const flag = page.locator('.detail__deadline');
+        // With a rule the next todo has the same title; only the due date tells the rows apart.
+        const rowWith = (label: string) => row(page).filter({ has: page.getByRole('img', { name: label, exact: true }) });
 
-      await doneSwitch(page).click();
-      await expect(flag).toHaveAttribute('aria-label', neutral);
-      await expect(flag).toHaveClass(/deadline--due_later/);
-      await gotoBoard(page);
-      const doneFlag = columnById(page, board.targetId).locator('.deadline');
-      await expect(doneFlag).toHaveAttribute('aria-label', neutral);
-      await expect(doneFlag).toHaveClass(/deadline--due_later/);
-      await gotoTodos(page, { q: title });
-      await page.getByText('Erledigte einblenden').click();
-      await expect(row(page).locator('.deadline')).toHaveAttribute('aria-label', neutral);
+        await gotoTodo(page, board.todo.id);
+        await expect(flag).toHaveAttribute('aria-label', open);
+        await doneSwitch(page).click();
+        await expect(flag).toHaveAttribute('aria-label', neutral);
+        await expect(flag).toHaveClass(/deadline--due_later/);
 
-      await row(page).getByRole('checkbox', { name: /öffnen|offen/ }).click();
-      await expect(row(page).locator('.deadline')).toHaveAttribute('aria-label', openName + germanDate(dueDate));
-      expect((await loadTodoDetail(board.todo.id)).todo.dueDate).toBe(dueDate);
-    });
+        await gotoBoard(page);
+        const doneFlag = columnById(page, board.targetId).locator('.deadline');
+        await expect(doneFlag).toHaveAttribute('aria-label', neutral);
+        await expect(doneFlag).toHaveClass(/deadline--due_later/);
+
+        await gotoTodos(page, { q: title });
+        await page.getByText('Erledigte einblenden').click();
+        await expect(row(page)).toHaveCount(recurrence === null ? 1 : 2);
+        await expect(rowWith(neutral).locator('.deadline')).toHaveClass(/deadline--due_later/);
+
+        await rowWith(neutral).getByRole('checkbox', { name: /öffnen|offen/ }).click();
+        await expect(row(page)).toHaveCount(1);
+        await expect(row(page).locator('.deadline')).toHaveAttribute('aria-label', `${open}${ruleName}`);
+        await gotoBoard(page);
+        await expect(columnById(page, board.sourceId).locator('.deadline')).toHaveAttribute('aria-label', `${open}${ruleName}`);
+        await gotoTodo(page, board.todo.id);
+        await expect(flag).toHaveAttribute('aria-label', open);
+        expect((await loadTodoDetail(board.todo.id)).todo.dueDate).toBe(dueDate);
+      });
+    }
   }
 
   test('ein Timerstart bringt den Zustand sofort zurück', async ({ page }) => {
@@ -547,6 +718,61 @@ test.describe('Maße der Frist mit Umlaufsymbol', () => {
     const wordBox = (await word.boundingBox())!;
     const isWrapped = whenBox.y >= wordBox.y + wordBox.height - 1;
     if (isWrapped) expect(Math.abs(whenBox.x - wordBox.x)).toBeLessThanOrEqual(1);
+  }
+
+  async function isTwoLines(flag: Locator): Promise<boolean> {
+    await expect(flag).toBeVisible();
+    const wordBox = (await flag.locator('.deadline__word').boundingBox())!;
+    const whenBox = (await flag.locator('.deadline__when').boundingBox())!;
+    return whenBox.y >= wordBox.y + wordBox.height - 1;
+  }
+
+  /** One digit per column width from 200 to 280 px: the number of lines of the due date. */
+  async function linesPerColumnWidth(column: Locator): Promise<string> {
+    return column.evaluate((element) => {
+      const flag = element.querySelector('.kcard .deadline')!;
+      const card = element.querySelector('.kcard')!;
+      let lines = '';
+      for (let width = 200; width <= 280; width += 1) {
+        (element as HTMLElement).style.inlineSize = `${width}px`;
+        const word = flag.querySelector('.deadline__word')!.getBoundingClientRect();
+        const when = flag.querySelector('.deadline__when')!.getBoundingClientRect();
+        if (when.right > card.getBoundingClientRect().right - 2) return `the date leaves the card at ${width}px`;
+        lines += when.top >= word.bottom - 1 ? '2' : '1';
+      }
+      return lines;
+    });
+  }
+
+  for (const language of ['de', 'en'] as const) {
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 1920, height: 1080 }]) {
+      test(`${language}, ${viewport.width}x${viewport.height}: mit und ohne Umlaufsymbol gleich viele Zeilen`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        await setUiLanguage(language);
+        const twoLines: Record<string, boolean[]> = { narrow: [], normal: [], wide: [] };
+        // Every column width around the point where the line breaks, without and with the symbol.
+        const sweeps: string[] = [];
+        for (const recurrence of [null, DAILY]) {
+          const board = await createDoneBoard(TODAY, recurrence);
+          for (const width of ['narrow', 'normal', 'wide'] as const) {
+            await setKanbanColumnWidth(width);
+            await gotoBoard(page);
+            await page.reload();
+            await expect(page.locator('html')).toHaveAttribute('data-kanban-column-width', width);
+            twoLines[width]!.push(await isTwoLines(columnById(page, board.sourceId).locator('.kcard .deadline')));
+          }
+          sweeps.push(await linesPerColumnWidth(columnById(page, board.sourceId)));
+          await deleteTodo(board.todo.id);
+          for (const step of undo.reverse()) await step();
+          undo = [];
+        }
+        expect(twoLines['narrow']).toEqual([true, true]);
+        expect(twoLines['wide']).toEqual([false, false]);
+        expect(twoLines['normal']![1]).toBe(twoLines['normal']![0]);
+        expect(sweeps[0]).toMatch(/^2+1+$/);
+        expect(sweeps[1]).toBe(sweeps[0]);
+      });
+    }
   }
 
   async function expectNoSideScroll(page: Page): Promise<void> {

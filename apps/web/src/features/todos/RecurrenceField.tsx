@@ -36,8 +36,17 @@ export interface RecurrenceFieldProps {
   readonly saved?: Todo;
   /** Saving was attempted: every rule violation is shown. */
   readonly attempted: boolean;
-  /** The service refused the rule. Its message stays German (A-28.2). */
-  readonly serviceError: string | null;
+  readonly error: RecurrenceError | null;
+  /** The due date is empty, not merely unfinished or invalid: saving then removes the rule. */
+  readonly dueDateIsEmpty: boolean;
+  /** Id of the note about losing the rule; the due date field refers to it as well. */
+  readonly lossNoteId: string;
+}
+
+/** Why the rule was not saved. A message from the service stays German (A-28.2). */
+export interface RecurrenceError {
+  readonly message: string;
+  readonly fromService: boolean;
 }
 
 /** The repetition of a todo in the shared dialog (A-2.8): choice, custom rule and preview. */
@@ -49,7 +58,9 @@ export function RecurrenceField({
   today,
   saved,
   attempted,
-  serviceError,
+  error,
+  dueDateIsEmpty,
+  lossNoteId,
 }: RecurrenceFieldProps) {
   const text = todoTexts();
   const id = useId();
@@ -70,10 +81,10 @@ export function RecurrenceField({
   }, [draft.choice]);
 
   useEffect(() => {
-    if (serviceError === null) return;
+    if (error === null) return;
     field.current?.querySelector<HTMLElement>("button")?.focus();
     field.current?.scrollIntoView({ block: "nearest" });
-  }, [serviceError]);
+  }, [error]);
 
   const nameOfChoice = (choice: RepeatChoice): string => {
     const rule = ruleOfDraft({ ...draft, choice }, day);
@@ -114,7 +125,7 @@ export function RecurrenceField({
     });
   };
 
-  const losesRule = dueDate === null && draft.choice !== "none";
+  const losesRule = dueDateIsEmpty && draft.choice !== "none";
   const showsWeekHint = showsWeekdays && intervalIsValid(draft.interval) && Number(draft.interval) > 1;
 
   return (
@@ -125,25 +136,26 @@ export function RecurrenceField({
         onChange={choose}
         options={options}
         disabled={dueDate === null}
-        invalid={serviceError !== null}
-        describedBy={`${id}-error ${id}-note ${id}-summary`}
+        invalid={error !== null}
+        describedBy={`${id}-error ${lossNoteId} ${id}-note ${id}-summary`}
       />
       <div className="field__live" role="alert" id={`${id}-error`}>
-        {serviceError === null ? null : (
-          <p className="field__error" lang="de">
-            {serviceError}
+        {error === null ? null : (
+          <p className="field__error" {...(error.fromService ? { lang: "de" } : {})}>
+            {error.message}
           </p>
         )}
       </div>
-      <div className="field__live" id={`${id}-note`}>
-        {dueDate !== null ? null : losesRule ? (
+      <div className="field__live" id={lossNoteId} aria-live="polite">
+        {losesRule ? (
           <p className="repeat-note">
             <Icon name="alert-triangle" size={14} />
             <span>{text.repeatLostWithoutDeadline}</span>
           </p>
-        ) : (
-          <p className="field__hint">{text.repeatNeedsDeadline}</p>
-        )}
+        ) : null}
+      </div>
+      <div className="field__live" id={`${id}-note`}>
+        {dueDate !== null || losesRule ? null : <p className="field__hint">{text.repeatNeedsDeadline}</p>}
       </div>
 
       {showsCustomRule ? (

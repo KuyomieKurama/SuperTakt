@@ -1,7 +1,8 @@
 import type { CalendarDay, ForeignText, Id } from "../../api/types";
-import { navigate } from "../../app/router";
+import { navigate, parseRoute } from "../../app/router";
 import type { ToastAction, ToastInput } from "../../app/ToastContext";
 import { formatDayLabel } from "../../lib/format";
+import type { OriginTodo } from "../../lib/movement";
 import { todoTexts } from "./texts";
 
 /**
@@ -13,12 +14,36 @@ export interface NextTodoChange {
   readonly nextTodoOutcome?: "created" | "removed" | "kept" | null;
 }
 
+/** Which todo the rest of the message is about; `undefined` without a next todo. */
+export function originOfNextTodo({ nextTodoOutcome }: NextTodoChange): OriginTodo | undefined {
+  if (nextTodoOutcome === "created") return "completed";
+  if (nextTodoOutcome === "removed" || nextTodoOutcome === "kept") return "reopened";
+  return undefined;
+}
+
 let headingFocusTodoId: Id | null = null;
+
+/** The request belongs to one navigation: it ends when the address shows anything else. */
+function dropHeadingFocusElsewhere(): void {
+  const route = parseRoute(window.location.hash);
+  if (route.name !== "todo" || route.id !== headingFocusTodoId) dropHeadingFocus();
+}
+
+function requestHeadingFocus(todoId: Id): void {
+  headingFocusTodoId = todoId;
+  window.addEventListener("hashchange", dropHeadingFocusElsewhere);
+}
+
+/** Also called when the todo could not be loaded: a later, ordinary visit must not move the focus. */
+export function dropHeadingFocus(): void {
+  headingFocusTodoId = null;
+  window.removeEventListener("hashchange", dropHeadingFocusElsewhere);
+}
 
 /** True once for the todo opened from a message: its heading then takes the focus. */
 export function takeHeadingFocus(todoId: Id): boolean {
   if (headingFocusTodoId !== todoId) return false;
-  headingFocusTodoId = null;
+  dropHeadingFocus();
   return true;
 }
 
@@ -26,7 +51,7 @@ function openNextTodo(todoId: Id): ToastAction {
   return {
     label: todoTexts().openNextTodo,
     onSelect: () => {
-      headingFocusTodoId = todoId;
+      requestHeadingFocus(todoId);
       navigate("todo", todoId);
     },
   };

@@ -5,6 +5,16 @@ import { pickTexts } from "../../lib/language";
 const de = {
   // undoDone
   undoneBody: "Tags und Status ändern sich dadurch nicht.",
+  // With a next todo (A-2.8) the message names the original todo.
+  originKeepsStatus: {
+    completed: "Das erledigte Todo behält seinen Status.",
+    reopened: "Das wieder geöffnete Todo behält seinen Status.",
+  },
+  originKeepsTagsAndStatus: {
+    completed: "Das erledigte Todo behält Tags und Status.",
+    reopened: "Das wieder geöffnete Todo behält Tags und Status.",
+  },
+  completedHiddenFromList: "Das erledigte Todo ist aus dieser Liste ausgeblendet und behält seinen Status.",
   undoFailed: "Das Zurücknehmen hat nicht geklappt",
   undo: "Rückgängig",
   openAgain: (title: string) => `${title} ist wieder offen.`,
@@ -167,7 +177,7 @@ const de = {
   // Next todo of a repetition (A-2.8)
   nextTodoCreated: (dueDate: string | null) =>
     dueDate === null ? "Nächstes Todo angelegt." : `Nächstes Todo angelegt. Frist: ${dueDate}.`,
-  nextTodoRemoved: "Das neue Todo wurde entfernt. Dieses Todo wiederholt sich wieder.",
+  nextTodoRemoved: "Das neue Todo wurde entfernt. Die Wiederholung gilt wieder für das ursprüngliche Todo.",
   nextTodoKept: (dueDate: string | null) =>
     dueDate === null ? "Das neue Todo bleibt bestehen." : `Das neue Todo bleibt bestehen. Frist: ${dueDate}.`,
   openNextTodo: "Zum neuen Todo",
@@ -185,7 +195,7 @@ const de = {
   repeatUnits: { day: "Tage", week: "Wochen", month: "Monate", year: "Jahre" },
   repeatWeekdays: "Wochentage",
   repeatWeekdaysError: "Wochentage: mindestens einen Tag wählen.",
-  repeatWeekHint: "Ab Fristwoche, Wochenbeginn Montag.",
+  repeatWeekHint: "Die Woche mit der Frist zählt als erste Woche. Wochen beginnen montags.",
   repeatFirstStays: "Die gewählte Frist bleibt der erste Termin.",
   repeatShortPeriod: {
     month: "In kürzeren Monaten am letzten Tag",
@@ -194,6 +204,8 @@ const de = {
   repeatPreview: (dueDate: string) => `Bei Erledigung heute: nächste Frist ${dueDate}.`,
   repeatNoFurther: "Keine weitere Frist bis Ende 2999.",
   repeatRemoved: "Wiederholung entfernt.",
+  repeatContinuesLater:
+    "Diese Reihe läuft schon in einem späteren Todo weiter. Ändern Sie die Wiederholung dort und wählen Sie hier „Keine Wiederholung“.",
   moreFields: "Weitere Felder",
   // TodoFormDialog
   titleMissing: "Ohne Titel lässt sich ein Todo nicht wiederfinden.",
@@ -400,6 +412,15 @@ const de = {
 
 const en: typeof de = {
   undoneBody: "Tags and status do not change.",
+  originKeepsStatus: {
+    completed: "The completed todo keeps its status.",
+    reopened: "The reopened todo keeps its status.",
+  },
+  originKeepsTagsAndStatus: {
+    completed: "The completed todo keeps its tags and status.",
+    reopened: "The reopened todo keeps its tags and status.",
+  },
+  completedHiddenFromList: "The completed todo is hidden from this list and keeps its status.",
   undoFailed: "Undoing did not work",
   undo: "Undo",
   openAgain: (title: string) => `${title} is open again.`,
@@ -549,7 +570,7 @@ const en: typeof de = {
   tagPlural: "tags",
   nextTodoCreated: (dueDate: string | null) =>
     dueDate === null ? "Next todo created." : `Next todo created. Due date: ${dueDate}.`,
-  nextTodoRemoved: "The new todo was removed. This todo repeats again.",
+  nextTodoRemoved: "The new todo was removed. The original todo now repeats again.",
   nextTodoKept: (dueDate: string | null) =>
     dueDate === null ? "The new todo was kept." : `The new todo was kept. Due date: ${dueDate}.`,
   openNextTodo: "Open new todo",
@@ -566,7 +587,7 @@ const en: typeof de = {
   repeatUnits: { day: "days", week: "weeks", month: "months", year: "years" },
   repeatWeekdays: "Days of the week",
   repeatWeekdaysError: "Choose at least one day of the week.",
-  repeatWeekHint: "Count from the due week, starting Monday.",
+  repeatWeekHint: "The week containing the due date counts as week one. Weeks start on Monday.",
   repeatFirstStays: "The selected due date stays first.",
   repeatShortPeriod: {
     month: "On the last day in shorter months",
@@ -575,6 +596,8 @@ const en: typeof de = {
   repeatPreview: (dueDate: string) => `If completed today, next due date: ${dueDate}.`,
   repeatNoFurther: "No further due date through 2999.",
   repeatRemoved: "Repeat removed.",
+  repeatContinuesLater:
+    "This series already continues in a later todo. Change the repeat there and choose “No repeat” here.",
   moreFields: "More fields",
   titleMissing: "Without a title a todo cannot be found again.",
   todoCreated: "Todo created.",

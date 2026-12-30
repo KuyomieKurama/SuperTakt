@@ -25,7 +25,8 @@ import { PoolRenameDialog } from "../structure/PoolRenameDialog";
 import { useTimer } from "../timer/TimerContext";
 import { clearTodoDone, markTodoDone } from "../todos/api";
 import { TodoFormDialog } from "../todos/TodoFormDialog";
-import { withNextTodo } from "../todos/nextTodo";
+import { originOfNextTodo, withNextTodo } from "../todos/nextTodo";
+import { todoTexts } from "../todos/texts";
 import { undoDoneAction } from "../todos/undoDone";
 import { getBoard, type BoardColumnView } from "./api";
 import { BoardColumn } from "./BoardColumn";
@@ -360,8 +361,11 @@ export function BoardScreen() {
             Antwort auf dieselbe Frage, und die pauschale Zeile entfällt.
           */
           const text = boardTexts();
-          const movement = doneMovementSentence(result.poolMovement, wasDone);
-          const unchanged = text.doneUnchanged;
+          const origin = originOfNextTodo(result);
+          const movement = doneMovementSentence(result.poolMovement, wasDone, origin);
+          const unchanged = origin === undefined ? text.doneUnchanged : todoTexts().originKeepsTagsAndStatus[origin];
+          const visible = origin === undefined ? text.doneStaysVisible(unchanged) : text.completedStaysVisible;
+          const disappears = origin === undefined ? text.doneDisappears(unchanged) : text.completedDisappears;
           toasts.show(withNextTodo(todo.id, {
             tone: wasDone ? "info" : "success",
             title: wasDone ? text.reopenedTitle(quotedName(todo.title)) : text.doneTitle(quotedName(todo.title)),
@@ -369,8 +373,8 @@ export function BoardScreen() {
               wasDone || movement !== null
                 ? unchanged
                 : showDone
-                  ? text.doneStaysVisible(unchanged)
-                  : text.doneDisappears(unchanged),
+                  ? visible
+                  : disappears,
               movement,
             ),
             /*

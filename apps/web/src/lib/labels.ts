@@ -136,16 +136,20 @@ const de = {
   // `poolMovementSentence(…, "past", …)` in @takt/domain, which the add-in still shows.
   poolMovement: {
     reopenNowhere: "Auf dieses Todo passt derzeit keine Regel, es erscheint also in keinem Pool und in keiner Spalte.",
-    reopenOnlyLeft: (leaves: string) => `Es ist aus ${leaves} verschwunden und erscheint sonst nirgends.`,
-    reopenBack: (appears: string) => `Es ist zurück in ${appears}.`,
-    reopenBackAndLeft: (appears: string, leaves: string) =>
-      `Es ist zurück in ${appears} und aus ${leaves} verschwunden.`,
-    entered: (enters: string) => `Es steht jetzt in ${enters}.`,
-    left: (leaves: string) => `Es ist aus ${leaves} verschwunden.`,
-    enteredAndLeft: (enters: string, leaves: string) =>
-      `Es steht jetzt in ${enters} und ist aus ${leaves} verschwunden.`,
+    // REQ-074: gibt es ein Folgetodo, nennt der Satz das Ausgangs-Todo statt „Es“.
+    reopenedNowhere: "Auf das wieder geöffnete Todo passt derzeit keine Regel, es erscheint also in keinem Pool und in keiner Spalte.",
+    it: "Es",
+    origin: { completed: "Das erledigte Todo", reopened: "Das wieder geöffnete Todo" },
+    reopenOnlyLeft: (subject: string, leaves: string) => `${subject} ist aus ${leaves} verschwunden und erscheint sonst nirgends.`,
+    reopenBack: (subject: string, appears: string) => `${subject} ist zurück in ${appears}.`,
+    reopenBackAndLeft: (subject: string, appears: string, leaves: string) =>
+      `${subject} ist zurück in ${appears} und aus ${leaves} verschwunden.`,
+    entered: (subject: string, enters: string) => `${subject} steht jetzt in ${enters}.`,
+    left: (subject: string, leaves: string) => `${subject} ist aus ${leaves} verschwunden.`,
+    enteredAndLeft: (subject: string, enters: string, leaves: string) =>
+      `${subject} steht jetzt in ${enters} und ist aus ${leaves} verschwunden.`,
     // REQ-038 D5: nach einer Ablage — wo die Karte trotz der Bewegung weiterhin steht.
-    stillIn: (names: string) => `Es steht weiterhin in ${names}.`,
+    stillIn: (subject: string, names: string) => `${subject} steht weiterhin in ${names}.`,
   },
 
   // Ablage-Aktion einer Spalte (REQ-038). Reihenfolge der Sätze immer: Status, Tags hinzufügen,
@@ -442,13 +446,18 @@ const en: typeof de = {
 
   poolMovement: {
     reopenNowhere: "No rule currently matches this todo, so it appears in no pool and no column.",
-    reopenOnlyLeft: (leaves: string) => `It has left ${leaves} and appears nowhere else.`,
-    reopenBack: (appears: string) => `It is back in ${appears}.`,
-    reopenBackAndLeft: (appears: string, leaves: string) => `It is back in ${appears} and has left ${leaves}.`,
-    entered: (enters: string) => `It is now in ${enters}.`,
-    left: (leaves: string) => `It has left ${leaves}.`,
-    enteredAndLeft: (enters: string, leaves: string) => `It is now in ${enters} and has left ${leaves}.`,
-    stillIn: (names: string) => `It is still in ${names}.`,
+    reopenedNowhere: "No rule currently matches the reopened todo, so it appears in no pool and no column.",
+    it: "It",
+    origin: { completed: "The completed todo", reopened: "The reopened todo" },
+    reopenOnlyLeft: (subject: string, leaves: string) => `${subject} has left ${leaves} and appears nowhere else.`,
+    reopenBack: (subject: string, appears: string) => `${subject} is back in ${appears}.`,
+    reopenBackAndLeft: (subject: string, appears: string, leaves: string) =>
+      `${subject} is back in ${appears} and has left ${leaves}.`,
+    entered: (subject: string, enters: string) => `${subject} is now in ${enters}.`,
+    left: (subject: string, leaves: string) => `${subject} has left ${leaves}.`,
+    enteredAndLeft: (subject: string, enters: string, leaves: string) =>
+      `${subject} is now in ${enters} and has left ${leaves}.`,
+    stillIn: (subject: string, names: string) => `${subject} is still in ${names}.`,
   },
 
   dropAction: {

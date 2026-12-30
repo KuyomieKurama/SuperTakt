@@ -6,7 +6,7 @@ import { clearTodoDone, markTodoDone } from "./api";
 import { useRefresh } from "../../app/RefreshContext";
 import { useTimer } from "../timer/TimerContext";
 import { useToasts } from "../../app/ToastContext";
-import { withNextTodo } from "./nextTodo";
+import { originOfNextTodo, withNextTodo } from "./nextTodo";
 import { undoDoneAction } from "./undoDone";
 import { cx } from "../../lib/cx";
 import { quotedName } from "../../lib/foreign";
@@ -74,12 +74,14 @@ export function TodoDoneSwitch({ todo }: TodoDoneSwitchProps) {
             wo das Todo nach der Handlung zu finden ist. Meldet der Dienst
             keine Bewegung, bleibt es beim Satz über Status und Kennzeichen.
           */
+          const origin = originOfNextTodo(result);
+          const text = todoTexts();
           toasts.show(withNextTodo(todoId, {
             tone: done ? "info" : "success",
-            title: done ? todoTexts().openAgain(quotedName(title)) : todoTexts().isDone(quotedName(title)),
+            title: done ? text.openAgain(quotedName(title)) : text.isDone(quotedName(title)),
             body: withMovement(
-              todoTexts().statusUnchanged,
-              doneMovementSentence(result.poolMovement, done),
+              origin === undefined ? text.statusUnchanged : text.originKeepsStatus[origin],
+              doneMovementSentence(result.poolMovement, done, origin),
             ),
             /*
               Der Rückweg, seit T-118 an allen drei Flächen (B-7 aus T-116).

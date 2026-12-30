@@ -89,7 +89,11 @@ export async function listSeries(title: string): Promise<readonly Todo[]> {
 
 /** Ändert den Vermerk an der Oberfläche vorbei, wie es ein zweites Fenster täte. */
 export async function updateTodoNote(id: string, note: string): Promise<void> {
-  await call(`/todos/${id}`, { method: 'PATCH', body: JSON.stringify({ note }) });
+  await call(`/todos/${id}/note`, { method: 'PUT', body: JSON.stringify({ text: note }) });
+}
+
+export async function loadTodoNote(id: string): Promise<string> {
+  return (await call<{ readonly text: string }>(`/todos/${id}/note`)).text;
 }
 
 /** null entfernt das Fälligkeitsdatum. */
