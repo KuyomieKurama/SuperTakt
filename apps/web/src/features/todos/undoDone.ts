@@ -6,6 +6,7 @@ import type { ForeignText, Id } from "../../api/types";
 import { doneMovementSentence, withMovement } from "../../lib/movement";
 import type { ToastAction, ToastApi } from "../../app/ToastContext";
 import { quotedName } from "../../lib/foreign";
+import { withNextTodo } from "./nextTodo";
 import { todoTexts } from "./texts";
 
 /**
@@ -72,7 +73,7 @@ export function undoDoneAction(
       void clearTodoDone(todoId)
         .then((undone) => {
           afterwards();
-          toasts.show({
+          toasts.show(withNextTodo(todoId, {
             tone: "info",
             title: todoTexts().openAgain(quotedName(todoTitle)),
             /*
@@ -81,7 +82,7 @@ export function undoDoneAction(
               gehört, entscheidet `lib/movement.ts` und nicht die Aufrufstelle.
             */
             body: withMovement(todoTexts().undoneBody, doneMovementSentence(undone.poolMovement, true)),
-          });
+          }, undone));
         })
         .catch((cause: unknown) => toasts.failure(undoFailedTitle(), errorMessage(cause), isServiceError(cause)));
     },

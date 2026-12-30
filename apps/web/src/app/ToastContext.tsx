@@ -49,7 +49,10 @@ export interface ToastInput {
   readonly body?: string;
   /** `body` is the service's own message and stays German (A-28.2, E-123 point 5). */
   readonly bodyFromService?: boolean;
+  /** The way back. Carries the undo symbol. */
   readonly action?: ToastAction;
+  /** Leads on to the result, next to or without a way back. Protected like `action`. */
+  readonly openAction?: ToastAction;
   /**
    * A newer toast with the same key replaces the older one, so repeated actions of one kind
    * (reordering, welle-18-fluss.md 3.3) never stack.
@@ -105,6 +108,10 @@ const AUTO_DISMISS_MS = 8000;
  */
 const MAX_TOASTS = 4;
 
+function hasAnyAction(toast: ToastInput): boolean {
+  return toast.action !== undefined || toast.openAction !== undefined;
+}
+
 /**
  * Macht Platz für eine neue Meldung — und überspringt dabei jede mit Rückweg
  * (W-10 aus R-2a, SC 2.2.1).
@@ -151,7 +158,7 @@ const MAX_TOASTS = 4;
 function evict(previous: readonly Toast[]): readonly Toast[] {
   let kept = previous;
   while (kept.length >= MAX_TOASTS) {
-    const index = kept.findIndex((toast) => toast.action === undefined);
+    const index = kept.findIndex((toast) => !hasAnyAction(toast));
     if (index === -1) return kept;
     kept = [...kept.slice(0, index), ...kept.slice(index + 1)];
   }
@@ -259,7 +266,7 @@ function ToastItem({
   readonly toast: Toast;
   readonly onDismiss: (id: number) => void;
 }) {
-  const hasAction = toast.action !== undefined;
+  const hasAction = hasAnyAction(toast);
   const id = toast.id;
 
   useEffect(() => {
@@ -283,21 +290,35 @@ function ToastItem({
             {toast.body}
           </p>
         )}
-        {toast.action === undefined ? null : (
+        {hasAction ? (
           <div className="toast__action">
-            <Button
-              size="sm"
-              variant="secondary"
-              iconStart="rotate-ccw"
-              onClick={() => {
-                toast.action?.onSelect();
-                onDismiss(id);
-              }}
-            >
-              {toast.action.label}
-            </Button>
+            {toast.action === undefined ? null : (
+              <Button
+                size="sm"
+                variant="secondary"
+                iconStart="rotate-ccw"
+                onClick={() => {
+                  toast.action?.onSelect();
+                  onDismiss(id);
+                }}
+              >
+                {toast.action.label}
+              </Button>
+            )}
+            {toast.openAction === undefined ? null : (
+              <Button
+                size="sm"
+                variant={toast.action === undefined ? "secondary" : "ghost"}
+                onClick={() => {
+                  toast.openAction?.onSelect();
+                  onDismiss(id);
+                }}
+              >
+                {toast.openAction.label}
+              </Button>
+            )}
           </div>
-        )}
+        ) : null}
       </div>
       <IconButton
         label={labels().dismissMessage}

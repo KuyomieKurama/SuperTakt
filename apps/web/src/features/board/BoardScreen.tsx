@@ -25,6 +25,7 @@ import { PoolRenameDialog } from "../structure/PoolRenameDialog";
 import { useTimer } from "../timer/TimerContext";
 import { clearTodoDone, markTodoDone } from "../todos/api";
 import { TodoFormDialog } from "../todos/TodoFormDialog";
+import { withNextTodo } from "../todos/nextTodo";
 import { undoDoneAction } from "../todos/undoDone";
 import { getBoard, type BoardColumnView } from "./api";
 import { BoardColumn } from "./BoardColumn";
@@ -361,7 +362,7 @@ export function BoardScreen() {
           const text = boardTexts();
           const movement = doneMovementSentence(result.poolMovement, wasDone);
           const unchanged = text.doneUnchanged;
-          toasts.show({
+          toasts.show(withNextTodo(todo.id, {
             tone: wasDone ? "info" : "success",
             title: wasDone ? text.reopenedTitle(quotedName(todo.title)) : text.doneTitle(quotedName(todo.title)),
             body: withMovement(
@@ -378,11 +379,13 @@ export function BoardScreen() {
               bekommt keinen: Sie ist selbst schon die Rücknahme.
             */
             ...(wasDone ? {} : { action: undoDoneAction(todo.id, todo.title, toasts, bump) }),
-          });
+          }, result));
         })
-        .catch((cause: unknown) =>
-          toasts.failure(boardTexts().doneFailed, errorMessage(cause), isServiceError(cause)),
-        );
+        .catch((cause: unknown) => {
+          // The answer may be lost after the service has saved: show the stored state.
+          bump();
+          toasts.failure(boardTexts().doneFailed, errorMessage(cause), isServiceError(cause));
+        });
     },
     [bump, showDone, timer, toasts],
   );

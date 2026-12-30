@@ -6,6 +6,7 @@ import { clearTodoDone, markTodoDone } from "./api";
 import { useRefresh } from "../../app/RefreshContext";
 import { useTimer } from "../timer/TimerContext";
 import { useToasts } from "../../app/ToastContext";
+import { withNextTodo } from "./nextTodo";
 import { undoDoneAction } from "./undoDone";
 import { cx } from "../../lib/cx";
 import { quotedName } from "../../lib/foreign";
@@ -73,7 +74,7 @@ export function TodoDoneSwitch({ todo }: TodoDoneSwitchProps) {
             wo das Todo nach der Handlung zu finden ist. Meldet der Dienst
             keine Bewegung, bleibt es beim Satz über Status und Kennzeichen.
           */
-          toasts.show({
+          toasts.show(withNextTodo(todoId, {
             tone: done ? "info" : "success",
             title: done ? todoTexts().openAgain(quotedName(title)) : todoTexts().isDone(quotedName(title)),
             body: withMovement(
@@ -87,11 +88,13 @@ export function TodoDoneSwitch({ todo }: TodoDoneSwitchProps) {
               schon eine Rücknahme und braucht keine zweite.
             */
             ...(done ? {} : { action: undoDoneAction(todoId, title, toasts, bump) }),
-          });
+          }, result));
         })
-        .catch((cause: unknown) =>
-          toasts.failure(todoTexts().doneFailed, errorMessage(cause), isServiceError(cause)),
-        );
+        .catch((cause: unknown) => {
+          // The answer may be lost after the service has saved: show the stored state.
+          bump();
+          toasts.failure(todoTexts().doneFailed, errorMessage(cause), isServiceError(cause));
+        });
     },
     [bump, timer, todoId, toasts],
   );

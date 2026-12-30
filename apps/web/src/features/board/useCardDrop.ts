@@ -7,7 +7,8 @@ import { useDropNames } from "../../app/useDropNames";
 import { quotedName } from "../../lib/foreign";
 import { describeDropChanges } from "../../lib/dropAction";
 import { movementSentence, stillInSentence, withMovement } from "../../lib/movement";
-import { dropTodo, undoTodoDrop, type TodoDropResult } from "../todos/api";
+import { dropTodo, undoTodoDrop } from "../todos/api";
+import { withNextTodo } from "../todos/nextTodo";
 import { undoFailedTitle } from "../todos/undoDone";
 import { todoTexts } from "../todos/texts";
 import { boardTexts } from "./texts";
@@ -29,20 +30,19 @@ export function useCardDrop() {
   const names = useDropNames();
 
   const undoAction = useCallback(
-    (todo: Todo, result: TodoDropResult) => ({
+    (todo: Todo, undoToken: string) => ({
       label: todoTexts().undo,
       onSelect: () => {
-        if (result.undoToken === null) return;
-        void undoTodoDrop(todo.id, result.undoToken)
+        void undoTodoDrop(todo.id, undoToken)
           .then((undone) => {
             bump();
             const text = boardTexts();
-            toasts.show({
+            toasts.show(withNextTodo(todo.id, {
               tone: "info",
               replaceKey: TOAST_KEY,
               title: text.movedUndoneTitle(quotedName(todo.title)),
               body: withMovement(text.movedUndoneBody, movementSentence(undone.poolMovement, "booking")),
-            });
+            }, undone));
           })
           .catch((cause: unknown) =>
             toasts.failure(undoFailedTitle(), errorMessage(cause), isServiceError(cause)),
@@ -76,13 +76,13 @@ export function useCardDrop() {
         stillInSentence(result.poolMovement),
         changed === null ? null : text.movedChanged(changed),
       ].filter((part): part is string => part !== null);
-      toasts.show({
+      toasts.show(withNextTodo(todo.id, {
         tone: "success",
         replaceKey: TOAST_KEY,
         title: text.movedTitle(quotedName(todo.title), quotedName(column.name)),
         ...(parts.length === 0 ? {} : { body: parts.join(" ") }),
-        action: undoAction(todo, result),
-      });
+        ...(result.undoToken === null ? {} : { action: undoAction(todo, result.undoToken) }),
+      }, result));
     },
     [bump, names, toasts, undoAction],
   );
@@ -91,6 +91,8 @@ export function useCardDrop() {
   const drag = useCallback(
     (todo: Todo, column: Pool) => {
       void commit(todo, column).catch((cause: unknown) => {
+        // The answer may be lost after the service has saved: show the stored state.
+        bump();
         const text = boardTexts();
         const refused = errorCode(cause) === "conflict" || errorCode(cause) === "validation_error";
         toasts.show({
@@ -102,7 +104,7 @@ export function useCardDrop() {
         });
       });
     },
-    [commit, toasts],
+    [bump, commit, toasts],
   );
 
   /** Loslassen auf einer Spalte ohne Ablage-Aktion: nichts ändert sich, die Meldung sagt warum. */

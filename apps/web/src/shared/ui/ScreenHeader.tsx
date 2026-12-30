@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { cx } from "../../lib/cx";
 import { labels } from "../../lib/labels";
 
@@ -20,6 +20,8 @@ export interface ScreenHeaderProps {
    * gueltig; eine Zeichenkette **ist** ein `ReactNode`.
    */
   readonly title: ReactNode;
+  /** Set when the heading takes the focus after a navigation. */
+  readonly headingRef?: Ref<HTMLHeadingElement>;
   /** Ein Satz darunter: was diese Ansicht beantwortet. */
   readonly lead?: string;
   readonly actions?: ReactNode;
@@ -44,7 +46,7 @@ export interface ScreenHeaderProps {
   readonly children?: ReactNode;
 }
 
-export function ScreenHeader({ title, lead, actions, refreshing, children }: ScreenHeaderProps) {
+export function ScreenHeader({ title, headingRef, lead, actions, refreshing, children }: ScreenHeaderProps) {
   return (
     <header className="screen__header">
       {/*
@@ -56,7 +58,7 @@ export function ScreenHeader({ title, lead, actions, refreshing, children }: Scr
       */}
       <div className={cx("screen__headline", lead === undefined && "screen__headline--bare")}>
         <div className="grow">
-          <h1 className="screen__title">{title}</h1>
+          <h1 className="screen__title" ref={headingRef} tabIndex={headingRef === undefined ? undefined : -1}>{title}</h1>
           {lead === undefined ? null : <p className="screen__lead">{lead}</p>}
         </div>
         {refreshing === undefined ? null : <RefreshHint active={refreshing} />}

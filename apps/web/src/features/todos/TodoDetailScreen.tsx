@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { deleteTimeEntry, listTimeEntries } from "../bookings/api";
 import { getTodo, getTodoNote } from "./api";
 import { errorMessage, isServiceError } from "../../api/client";
@@ -45,6 +45,7 @@ import { TodoDetailAside } from "./TodoDetailAside";
 import { InfoHint } from "../../shared/ui/InfoHint";
 import { TodoDoneSwitch } from "./TodoDoneSwitch";
 import { TodoFormDialog } from "./TodoFormDialog";
+import { takeHeadingFocus } from "./nextTodo";
 import { TodoNoteCard } from "./TodoNoteCard";
 import { groupByDay } from "./todoDayGroups";
 import { foreignText } from "../../lib/foreign";
@@ -132,6 +133,12 @@ export function TodoDetailScreen({ todoId }: TodoDetailScreenProps) {
     };
   }, [todoId], [version]);
 
+
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shownTodoId = detail.state.status === "ready" ? detail.state.value.todo.todo.id : null;
+  useEffect(() => {
+    if (shownTodoId !== null && takeHeadingFocus(shownTodoId)) heading.current?.focus();
+  }, [shownTodoId]);
 
   const removeEntry = useCallback(() => {
     const entry = pendingDelete;
@@ -261,6 +268,7 @@ export function TodoDetailScreen({ todoId }: TodoDetailScreenProps) {
             <>
               <ScreenHeader
                 title={<Foreign value={todo.title} />}
+                headingRef={heading}
                 lead={
                   todo.callNumber === null
                     ? text.statusEntry(foreignText(structure.statusName(todo.statusId)))

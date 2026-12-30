@@ -1,6 +1,7 @@
 import type { CalendarDay, Todo } from "../../api/types";
 import { navigate } from "../../app/router";
 import { useStructure } from "../../app/StructureContext";
+import { nextDueDateOf, recurrenceSentence } from "../../lib/recurrence";
 import { formatDateTime, formatDuration, formatQuarters } from "../../lib/format";
 import { Button, Card, IconButton } from "../../shared/ui/Primitives";
 import { StatTile } from "../../shared/ui/StatTile";
@@ -51,6 +52,13 @@ export function TodoDetailAside({
 }: TodoDetailAsideProps) {
   const structure = useStructure();
   const text = todoTexts();
+  const recurrence = todo.recurrence ?? null;
+  const editLabel =
+    todo.dueDate === null
+      ? text.setDeadline
+      : recurrence === null
+        ? text.changeDeadline
+        : text.changeDeadlineAndRepeat;
 
   return (
     <aside className="detail__side">
@@ -69,7 +77,7 @@ export function TodoDetailAside({
           <IconButton
             size="sm"
             icon="pencil"
-            label={todo.dueDate === null ? text.setDeadline : text.changeDeadline}
+            label={editLabel}
             onClick={() => onEdit()}
           />
         }
@@ -87,6 +95,24 @@ export function TodoDetailAside({
               className="detail__deadline"
             />
             {todo.dueTime ? <p className="detail__deadline-time">{text.deadlineTime(todo.dueTime)}</p> : null}
+            {recurrence === null ? null : (
+              <>
+                <p className="detail__repeat">
+                  <Icon name="repeat" size={16} />
+                  <span>
+                    <span className="visually-hidden">{text.repeatLinePrefix}</span>
+                    {recurrenceSentence(recurrence, todo.dueDate)}
+                  </span>
+                </p>
+                {todo.completedAt !== null ? null : (
+                  <p className="detail__repeat-hint">
+                    {nextDueDateOf(recurrence, todo.dueDate, today) === null
+                      ? text.repeatNoFurther
+                      : text.repeatCreatesNext}
+                  </p>
+                )}
+              </>
+            )}
           </>
         )}
       </Card>

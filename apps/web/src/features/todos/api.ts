@@ -1,5 +1,6 @@
-import type { MailEntry, Recurrence } from '@takt/domain';
+import type { MailEntry, Recurrence, RecurrenceRule } from '@takt/domain';
 import { request } from "../../api/client";
+import type { NextTodoChange } from "./nextTodo";
 import type {
   Pagination,
   CalendarDay,
@@ -20,7 +21,7 @@ import type {
 /* Die eigenen Typen des Merkmals                                       */
 
 /** Erledigen kann Pools ändern; Wiederöffnen meldet `reopen`. Ohne Flächenwechsel ist `poolMovement` null. */
-export interface TodoDoneResult extends Todo {
+export interface TodoDoneResult extends Todo, NextTodoChange {
   readonly poolMovement: PoolMovement | null;
 }
 
@@ -55,6 +56,8 @@ export interface TodoCreate {
   readonly noEvidence?: boolean;
   readonly priorityId?: string | null;
   readonly dueDate?: CalendarDay | null;
+  /** The repetition (A-2.8); `null` removes it, a missing field keeps it. */
+  readonly recurrence?: RecurrenceRule | null;
 }
 
 export interface TodoUpdate {
@@ -69,6 +72,8 @@ export interface TodoUpdate {
   readonly noEvidence?: boolean;
   readonly priorityId?: string | null;
   readonly dueDate?: CalendarDay | null;
+  /** The repetition (A-2.8); `null` removes it, a missing field keeps it. */
+  readonly recurrence?: RecurrenceRule | null;
 }
 
 /** Ohne Fälligkeit immer zuletzt, unabhängig von der Sortierrichtung. */
@@ -317,7 +322,7 @@ export function restoreTodoChecklistItem(todoId: Id, content: ChecklistItemConte
 /* Ablage auf eine Kanban-Spalte (REQ-038) */
 
 /** Antwort von `POST /todos/{id}/drop`; `changed: false` heißt: Es war nichts zu tun. */
-export interface TodoDropResult {
+export interface TodoDropResult extends NextTodoChange {
   readonly todo: Todo;
   readonly undoToken: string | null;
   readonly changed: boolean;

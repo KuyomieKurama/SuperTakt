@@ -1226,11 +1226,6 @@ const NEVER_SENT = {
   // since T-400; the orphaned-timer option (F-4, E-124 point 3) does not ask for
   // an end yet. Remove this line when it does.
   resolveOrphanedTimer: ['endedAt'],
-  // REQ-074 Bau A stores and serves recurrence before Bau B gets the form. The API must accept
-  // the fields already so archived/imported data and the service use one contract; remove both
-  // entries when the recurrence control in the todo form is delivered.
-  createTodo: ['recurrence'],
-  updateTodo: ['recurrence'],
   // O-D: the web sends `requiredTags` since T-400; `rule` is the deprecated alias
   // the service still reads until T-411 drops it. Remove both lines then.
   createPool: ['rule'],
