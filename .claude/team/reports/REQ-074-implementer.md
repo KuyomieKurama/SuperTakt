@@ -495,3 +495,92 @@ App-Fenster ist mindestens 960 px breit. Bei 400 px ist die Timerleiste oben ang
 - **Datumsfehler:** Der bestehende Text nennt die Form „JJJJ-MM-TT“, das deutsche Feld erwartet TT.MM.JJJJ. Nicht Teil des Auftrags,
   deshalb nicht geändert.
 - **Unbekannt:** echte Vorlesehilfe (geprüft sind nur Live-Bereich und zugängliche Beschreibung), Windows-Schriftmaße.
+
+# Bau B, Runde 3 — letzte Nachbesserung
+
+- req_id: REQ-074, req_hash: `3d81e8473b785485`
+- req_id: REQ-075, req_hash: `1d416deff054d690`
+- Basis `4db7d9868a2566b6af98474e91a878d1dc11a4dd`, geprüfter Codestand `734d4e234437fc76b6e0335b064151615b196f32`. Danach kam nur
+  dieser Bericht hinzu. Kein Push.
+- Der Abschnitt ersetzt aus Runde 2 die Aussage zu A1 für Tags, Vermerk und Regel sowie den Punkt „Datumsfehler“.
+
+## Punkt für Punkt
+
+| Punkt | Umsetzung | Beleg |
+|---|---|---|
+| C1 | `isNextTodo` in `repo-recurrence.ts:28`; nur dann werden gleiche Tags (`repo-todos.ts:461`) und ein gleicher Vermerk (`repo-todos.ts:927`) übersprungen. Ohne Vermerkzeile nennt die Antwort denselben Zeitpunkt wie das Lesen. `todos.ts` blieb unverändert. | `recurrence.test.ts`: „writes new timestamps on a todo outside a series“ (mit und ohne Vermerk), „keeps the timestamps of a next todo“ (`:249`), „an empty note on a todo without a note“ |
+| C2 | `isSameRecurrence` in `repo-recurrence.ts:17`, benutzt in `:54`: Vergleich nach dem Einlesen. Migration 0040 und Archivformat unverändert. | `recurrence.test.ts:236`: Archiv mit `[2, 4.0]` über den Dienst eingelesen, unverändert gespeichert, zurückgenommen |
+| C3 | Tritt auf, siehe unten. Optionale Eigenschaft `onUnreadable` in `DateField.tsx:45`, Prüfung `isReadableDate` in `:18`; gesetzt nur in `TodoFormDialog.tsx`, Sperre in `:195`. Ohne die Eigenschaft rendert das Feld wie bisher. | `todo-recurrence.spec.ts:337`, `:370`, `:384`, `:399`, je DE und EN |
+| C4 | `todos/texts.ts:232–234` und `:620–622`. | `todo-recurrence.spec.ts:274` (Bereich) und `:337` (unlesbar) |
+
+Geänderter Bestandstest: nur `todo-recurrence.spec.ts:274`, wegen des Wortlauts aus C4. `tests/e2e/support/api.ts` kennt zusätzlich `dueTime`.
+
+Rückweg: die Commits `86c5ed1` (C1), `a6b564c` (C2), `6f8062d` (C3) und `734d4e2` (C4) in umgekehrter Reihenfolge zurücknehmen. Gespeicherte Daten sind nicht betroffen.
+
+## C3 im echten Bau, vor der Änderung
+
+168 Fälle: Frist gesetzt, geleert oder nicht vorhanden, Tab oder Enter, DE und EN. Wörtlich, Auswahl für DE:
+
+```text
+C3 de Frist gesetzt "abc" Tab: Feld "04.01.2027" -> "04.01.2027"; Dialog danach zu; PATCH Dialog durch Escape zu; gespeichert 2027-01-04 -> 2027-01-04, Regel ja;
+C3 de Frist gesetzt "abc" Enter: Feld "04.01.2027" -> "04.01.2027"; Dialog danach zu; PATCH {"dueDate":"2027-01-04"}; gespeichert 2027-01-04 -> 2027-01-04, Regel ja;
+C3 de Frist geleert "abc" Tab: Feld "" -> ""; Dialog danach zu; PATCH {"dueDate":null,"recurrence":null}; gespeichert 2027-01-04 -> null, Regel nein;
+C3 de Frist geleert "99.99.2026" Tab: Feld "99.99.2026" -> "01.09.1999"; Dialog danach zu; PATCH {"dueDate":"1999-09-01"}; gespeichert 2027-01-04 -> 1999-09-01, Regel ja;
+C3 de Frist geleert "31.02.2027" Tab: Feld "31.02.2027" -> "28.02.2027"; Dialog danach zu; PATCH {"dueDate":"2027-02-28"}; gespeichert 2027-01-04 -> 2027-02-28, Regel ja;
+C3 de Frist gesetzt "paste:abc" Tab: Feld "" -> ""; Dialog danach zu; PATCH {"dueDate":null,"recurrence":null}; gespeichert 2027-01-04 -> null, Regel nein;
+C3 de Frist geleert "paste:abc" Tab: Feld "abc" -> "30.12.2026"; Dialog danach zu; PATCH {"dueDate":"2026-12-30"}; gespeichert 2027-01-04 -> 2026-12-30, Regel ja;
+C3 de Frist ohne "paste:abc" Enter: Feld "abc" -> "30.12.2026"; Dialog danach zu; PATCH {"dueDate":"2026-12-30"}; gespeichert null -> 2026-12-30, Regel nein;
+```
+
+- Getipptes „abc“ kommt gar nicht erst ins Feld, der Wähler sperrt Buchstaben schon an der Taste. Das ist unverändert.
+- Eingefügtes „abc“ wurde zu heute oder löschte Frist und Regel. Unmögliche Tage wie 99.99.2026 wurden durch ein anderes Datum ersetzt.
+  In EN genauso. Alle Zeilen: `c3-nachstellen.log`, `c3-nachstellen-2.log`.
+- „Dialog durch Escape zu“ stammt vom Prüfskript: Es drückte vor dem Speichern Escape, und bei gesetzter Frist schloss das nach Tab
+  den Dialog. Für diese Fälle ist belegt, was im Feld stand, nicht was gespeichert worden wäre.
+
+## Rot vor der Korrektur (wörtlich)
+
+```text
+C1  c1-red.log   AssertionError: expected { …(3) } to deeply equal { …(3) }
+                 AssertionError: expected [ '2026-03-10T09:00:00Z' ] to deeply equal [ '2026-03-10T09:01:00Z' ]
+                 Tests  3 failed | 34 passed (37)
+C2  c2-red.log   AssertionError: expected { …(17) } to match object { nextTodoOutcome: 'removed', …(1) }
+                 Tests  1 failed | 37 passed (38)
+C3  c3-red.log   Error: expect(locator).toBeDisabled() failed / Expected: disabled / Received: enabled
+                 Error: expect(locator).toHaveValue(expected) failed / Expected: "abc" / Received: ""
+                 12 failed, 4 passed
+C4  c3-red.log   Error: expect(locator).toHaveAccessibleDescription(expected) failed
+                 Expected pattern: /Frist: Wählen Sie ein Datum zwischen 1970 und 2999\./
+```
+
+Schon vorher grün waren „bewusstes Leeren“ und „Teileingaben“; sie sichern das bisherige Verhalten. Der später ergänzte Fall mit dem
+Trennzeichen der anderen Sprache war ebenfalls sofort grün (`c3-red2.log`). Die Beschränkung auf das eigene Trennzeichen in
+`DateField.tsx` ist deshalb nicht durch einen roten Test belegt.
+
+## Gegenproben (eingebauter Fehler, `gegenproben.log`)
+
+Alle acht EXIT=1: `C1-tags-immer-ueberspringen`, `C1-vermerk-immer-ueberspringen`, `C1-nie-ueberspringen`, `C2-regel-immer-schreiben`,
+`C3-eigenschaft-nicht-gesetzt`, `C3-monatslaenge-ungeprueft`, `C3-speichern-nicht-gesperrt`, `C3-teileingaben-abgelehnt`.
+
+## Läufe am Codestand 734d4e2
+
+| Lauf | Ergebnis |
+|---|---|
+| `pnpm check` | EXIT=101. Vitest 3308 grün, 2 übersprungen. Rust 108 grün, 2 rot: `partial_store_failure_is_reported_and_successful_stores_survive` und `native_linux_flow_installs_only_after_confirmation_and_verifies_tls`, die bekannte Basis. |
+| `pnpm build` | EXIT=0 |
+| `pnpm run audit` | EXIT=0. Einzeln gelaufen, weil `check` vorher abbricht. |
+| Playwright, Hauptkonfiguration | EXIT=0, 477 grün |
+| `todo-recurrence.spec.ts` fünfmal, `--retries=0` | EXIT=0, 265 grün |
+
+Protokolle: `/work/tmp-repro/req074-b3/`.
+
+## Bilder
+
+Neu aus der gebauten App und angesehen, ohne Befund: `dialog-datum-ungueltig`, `dialog-datum-unlesbar`, `dialog-datum-unlesbar-en`.
+Sie liegen unter `.claude/team/reports/REQ-074-bilder/` und sind nicht im Commit, weil `.gitignore` sie ausschließt. Die übrigen Bilder
+stammen aus Runde 2.
+
+## Bekannte Grenzen und Unbekanntes
+
+- **Andere Datumsfelder** (Buchungen, Export) ersetzen unlesbaren Text weiterhin, laut Auftrag unverändert.
+- **Unbekannt:** echte Vorlesehilfe, Eingabemethoden mit Zeichenvorschlägen, andere Browser-Engines als Chromium.
