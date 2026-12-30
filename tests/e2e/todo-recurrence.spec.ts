@@ -6,8 +6,10 @@ import {
   createTodo,
   deletePoolByName,
   deleteTag,
+  deleteTimeEntry,
   deleteTodo,
   listSeries,
+  listTimeEntriesByTodo,
   loadTodoDetail,
   markTodoDone,
   setKanbanColumnWidth,
@@ -42,7 +44,11 @@ test.afterEach(async ({ page }) => {
   await cleanupAnyTimer();
   await setUiLanguage('de');
   await setKanbanColumnWidth('normal');
-  for (const todo of await listSeries(title)) await deleteTodo(todo.id);
+  for (const todo of await listSeries(title)) {
+    // A timer that ran for a moment leaves a booking, and a booked todo cannot be deleted.
+    for (const entry of await listTimeEntriesByTodo(todo.id)) await deleteTimeEntry(entry.id);
+    await deleteTodo(todo.id);
+  }
   for (const step of undo.reverse()) await step();
 });
 
@@ -157,7 +163,8 @@ async function openCardMenuItem(page: Page, columnId: string, item: string): Pro
 test.describe('W1, W9: einstellen, ändern, entfernen', () => {
   test('Anlegen nur mit der Tastatur: alle 2 Wochen an zwei Wochentagen', async ({ page }) => {
     await gotoTodos(page);
-    const open = page.getByRole('button', { name: 'Neues Todo' });
+    // An empty list offers the same button a second time.
+    const open = page.locator('.screen__header').getByRole('button', { name: 'Neues Todo' });
     await open.focus();
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Neues Todo' });

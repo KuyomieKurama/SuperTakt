@@ -95,7 +95,8 @@ Standard-Tag kam „Intern" hinzu." Das gilt auf jedem Weg, auf dem ein Todo ent
 Anlegen aus dem Outlook-Add-in.
 
 Im selben Formular lässt sich auch schon eine Frist setzen, muss aber nicht; siehe „Eine Frist
-setzen" weiter unten.
+setzen" weiter unten. Mit einer Frist kann sich das Todo auch wiederholen; siehe „Ein Todo
+wiederholen".
 
 ### Ein Todo bearbeiten
 
@@ -176,6 +177,10 @@ dieser Zustände und trägt auch keine leere Marke dafür. Diese Zustände werde
 den Bildschirm neu berechnet und nicht gespeichert: Ein Todo, das gestern noch „heute fällig" war,
 zeigt heute von selbst „überfällig", ohne dass irgendjemand etwas angefasst hätte.
 
+Die drei Zustände gelten nur für offene Todos. Ist ein Todo erledigt, steht seine Frist überall als
+schlichtes Datum da, ohne „Heute fällig" und ohne Warnfarbe. Wird es wieder geöffnet, zeigt Takt
+sofort wieder den passenden Zustand.
+
 Man sieht die Frist an zwei Stellen, ohne das Todo öffnen zu müssen: in der Todo-Liste und auf der
 Kanban-Karte. An beiden Stellen lässt sich nach der Frist filtern (Überfällig, Heute fällig, Später
 fällig, Ohne Frist), in der Todo-Liste zusätzlich danach sortieren, welche Frist zuerst oder zuletzt kommt.
@@ -186,6 +191,40 @@ erfundenen Datum irgendwo mittendrin zu erscheinen.
 erscheint in keinem Export. Sie ist eine reine Anzeige- und Planungshilfe — dieselbe Datentrennung
 wie beim Vermerk, nur aus einem anderen Grund: Eine Frist, die von sich aus eine Karte durchs Board
 schöbe, wäre eine Überraschung, keine Hilfe.
+
+### Ein Todo wiederholen
+
+Ein Todo mit Frist kann sich wiederholen. Die Auswahl „Wiederholung" steht im Formular direkt unter
+der Frist, beim Anlegen ebenso wie beim Bearbeiten. Ohne Frist ist sie gesperrt.
+
+Zur Wahl stehen **Täglich**, **Werktags** (Montag bis Freitag, auch an Feiertagen) sowie
+wöchentlich, monatlich und jährlich passend zur gewählten Frist. Unter **Eigene Regel …** legen Sie
+einen Abstand von 1 bis 99 Tagen, Wochen, Monaten oder Jahren fest, bei Wochen dazu die Wochentage,
+zum Beispiel „Alle 2 Wochen am Dienstag und Donnerstag". Größere Wochenabstände zählen ab der Woche
+der Frist, und eine Woche beginnt am Montag. Passt die gewählte Frist nicht zu den Wochentagen,
+bleibt sie trotzdem der erste Termin. Unter der Auswahl steht, welche Frist als Nächstes käme, wenn
+Sie das Todo heute erledigten.
+
+Fällt eine monatliche Wiederholung auf den 29., 30. oder 31., gilt in kürzeren Monaten der letzte
+Tag und danach wieder der ursprüngliche. Eine jährliche Wiederholung am 29. Februar fällt in Jahren
+ohne diesen Tag auf den 28. Februar.
+
+**Das nächste Todo entsteht beim Erledigen**, gleich ob in der Liste, in den Details oder auf dem
+Board. Seine Frist ist der erste Termin nach der bisherigen Frist, der nicht vor heute liegt;
+verpasste Termine sammeln sich also nicht an. Es übernimmt Titel, Tags, Priorität, Schätzung,
+Uhrzeit der Frist, Vermerk, die Einstellungen „Ohne Abrechnung" und „Ohne Nachweis" und die
+Checkliste ohne Häkchen. Zeiten, Anhänge, E-Mails und Call-Nummer bleiben beim erledigten Todo. Die
+Meldung nennt die neue Frist, und „Zum neuen Todo" öffnet es.
+
+**Rückgängig machen:** Nehmen Sie das Erledigen zurück, verschwindet das neue Todo wieder, solange
+daran nichts geändert wurde, und das alte wiederholt sich weiter. Wurde das neue Todo schon
+geändert, bleibt es bestehen und trägt die Wiederholung weiter; Takt sagt das in der Meldung.
+Starten Sie dagegen auf dem erledigten Todo den Timer oder buchen Zeit darauf, bleibt das neue Todo
+unberührt.
+
+In der Todo-Liste und auf der Kanban-Karte steht neben der Frist ein Umlaufsymbol, in den Details
+die Regel in Worten. Ändern oder entfernen lässt sie sich über „Bearbeiten". Wer die Frist leert,
+entfernt beim Speichern auch die Wiederholung. Wird ein offenes Todo gelöscht, endet seine Reihe.
 
 ### Anhänge an ein Todo hängen
 
