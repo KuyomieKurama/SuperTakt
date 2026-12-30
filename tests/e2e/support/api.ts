@@ -30,6 +30,7 @@ export interface Todo {
   readonly tagIds: readonly string[];
   /** Tageswert YYYY-MM-DD oder null, kein Zeitstempel. */
   readonly dueDate: string | null;
+  readonly dueTime: string | null;
   readonly noExport: boolean;
   readonly noEvidence: boolean;
   /** Die Wiederholung (A-2.8); nur Liste, Pool und Board tragen sie am Todo. */
@@ -60,6 +61,7 @@ export async function createTodo(input: {
   statusId?: string | null;
   /** Die Frist beim Anlegen (A-19.1, A-19.3). Fehlt sie, entsteht das Todo ohne Frist. */
   dueDate?: string | null;
+  dueTime?: string | null;
   recurrence?: RecurrenceInput | null;
   noExport?: boolean;
   noEvidence?: boolean;
@@ -73,6 +75,7 @@ export async function createTodo(input: {
       tagIds: input.tagIds ?? [],
       statusId: input.statusId ?? null,
       dueDate: input.dueDate ?? null,
+      ...(input.dueTime === undefined ? {} : { dueTime: input.dueTime }),
       noExport: input.noExport ?? false,
       noEvidence: input.noEvidence ?? false,
       ...(input.recurrence === undefined ? {} : { recurrence: input.recurrence }),

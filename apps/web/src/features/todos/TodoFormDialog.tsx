@@ -178,17 +178,21 @@ export function TodoFormDialog({
   const callCheck = callNumber.trim().length === 0 ? null : checkCallNumber(callNumber.trim());
   const callNumberError =
     attempted && callCheck !== null && !callCheck.ok ? callNumberMessage(callCheck.reason) : undefined;
-  const dueDateError =
-    attempted && dueDate.length > 0 && !isCalendarDay(dueDate)
+  const dueDateIsUnreadable = dueDate.length === 0 && dueDateText.trim().length > 0;
+  const dueDateIsOutOfRange = dueDate.length > 0 && !isCalendarDay(dueDate);
+  const dueDateProblem = dueDateIsUnreadable
+    ? text.dueDateUnreadable
+    : dueDateIsOutOfRange
       ? text.dueDateInvalid(MIN_DUE_YEAR, MAX_DUE_YEAR)
       : undefined;
+  const dueDateError = attempted ? dueDateProblem : undefined;
 
   const submit = (): void => {
     setTitleTouched(true);
     setAttempted(true);
     if (trimmedTitle.length === 0) return;
     if (callCheck !== null && !callCheck.ok) return;
-    if (dueDate.length > 0 && !isCalendarDay(dueDate)) return;
+    if (dueDateProblem !== undefined) return;
     const rule = dueDate.length === 0 ? null : ruleOfDraft(repeat, dueDate);
     const ruleIsIncomplete = dueDate.length > 0 && repeat.choice !== "none" && rule === null;
     if (ruleIsIncomplete) return;
@@ -355,6 +359,8 @@ export function TodoFormDialog({
           if (!value) setDueTime("");
         }}
         onInputText={setDueDateText}
+        // The text, the time and the drafted rule stay; only the date itself is gone.
+        onUnreadable={() => setDueDate("")}
         time={{ value: dueTime, onChange: setDueTime }}
         invalid={dueDateError !== undefined}
         describedBy={`${dueDateErrorId} ${lossNoteId}`}
@@ -377,7 +383,7 @@ export function TodoFormDialog({
         {...(todo === undefined ? {} : { saved: todo })}
         attempted={attempted}
         error={repeatError}
-        dueDateIsEmpty={dueDate.length === 0 && dueDateText.length === 0}
+        dueDateIsEmpty={dueDate.length === 0 && !dueDateIsUnreadable}
         lossNoteId={lossNoteId}
       />
       <label className="todo-export-option">

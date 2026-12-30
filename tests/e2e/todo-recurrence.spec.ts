@@ -255,12 +255,16 @@ test.describe('W1, W9: einstellen, ändern, entfernen', () => {
     de: {
       edit: 'Frist und Wiederholung ändern', dialog: 'Todo bearbeiten', due: 'Frist', repeat: 'Wiederholung', save: 'Speichern', daily: 'Täglich',
       tooEarly: '31.12.1969', valid: germanDate(TOMORROW), lost: 'Ohne Frist wird die Wiederholung beim Speichern entfernt.',
-      invalid: 'Eine Frist ist ein Tag', refused: 'Diese Reihe läuft schon in einem späteren Todo weiter. Ändern Sie die Wiederholung dort und wählen Sie hier „Keine Wiederholung“.',
+      outOfRange: 'Eine Frist ist ein Tag der Form JJJJ-MM-TT zwischen 1970 und 2999.', unreadable: 'Frist: Geben Sie ein Datum wie 31.12.2026 ein.',
+      separator: '.', otherFormat: '31/12/2026', needsDate: 'Eine Wiederholung braucht eine Frist.', preview: 'nächste Frist', openCalendar: 'Frist: Kalender öffnen',
+      refused: 'Diese Reihe läuft schon in einem späteren Todo weiter. Ändern Sie die Wiederholung dort und wählen Sie hier „Keine Wiederholung“.',
     },
     en: {
       edit: 'Change due date and repeat', dialog: 'Edit todo', due: 'Due date', repeat: 'Repeat', save: 'Save', daily: 'Daily',
       tooEarly: '31/12/1969', valid: TOMORROW.split('-').reverse().join('/'), lost: 'Saving without a due date removes the repeat.',
-      invalid: 'A due date is a day', refused: 'This series already continues in a later todo. Change the repeat there and choose “No repeat” here.',
+      outOfRange: 'A due date is a day of the form YYYY-MM-DD between 1970 and 2999.', unreadable: 'Due date: enter a date like 31/12/2026.',
+      separator: '/', otherFormat: '31.12.2026', needsDate: 'A repeat needs a due date.', preview: 'next due date', openCalendar: 'Due date: open calendar',
+      refused: 'This series already continues in a later todo. Change the repeat there and choose “No repeat” here.',
     },
   } as const;
 
@@ -289,7 +293,7 @@ test.describe('W1, W9: einstellen, ändern, entfernen', () => {
       await dialog.getByRole('button', { name: words.save }).click();
       await expect(due).toBeFocused();
       await expect(due).toHaveAttribute('aria-invalid', 'true');
-      await expect(due).toHaveAccessibleDescription(new RegExp(words.invalid));
+      await expect(due).toHaveAccessibleDescription(new RegExp(words.outOfRange.replaceAll('.', '\\.')));
       await expect(dialog).not.toContainText(words.lost);
 
       await due.fill(words.valid);
@@ -300,6 +304,113 @@ test.describe('W1, W9: einstellen, ändern, entfernen', () => {
       await dialog.getByRole('button', { name: words.save }).click();
       await expect(dialog).toBeHidden();
       expect(await onlyTodo()).toMatchObject({ dueDate: TOMORROW, recurrence: DAILY });
+    });
+
+    /** Opens the dialog of a daily todo at 09:30 whose text field for the due date is selected or already emptied. */
+    async function openWithDueDate(page: Page, start: 'set' | 'emptied') {
+      const todo = await createTodo({ title, dueDate: TODAY, dueTime: '09:30', recurrence: DAILY });
+      await setUiLanguage(language);
+      await gotoTodo(page, todo.id);
+      await page.getByRole('button', { name: words.edit }).click();
+      const dialog = page.getByRole('dialog', { name: words.dialog });
+      const due = dialog.getByRole('textbox', { name: words.due, exact: true });
+      const patches: unknown[] = [];
+      page.on('request', (request) => {
+        if (request.method() === 'PATCH' && request.url().endsWith(`/todos/${todo.id}`)) patches.push(request.postDataJSON());
+      });
+      await due.press('ControlOrMeta+a');
+      if (start === 'emptied') await due.press('Delete');
+      return { dialog, due, repeat: dialog.getByRole('combobox', { name: words.repeat, exact: true }), save: dialog.getByRole('button', { name: words.save }), patches };
+    }
+
+    /** Pastes, because the field already ignores typed letters. */
+    async function paste(page: Page, text: string): Promise<void> {
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+      await page.evaluate((value) => navigator.clipboard.writeText(value), text);
+      await page.keyboard.press('ControlOrMeta+v');
+    }
+
+    const inFormat = (text: string) => text.replaceAll('.', words.separator);
+
+    for (const start of ['set', 'emptied'] as const) {
+      for (const key of ['Tab', 'Enter'] as const) {
+        test(`${language}: unlesbarer Text statt einer Frist (${start}, ${key}) bleibt stehen und sperrt das Speichern`, async ({ page }) => {
+          const { dialog, due, repeat, save, patches } = await openWithDueDate(page, start);
+          for (const unreadable of ['abc', inFormat('..'), inFormat('31.02.2027'), inFormat('99.99.2026'), '31122026', words.otherFormat]) {
+            await due.press('ControlOrMeta+a');
+            await paste(page, unreadable);
+            await due.press(key);
+            await expect(repeat).toBeDisabled();
+            await expect(repeat).toContainText(words.daily);
+            await expect(dialog).toContainText(words.needsDate);
+            await expect(dialog).not.toContainText(words.preview);
+            await expect(dialog).not.toContainText(words.lost);
+            await save.click();
+            await expect(due).toBeFocused();
+            await expect(due).toHaveValue(unreadable);
+            await expect(due).toHaveAttribute('aria-invalid', 'true');
+            await expect(due).toHaveAccessibleDescription(new RegExp(words.unreadable.replaceAll('.', '\\.')));
+          }
+          expect(patches).toEqual([]);
+
+          await due.fill(words.valid);
+          await due.press(key);
+          await expect(due).not.toHaveAttribute('aria-invalid', 'true');
+          await expect(dialog).toContainText(words.preview);
+          await save.click();
+          await expect(dialog).toBeHidden();
+          const saved = await onlyTodo();
+          expect(saved).toMatchObject({ dueDate: TOMORROW, recurrence: DAILY });
+          // Emptying the date on purpose also drops its time, as before.
+          expect(saved.dueTime).toBe(start === 'set' ? '09:30' : '00:00');
+        });
+      }
+    }
+
+    test(`${language}: nach unlesbarem Text zählt bewusstes Leeren als keine Frist`, async ({ page }) => {
+      const { dialog, due, save } = await openWithDueDate(page, 'set');
+      await paste(page, 'abc');
+      await due.press('Tab');
+      await due.press('ControlOrMeta+a');
+      await due.press('Delete');
+      await expect(dialog).toContainText(words.lost);
+      await save.click();
+      await expect(dialog).toBeHidden();
+      const saved = await onlyTodo();
+      expect(saved.dueDate).toBeNull();
+      expect(saved.recurrence ?? null).toBeNull();
+    });
+
+    test(`${language}: nach unlesbarem Text lässt sich auch derselbe Tag im Kalender wählen`, async ({ page }) => {
+      const { dialog, due, save } = await openWithDueDate(page, 'set');
+      const before = await due.inputValue();
+      await paste(page, 'abc');
+      await due.press('Tab');
+      await expect(due).toHaveValue('abc');
+      const calendar = page.locator('.date-field__calendar:visible');
+      if (!(await calendar.isVisible())) await dialog.getByRole('button', { name: words.openCalendar }).click();
+      await calendar.locator(`[data-part="table-cell-trigger"][data-value="${TODAY}"]`).click();
+      await expect(due).toHaveValue(before);
+      await save.click();
+      await expect(dialog).toBeHidden();
+      expect(await onlyTodo()).toMatchObject({ dueDate: TODAY, dueTime: '09:30', recurrence: DAILY });
+    });
+
+    test(`${language}: Teileingaben ergänzt der Wähler weiter`, async ({ page }) => {
+      const { due } = await openWithDueDate(page, 'set');
+      const [year, month] = TODAY.split('-') as [string, string];
+      for (const [typed, completed] of [
+        ['12', `12.${month}.${year}`],
+        ['12.', `12.${month}.${year}`],
+        ['5.7', `05.07.${year}`],
+        ['5.7.27', '05.07.2027'],
+        ['29.02.2028', '29.02.2028'],
+      ] as const) {
+        await due.press('ControlOrMeta+a');
+        await page.keyboard.type(inFormat(typed));
+        await due.press('Tab');
+        await expect(due).toHaveValue(inFormat(completed));
+      }
     });
 
     test(`${language}: läuft die Reihe schon weiter, lehnt der Dienst ab und der Dialog sagt, was zu tun ist`, async ({ page }) => {
