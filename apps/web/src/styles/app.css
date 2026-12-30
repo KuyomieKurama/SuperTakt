@@ -2604,6 +2604,21 @@ body:has(.scrim) .toast {
   flex: 0 1 auto;
 }
 
+/* REQ-074: Mit und ohne Umlaufsymbol gleich viele Zeilen. Das Symbol braucht 16 px (12 px und 4 px Luecke).
+   8 px davon nimmt die Metazeile aus dem Kartenrand, der Tag-Zaehler bleibt an seiner Stelle. Die uebrigen
+   8 px fehlen auch der Marke ohne Symbol, damit beide bei derselben Breite umbrechen. */
+.kcard__tags:has(.deadline__repeat) {
+  margin-inline-end: calc(-1 * var(--space-2));
+}
+
+.kcard__tags:has(.deadline__repeat) .todo-tags__trigger {
+  margin-inline-end: var(--space-2);
+}
+
+.kcard__deadline:not(:has(.deadline__repeat)) {
+  max-width: calc(100% - var(--space-2));
+}
+
 :root[data-kanban-column-width="narrow"] .board:not(.board--single) .kcard__deadline .deadline__text {
   flex-direction: column;
   align-items: flex-start;
