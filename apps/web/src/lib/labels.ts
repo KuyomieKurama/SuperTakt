@@ -49,6 +49,16 @@ type ExportDisplayStateKey = "open" | "exported" | "reopened" | "not_billed";
 
 type IncompleteInputType = "time" | "number" | "date" | "datetime-local";
 
+/** 1st, 2nd, 3rd, 4th; 11th to 13th are the exceptions. */
+function englishOrdinal(day: number): string {
+  const isTeen = day >= 11 && day <= 13;
+  const lastDigit = day % 10;
+  if (!isTeen && lastDigit === 1) return `${String(day)}st`;
+  if (!isTeen && lastDigit === 2) return `${String(day)}nd`;
+  if (!isTeen && lastDigit === 3) return `${String(day)}rd`;
+  return `${String(day)}th`;
+}
+
 const de = {
   timeEntrySource: { timer: "Timer", manual: "Von Hand" } satisfies Record<TimeEntrySource, string>,
   theme: { system: "Systemvorgabe", light: "Hell", dark: "Dunkel" } satisfies Record<ThemeSetting, string>,
@@ -228,6 +238,26 @@ const de = {
     dueToday: "Heute fällig",
     name: (date: string) => `Frist: ${date}`,
     nameWithState: (word: string, date: string) => `${word} — Frist: ${date}`,
+  },
+  /** The rule of a repeating todo in words (A-2.8). */
+  recurrence: {
+    daily: "Täglich",
+    everyDays: (interval: number) => `Alle ${String(interval)} Tage`,
+    workdays: "Werktags",
+    weekly: (weekdays: string) => `Wöchentlich am ${weekdays}`,
+    weeklyEveryDay: "Wöchentlich an allen Tagen",
+    everyWeeks: (interval: number, weekdays: string) => `Alle ${String(interval)} Wochen am ${weekdays}`,
+    everyWeeksEveryDay: (interval: number) => `Alle ${String(interval)} Wochen an allen Tagen`,
+    everyWeeksWorkdays: (interval: number) => `Alle ${String(interval)} Wochen von Montag bis Freitag`,
+    monthly: (day: number) => `Monatlich am ${String(day)}.`,
+    everyMonths: (interval: number, day: number) => `Alle ${String(interval)} Monate am ${String(day)}.`,
+    shortMonths: "in kürzeren Monaten am letzten Tag",
+    yearly: (date: string) => `Jährlich am ${date}`,
+    everyYears: (interval: number, date: string) => `Alle ${String(interval)} Jahre am ${date}`,
+    noLeapDay: "sonst am 28. Februar",
+    dayAndMonth: (day: number, month: string) => `${String(day)}. ${month}`,
+    tooltip: (rule: string) => `Wiederholt sich: ${rule}`,
+    nameWithRule: (name: string, rule: string) => `${name}, wiederholt sich: ${rule}`,
   },
   exportStatus: { open: "Offen", exported: "Exportiert" },
   exportStatePrefix: "Exportstatus: ",
@@ -501,6 +531,25 @@ const en: typeof de = {
     dueToday: "Due today",
     name: (date: string) => `Due date: ${date}`,
     nameWithState: (word: string, date: string) => `${word} — due date: ${date}`,
+  },
+  recurrence: {
+    daily: "Daily",
+    everyDays: (interval: number) => `Every ${String(interval)} days`,
+    workdays: "Weekdays",
+    weekly: (weekdays: string) => `Weekly on ${weekdays}`,
+    weeklyEveryDay: "Weekly on every day",
+    everyWeeks: (interval: number, weekdays: string) => `Every ${String(interval)} weeks on ${weekdays}`,
+    everyWeeksEveryDay: (interval: number) => `Every ${String(interval)} weeks on every day`,
+    everyWeeksWorkdays: (interval: number) => `Every ${String(interval)} weeks, Monday to Friday`,
+    monthly: (day: number) => `Monthly on the ${englishOrdinal(day)}`,
+    everyMonths: (interval: number, day: number) => `Every ${String(interval)} months on the ${englishOrdinal(day)}`,
+    shortMonths: "on the last day in shorter months",
+    yearly: (date: string) => `Yearly on ${date}`,
+    everyYears: (interval: number, date: string) => `Every ${String(interval)} years on ${date}`,
+    noLeapDay: "otherwise on 28 February",
+    dayAndMonth: (day: number, month: string) => `${String(day)} ${month}`,
+    tooltip: (rule: string) => `Repeats: ${rule}`,
+    nameWithRule: (name: string, rule: string) => `${name}, repeats: ${rule}`,
   },
   exportStatus: { open: "Open", exported: "Exported" },
   exportStatePrefix: "Export status: ",

@@ -493,6 +493,7 @@ function toCard(
     done: todo.completedAt !== null,
     reactivated,
     dueDate: todo.dueDate,
+    recurrence: todo.recurrence,
     ...(otherColumns.length === 0 ? {} : { appearance: { otherColumns } }),
   };
 }

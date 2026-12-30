@@ -1,4 +1,4 @@
-import type { MailEntry } from '@takt/domain';
+import type { MailEntry, Recurrence } from '@takt/domain';
 import { request } from "../../api/client";
 import type {
   Pagination,
@@ -173,8 +173,10 @@ export function listTodos(filter: TodoFilter, page: Pagination = {}): Promise<Pa
   });
 }
 
-export function getTodo(id: Id): Promise<TodoDetail> {
-  return request<TodoDetail>(`/todos/${encodeURIComponent(id)}`);
+/** The detail response carries the repetition next to the todo; lists and the board carry it at the todo. */
+export async function getTodo(id: Id): Promise<TodoDetail> {
+  const detail = await request<TodoDetail & { readonly recurrence?: Recurrence | null }>(`/todos/${encodeURIComponent(id)}`);
+  return { ...detail, todo: { ...detail.todo, recurrence: detail.recurrence ?? null } };
 }
 
 export function createTodo(body: TodoCreate): Promise<TodoCreated> {

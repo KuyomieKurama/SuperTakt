@@ -1,7 +1,8 @@
 import { cx } from "../../lib/cx";
 import { deadlineState, type DueState } from "../../lib/deadline";
 import { formatCalendarDay } from "../../lib/format";
-import type { CalendarDay } from "../../api/types";
+import { recurrenceSentence } from "../../lib/recurrence";
+import type { CalendarDay, Todo } from "../../api/types";
 import { Icon, type IconName } from "./Icon";
 import { labels } from "../../lib/labels";
 
@@ -95,15 +96,22 @@ export interface DeadlineFlagProps {
    * Zeile — und alle Zeilen einer Liste wechseln im selben Augenblick.
    */
   readonly today: CalendarDay;
+  /** A done todo has none of the three states (A-19.5, REQ-075): it shows only its date. */
+  readonly done: boolean;
+  /** Adds the repeat symbol and names the rule (A-2.8). */
+  readonly recurrence?: Todo["recurrence"];
   readonly className?: string;
 }
 
-export function DeadlineFlag({ dueDate, today, className }: DeadlineFlagProps) {
-  const state = deadlineState(dueDate, today);
-  if (state === "no_due_date" || dueDate === null) return null;
+export function DeadlineFlag({ dueDate, today, done, recurrence, className }: DeadlineFlagProps) {
+  const stateOfOpenTodo = deadlineState(dueDate, today);
+  if (stateOfOpenTodo === "no_due_date" || dueDate === null) return null;
+  const state = done ? "due_later" : stateOfOpenTodo;
 
   const date = formatCalendarDay(dueDate);
   const word = deadlineWord(state);
+  const name = word === null ? labels().deadline.name(date) : labels().deadline.nameWithState(word, date);
+  const rule = recurrence == null ? null : recurrenceSentence(recurrence, dueDate);
 
   return (
     <span
@@ -116,11 +124,20 @@ export function DeadlineFlag({ dueDate, today, className }: DeadlineFlagProps) {
         einen zusammenhängenden Namen, statt Symbol und Text getrennt zu melden.
       */
       role="img"
-      aria-label={word === null ? labels().deadline.name(date) : labels().deadline.nameWithState(word, date)}
+      aria-label={rule === null ? name : labels().recurrence.nameWithRule(name, rule)}
     >
       <Icon name={DEADLINE_ICON[state]} size={12} />
-      {word === null || state === "overdue" ? null : <span className="deadline__word">{word}</span>}
-      <span className="deadline__date tabular">{date}</span>
+      <span className="deadline__text">
+        {word === null || state === "overdue" ? null : <span className="deadline__word">{word}</span>}
+        <span className="deadline__when">
+          <span className="deadline__date tabular">{date}</span>
+          {rule === null ? null : (
+            <span className="deadline__repeat" title={labels().recurrence.tooltip(rule)}>
+              <Icon name="repeat" size={12} />
+            </span>
+          )}
+        </span>
+      </span>
     </span>
   );
 }

@@ -80,7 +80,12 @@ export function TodoDetailAside({
           </p>
         ) : (
           <>
-            <DeadlineFlag dueDate={todo.dueDate} today={today} className="detail__deadline" />
+            <DeadlineFlag
+              dueDate={todo.dueDate}
+              today={today}
+              done={todo.completedAt !== null}
+              className="detail__deadline"
+            />
             {todo.dueTime ? <p className="detail__deadline-time">{text.deadlineTime(todo.dueTime)}</p> : null}
           </>
         )}

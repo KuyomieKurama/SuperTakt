@@ -45,6 +45,7 @@ export type IconName =
   | "pencil"
   | "play"
   | "plus"
+  | "repeat"
   | "rotate-ccw"
   | "restore"
   | "search"
@@ -135,6 +136,8 @@ const PATHS: Record<IconName, readonly string[]> = {
   pencil: ["M4.5 19.5h4l10-10a2.1 2.1 0 0 0-3-3l-10 10v3Z", "M14.5 6.5l3 3"],
   play: ["M7.5 5.2 18.6 12 7.5 18.8V5.2Z"],
   plus: ["M12 5.5v13", "M5.5 12h13"],
+  /* Zwei Bögen mit offenen Spitzen: ein Umlauf (A-2.8). Ein einzelner Bogen wäre „Rückgängig“. */
+  repeat: ["M3.3 10a9 9 0 0 1 16.9-1.6L21 10", "M21 4v6h-6", "M20.7 14a9 9 0 0 1-16.9 1.6L3 14", "M3 20v-6h6"],
   "rotate-ccw": ["M4.2 9.6h5V4.7", "M4.6 9.6a8 8 0 1 1-1 5.4"],
   search: ["M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Z", "M15.8 15.8 20 20"],
   shield: ["M12 3.6 4.8 6.3v5.2c0 4 3 7.5 7.2 8.9 4.2-1.4 7.2-4.9 7.2-8.9V6.3L12 3.6Z"],

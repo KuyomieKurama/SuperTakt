@@ -1765,7 +1765,7 @@ body:has(.scrim) .toast {
 .todo-col--done { width: 9rem; }
 .todo-col--call { width: 4.5rem; }
 .todo-col--status { width: 7rem; }
-.todo-col--deadline { width: 7.5rem; }
+.todo-col--deadline { width: 8.5rem; }
 .todo-col--tags { width: 4.5rem; }
 .todo-col--bookings { width: 6.5rem; }
 .todo-col--actions { width: 5.5rem; }
@@ -1883,9 +1883,14 @@ body:has(.scrim) .toast {
  * beiden verschwindet. Zwei Zeilen dieser Schriftgröße passen in die
  * Zeilenhöhe.
  */
-.todo-cell--deadline .deadline {
-  flex-wrap: wrap;
-  row-gap: 0;
+.todo-cell--deadline .deadline__text {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* Datum und Umlaufsymbol brauchen den Platz der Zellpolster (REQ-074). */
+.todo-table .todo-cell--deadline {
+  padding-inline: var(--space-1);
 }
 
 /*
@@ -2454,7 +2459,8 @@ body:has(.scrim) .toast {
 .deadline {
   display: inline-flex;
   flex: none;
-  align-items: center;
+  align-items: flex-start;
+  max-width: 100%;
   gap: 2px;
   padding: 0 var(--space-1);
   border: 1px solid transparent;
@@ -2462,8 +2468,35 @@ body:has(.scrim) .toast {
   font-size: var(--text-2xs);
 }
 
+.deadline > svg {
+  flex: none;
+  margin-block-start: 2px;
+}
+
+/* Eine Textspalte neben dem Symbol: Bricht das Datum um, steht es bündig unter dem Wort. */
+.deadline__text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-1);
+  min-width: 0;
+}
+
 .deadline__word {
   white-space: nowrap;
+}
+
+/* Datum und Umlaufsymbol bleiben beieinander. */
+.deadline__when {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.deadline__repeat {
+  display: inline-flex;
+  flex: none;
 }
 
 /* Ueberfaellig: voll gefuellt, halbfett, Warndreieck. Die lauteste der drei. */
@@ -2520,6 +2553,16 @@ body:has(.scrim) .toast {
 .detail__deadline > svg {
   width: 1.25rem;
   height: 1.25rem;
+  margin-block-start: 0;
+}
+
+.detail__deadline.deadline--due_today {
+  align-items: flex-start;
+}
+
+.detail__deadline .deadline__text {
+  flex-direction: column;
+  align-items: flex-start;
 }
 
 .detail__deadline .deadline__date {
@@ -2542,8 +2585,11 @@ body:has(.scrim) .toast {
    Metazeile. Sie darf dort umbrechen, statt den Kartenrand zu sprengen. */
 .kcard__deadline {
   flex: 0 1 auto;
-  flex-wrap: wrap;
-  max-width: 100%;
+}
+
+:root[data-kanban-column-width="narrow"] .board:not(.board--single) .kcard__deadline .deadline__text {
+  flex-direction: column;
+  align-items: flex-start;
 }
 
 /* ==================================================================== */
