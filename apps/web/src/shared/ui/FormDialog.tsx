@@ -525,31 +525,6 @@ export function FormDialog({
   );
 }
 
-/* Textfeld in einer Zeile                                              */
-
-/**
- * Der zweite Verlust durch `noValidate`, und der stillere von beiden.
- *
- * `required` nimmt dem Feld eine Meldung; **`badInput`** nimmt ihm die Wahrheit.
- * Ein `type="date"` oder `type="datetime-local"`, in das jemand „12.“ getippt
- * hat, liefert `value === ""` — denselben Wert wie ein nie berührtes Feld. Bis
- * T-175 hielt Chromiums eigene Prüfung den Absendeversuch an; ohne sie schlösse
- * das Formular aus der leeren Zeichenkette „keine Frist“ und verwürfe
- * stillschweigend, was der Benutzer sichtbar vor sich stehen hat.
- *
- * `validity.badInput` unterscheidet beides, und **nur das Element selbst** kennt
- * es: Über den Wert ist der Fall nicht zu erkennen. Die Meldung entsteht deshalb
- * hier und nicht an der Aufrufstelle — sie hängt an der Art des Feldes, nicht an
- * der Fachregel darüber.
- *
- * Sie hat aus demselben Grund **Vorrang** vor der Meldung von außen: Die
- * Fachregel sieht eine leere Zeichenkette und sagt „fehlt“; das Feld weiß, dass
- * etwas dasteht und nur unvollständig ist. Von zwei Meldungen ist die genauere
- * die richtige.
- *
- * Die Form ist P-5 aus T-177 — ein Wert, der da ist, aber nicht stimmt, nennt
- * die **eine** verletzte Regel hinter der Feldbeschriftung: `„<Feld>: <Regel>."`
- */
 /**
  * Only for the eye: the fields are reachable by keyboard and screen reader anyway. The line keeps
  * its height at the end of the form, otherwise the scroll position would jump.
@@ -582,6 +557,31 @@ function MoreBelowHint({ text, body }: { readonly text: string; readonly body: R
   );
 }
 
+/* Textfeld in einer Zeile                                              */
+
+/**
+ * Der zweite Verlust durch `noValidate`, und der stillere von beiden.
+ *
+ * `required` nimmt dem Feld eine Meldung; **`badInput`** nimmt ihm die Wahrheit.
+ * Ein `type="date"` oder `type="datetime-local"`, in das jemand „12.“ getippt
+ * hat, liefert `value === ""` — denselben Wert wie ein nie berührtes Feld. Bis
+ * T-175 hielt Chromiums eigene Prüfung den Absendeversuch an; ohne sie schlösse
+ * das Formular aus der leeren Zeichenkette „keine Frist“ und verwürfe
+ * stillschweigend, was der Benutzer sichtbar vor sich stehen hat.
+ *
+ * `validity.badInput` unterscheidet beides, und **nur das Element selbst** kennt
+ * es: Über den Wert ist der Fall nicht zu erkennen. Die Meldung entsteht deshalb
+ * hier und nicht an der Aufrufstelle — sie hängt an der Art des Feldes, nicht an
+ * der Fachregel darüber.
+ *
+ * Sie hat aus demselben Grund **Vorrang** vor der Meldung von außen: Die
+ * Fachregel sieht eine leere Zeichenkette und sagt „fehlt“; das Feld weiß, dass
+ * etwas dasteht und nur unvollständig ist. Von zwei Meldungen ist die genauere
+ * die richtige.
+ *
+ * Die Form ist P-5 aus T-177 — ein Wert, der da ist, aber nicht stimmt, nennt
+ * die **eine** verletzte Regel hinter der Feldbeschriftung: `„<Feld>: <Regel>."`
+ */
 function incompleteInputRule(type: TextFieldType): string | undefined {
   if (type === "text") return undefined;
   return labels().formDialog.incompleteInput[type];

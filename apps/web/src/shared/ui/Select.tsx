@@ -86,9 +86,9 @@ export interface SelectProps<TValue extends string = string> {
   readonly invalid?: boolean;
   /** Ein Satz unter dem Feld. Bleibt stehen, anders als ein Platzhalter. */
   readonly hint?: string;
-  /** Text, solange nichts gewählt ist. */
   /** Ids of further descriptions next to `hint`, e.g. an error below the field. */
   readonly describedBy?: string;
+  /** Text, solange nichts gewählt ist. */
   readonly placeholder?: string;
   readonly name?: string;
   readonly className?: string;
