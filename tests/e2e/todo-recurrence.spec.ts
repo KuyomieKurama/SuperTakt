@@ -414,6 +414,30 @@ test.describe('W1, W9: einstellen, ändern, entfernen', () => {
       });
     }
 
+    for (const way of ['Tippen', 'Kalender'] as const) {
+      test(`${language}: nach unlesbarem Text und bewusstem Leeren kommt die alte Uhrzeit nicht zurück (${way})`, async ({ page }) => {
+        const { dialog, due, save } = await openWithDueDate(page, 'set');
+        await paste(page, 'abc');
+        await due.press('Tab');
+        await expect(due).toHaveValue('abc');
+        await due.press('ControlOrMeta+a');
+        await due.press('Delete');
+        await expect(dialog).toContainText(words.lost);
+        if (way === 'Tippen') {
+          await page.keyboard.type(words.valid);
+          await due.press('Tab');
+        } else {
+          const calendar = page.locator('.date-field__calendar:visible');
+          if (!(await calendar.isVisible())) await dialog.getByRole('button', { name: words.openCalendar }).click();
+          await calendar.locator(`[data-part="table-cell-trigger"][data-value="${TODAY}"]`).click();
+        }
+        await expect(dialog).toContainText(words.preview);
+        await save.click();
+        await expect(dialog).toBeHidden();
+        expect(await onlyTodo()).toMatchObject({ dueDate: way === 'Tippen' ? TOMORROW : TODAY, dueTime: '00:00', recurrence: DAILY });
+      });
+    }
+
     test(`${language}: nach unlesbarem Text zählt bewusstes Leeren als keine Frist`, async ({ page }) => {
       const { dialog, due, save } = await openWithDueDate(page, 'set');
       await paste(page, 'abc');

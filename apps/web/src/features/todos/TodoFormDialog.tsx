@@ -358,7 +358,11 @@ export function TodoFormDialog({
           if (isCalendarDay(value)) setLastDueDate(value);
           if (!value) setDueTime("");
         }}
-        onInputText={setDueDateText}
+        onInputText={typed => {
+          setDueDateText(typed);
+          // After unreadable text the date is already gone, so emptying the field no longer reaches `onChange`.
+          if (typed.trim() === "") setDueTime("");
+        }}
         // The text, the time and the drafted rule stay; only the date itself is gone.
         onUnreadable={() => setDueDate("")}
         time={{ value: dueTime, onChange: setDueTime }}
