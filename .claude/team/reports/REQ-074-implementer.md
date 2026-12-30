@@ -584,3 +584,99 @@ stammen aus Runde 2.
 
 - **Andere Datumsfelder** (Buchungen, Export) ersetzen unlesbaren Text weiterhin, laut Auftrag unverändert.
 - **Unbekannt:** echte Vorlesehilfe, Eingabemethoden mit Zeichenvorschlägen, andere Browser-Engines als Chromium.
+
+# Bau B, Runde 4 — Leerraum und Uhrzeit im Fristfeld
+
+- req_id: REQ-074, req_hash: `3d81e8473b785485`
+- req_id: REQ-075, req_hash: `1d416deff054d690`
+- Basis `b9b2d0ac06149c233ec55d4bc050476c752efb99`, geprüfter Codestand `93bc855573e9a11252d1425bde6b69c331bde336`. Danach kam nur
+  dieser Bericht hinzu. Kein Push.
+- An REQ-075 wurde in dieser Runde nichts geändert.
+
+## Punkt für Punkt
+
+| Punkt | Umsetzung | Beleg |
+|---|---|---|
+| D1 | Trat auf. `hasSplitNumber` in `DateField.tsx:15` erkennt Leerraum zwischen zwei Ziffern. Solcher Text geht nicht mehr an den Wähler (`:97`) und gilt beim Verlassen oder bei Enter als unlesbar (`:28`), genau wie „abc“. Harmloser Leerraum wird vor der Übergabe an den Wähler entfernt (`:82`). | `todo-recurrence.spec.ts:385` (eingefügt), `:400` (getippt), `:420` (erlaubter Leerraum), je DE und EN, Tab und Enter |
+| D2 | Trat auf. Wird das Feld geleert, leert `TodoFormDialog.tsx:364` auch die Uhrzeit. Bei einer Korrektur bleibt sie. | `todo-recurrence.spec.ts:438` (Tippen und Kalender), Korrektur in `:358` und `:400`, je DE und EN |
+
+Ohne `onUnreadable` rendert `DateField` unverändert `DatePicker.Input`; Buchungen und Export sind nicht berührt.
+
+Geänderter Bestandstest: In `todo-recurrence.spec.ts:358` stehen die Prüfungen jetzt in der gemeinsamen Funktion `expectUnreadable`
+(`:343`). Inhalt und Eingaben sind gleich geblieben.
+
+D1 hat zwei Commits: `70c4958` (Korrektur mit Tests) und `93bc855` (nur der Test für getippten Leerraum, erst bei der Nachprüfung im
+Bau als nötig erkannt). D2 ist `8618bcb`.
+
+Rückweg: `93bc855`, `8618bcb` und `70c4958` in dieser Reihenfolge zurücknehmen. Gespeicherte Daten sind nicht betroffen.
+
+## Im echten Bau nachgestellt, vor der Änderung
+
+166 Fälle gegen `vite build`, alle Zeilen in `nachstellen.log`. Wörtlich, Auswahl:
+
+```text
+D1 de Frist gesetzt ["1 2.03.2027"] Tab: Feld "12.03.2027" -> "12.03.2027"; Dialog zu; PATCH 2027-03-12 09:30; gespeichert 2027-03-12 09:30
+D1 de Frist gesetzt ["12.0 3.2027"] Tab: Feld "12.03.2027" -> "12.03.2027"; Dialog zu; PATCH 2027-03-12 09:30; gespeichert 2027-03-12 09:30
+D1 de Frist gesetzt ["12.03.20 27"] Tab: Feld "12.03.2027" -> "12.03.2027"; Dialog zu; PATCH 2027-03-12 09:30; gespeichert 2027-03-12 09:30
+D1 en Frist gesetzt ["1 2/03/2027"] Enter: Feld "12/03/2027" -> "12/03/2027"; Dialog zu; PATCH 2027-03-12 09:30; gespeichert 2027-03-12 09:30
+D1 de Frist gesetzt ["1 2"] Tab: Feld "12" -> "12.12.2026"; Dialog zu; PATCH 2026-12-12 09:30; gespeichert 2026-12-12 09:30
+D1 de Frist gesetzt ["12.03.2027","12. 03. 2027"] Tab: Feld "12. 03. 2027" -> "12. 03. 2027"; Dialog offen; PATCH keiner; gespeichert 2027-01-04 09:30
+D1 de getippt "1 2.03.2027": Feld "12.03.2027"; Dialog zu; PATCH 2027-03-12 09:30; gespeichert 2027-03-12 09:30
+D2 de 09:30, "abc", Tab, loeschen, neues Datum; Dialog zu; PATCH 2027-03-12 09:30; gespeichert 2027-03-12 09:30
+```
+
+Das Zeilenende „Regel nein“ im Rohprotokoll ist hier weggelassen: Das Prüfskript las die Regel an der falschen Stelle. In
+`nachher.log` ist das behoben.
+
+## Eigene Suche nach weiteren Eingaben
+
+| Eingabe | Vorher | Jetzt |
+|---|---|---|
+| Zeilenumbruch, schmales geschütztes Leerzeichen (U+202F), U+FEFF, mehrere Leerzeichen zwischen Ziffern | wurde zusammengezogen; mehrere Leerzeichen nicht einzeln nachgestellt | unlesbar |
+| Teileingabe „1 2“ | wurde zum 12. des laufenden Monats | unlesbar |
+| Getipptes „1 2.03.2027“ | wurde zusammengezogen | unlesbar |
+| „12 03 2027“ | abgelehnt, im Feld stand aber „12032027“ | abgelehnt, der Text bleibt wie eingegeben |
+| „12. 03. 2027“, wenn dasselbe Datum schon im Feld stand | zu Unrecht abgelehnt, weil der Wähler den Text dann nicht bereinigt | 12.03.2027 |
+| U+200B, Bindestrich oder vollbreite Ziffer in der Zahl | war schon unlesbar | unverändert |
+
+Dieselben 166 Fälle nach der Änderung: `nachher.log`. Dieser Lauf war am Stand `8618bcb`; danach kam nur ein Test hinzu.
+
+## Rot vor der Korrektur (wörtlich)
+
+```text
+D1  d-red.log              Error: expect(locator).toBeDisabled() failed / Expected: disabled / Received: enabled
+                           Error: expect(locator).toHaveValue(expected) failed / Expected: "12.03.2027" / Received: "12. 03. 2027"
+D2  d-red.log              Error: expect(received).toMatchObject(expected) / - "dueTime": "00:00", / + "dueTime": "09:30",
+                           16 neue Tests rot, 12 vorhandene grün
+D1  d1-getippt-red.log     Error: expect(locator).toBeDisabled() failed / Expected: disabled / Received: enabled
+                           4 failed (mit DateField.tsx der Basis)
+```
+
+Grün danach: `d1-green.log`, `d2-green.log`, `d1-getippt-green.log`, alle EXIT=0. Die Tests warten vor Tab oder Enter zwei
+Bildaufbauten auf die Feldsynchronisation des Wählers, ohne `waitForTimeout`.
+
+## Gegenproben (eingebauter Fehler, `gegenproben.log`)
+
+Alle sieben EXIT=1: `D1-geteilte-ziffern-an-den-waehler`, `D1-pruefung-ohne-geteilte-ziffern`, `D1-nur-normales-leerzeichen`,
+`D1-harmloser-leerraum-bleibt-stehen`, `D1-jeder-innere-leerraum-unlesbar`, `D2-uhrzeit-bleibt-beim-leeren`,
+`D2-uhrzeit-faellt-schon-bei-unlesbar`.
+
+## Läufe am Codestand 93bc855
+
+| Lauf | Ergebnis |
+|---|---|
+| `pnpm check` | EXIT=101. Vitest 3308 grün, 2 übersprungen. Rust 108 grün, 1 ignoriert, 2 rot: `partial_store_failure_is_reported_and_successful_stores_survive` und `native_linux_flow_installs_only_after_confirmation_and_verifies_tls`, die bekannte Basis. |
+| `pnpm build` | EXIT=0 |
+| `pnpm run audit` | EXIT=0. Einzeln gelaufen, weil `check` vorher abbricht. |
+| Playwright, Hauptkonfiguration | EXIT=0, 497 grün |
+| `todo-recurrence.spec.ts` fünfmal, `--retries=0` | EXIT=0, 365 grün |
+
+Protokolle: `/work/tmp-repro/req074-b4/`. Ein erster Abschlusslauf wurde kurz nach dem Start abgebrochen, um den Test für getippten
+Leerraum zu ergänzen; gewertet sind nur die Läufe oben.
+
+## Bekannte Grenzen und Unbekanntes
+
+- **Getippte Buchstaben und fremde Zeichen** nimmt das Feld weiterhin schon an der Taste nicht an, wie in Runde 3 beschrieben. Aus
+  getipptem „1a2“ wird im Feld also sichtbar „12“. Unverändert gelassen und im neuen Lauf nicht eigens nachgestellt.
+- **Andere Datumsfelder** (Buchungen, Export) sind laut Auftrag unverändert.
+- **Unbekannt:** echte Vorlesehilfe, Eingabemethoden mit Zeichenvorschlägen, andere Browser-Engines als Chromium.
