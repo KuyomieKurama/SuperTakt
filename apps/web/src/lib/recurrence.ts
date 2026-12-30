@@ -1,8 +1,8 @@
 import {
-  dayOfMonth,
   isRecurrenceRule,
   MAX_RECURRENCE_INTERVAL,
   nextDueDate,
+  recurrenceToStore,
   type CalendarDay as DomainCalendarDay,
   type Recurrence,
   type RecurrenceRule,
@@ -53,6 +53,14 @@ function dayAndMonth(day: number, dueDate: CalendarDay): string {
   return labels().recurrence.dayAndMonth(day, month);
 }
 
+/** The chosen day, but never one the month does not have in any year: an archive may carry 31 February. */
+function dayOfYearlyRule(anchorDay: number, dueDate: CalendarDay): number {
+  const month = Number(dueDate.slice(5, 7));
+  // 2024 is a leap year; day 0 of the following month is the last day of this one.
+  const longestMonthLength = new Date(2024, month, 0, 12).getDate();
+  return Math.min(anchorDay, longestMonthLength);
+}
+
 function weeklySentence(interval: number, weekdays: readonly number[]): string {
   const text = labels().recurrence;
   const isEveryDay = weekdays.length === DAYS_PER_WEEK;
@@ -71,7 +79,7 @@ export function shortPeriodNote(recurrence: Recurrence, dueDate: CalendarDay): s
   const text = labels().recurrence;
   if (recurrence.unit === "month" && recurrence.anchorDay >= 29) return text.shortMonths;
   const isFebruary = dueDate.slice(5, 7) === "02";
-  if (recurrence.unit === "year" && recurrence.anchorDay === 29 && isFebruary) return text.noLeapDay;
+  if (recurrence.unit === "year" && isFebruary && dayOfYearlyRule(recurrence.anchorDay, dueDate) === 29) return text.noLeapDay;
   return null;
 }
 
@@ -87,7 +95,7 @@ export function recurrenceName(recurrence: Recurrence, dueDate: CalendarDay): st
     case "month":
       return interval === 1 ? text.monthly(anchorDay) : text.everyMonths(interval, anchorDay);
     case "year": {
-      const date = dayAndMonth(anchorDay, dueDate);
+      const date = dayAndMonth(dayOfYearlyRule(anchorDay, dueDate), dueDate);
       return interval === 1 ? text.yearly(date) : text.everyYears(interval, date);
     }
   }
@@ -159,18 +167,14 @@ export function sameRule(left: RecurrenceRule | null, right: RecurrenceRule | nu
   return left.interval === right.interval && left.unit === right.unit && left.weekdays.join() === right.weekdays.join();
 }
 
-/**
- * The rule as the service will store it: an unchanged due date keeps the chosen day (the 31st on
- * 28 February), a new due date brings its own.
- */
+/** The rule as the service will store it; `recurrenceToStore` in `@takt/domain` decides for both. */
 export function storedRuleAt(
   rule: RecurrenceRule,
   dueDate: CalendarDay,
   saved?: { readonly dueDate: CalendarDay | null; readonly recurrence?: Recurrence | null },
 ): Recurrence {
-  const keepsDay = saved?.recurrence != null && saved.dueDate === dueDate;
-  const anchorDay = keepsDay ? saved.recurrence.anchorDay : dayOfMonth(dueDate as DomainCalendarDay);
-  return { ...rule, anchorDay };
+  const savedDueDate = (saved?.dueDate ?? null) as DomainCalendarDay | null;
+  return recurrenceToStore(rule, dueDate as DomainCalendarDay, savedDueDate, saved?.recurrence ?? null);
 }
 
 /** The next due date if the todo is completed today; `null` after the end of the year 2999. */

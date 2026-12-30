@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { CalendarDay } from '../src/kernel.ts';
 import { toCalendarDay } from '../src/kernel.ts';
 import type { Recurrence, RecurrenceRule } from '../src/recurrence.ts';
-import { anchorDayFits, isRecurrenceRule, nextDueDate, recurrenceOnDate } from '../src/recurrence.ts';
+import { anchorDayFits, isRecurrenceRule, nextDueDate, recurrenceOnDate, recurrenceToStore } from '../src/recurrence.ts';
 
 const day = (value: string): CalendarDay => value as CalendarDay;
 
@@ -122,5 +122,29 @@ describe('ursprünglicher Tag', () => {
   it('bleibt nur bei Monat und Jahr erhalten', () => {
     expect(recurrenceOnDate(rule('month', 1, [], 31), day('2027-02-28')).anchorDay).toBe(31);
     expect(recurrenceOnDate(rule('day', 1, [], 31), day('2027-02-28')).anchorDay).toBe(28);
+  });
+});
+
+describe('recurrenceToStore: ursprünglicher Tag beim Speichern (F2)', () => {
+  const stored = (unit: Recurrence['unit'], anchorDay: number, weekdays: number[] = []) => rule(unit, 1, weekdays, anchorDay);
+
+  it.each<[string, Recurrence, string, RecurrenceRule, string, number]>([
+    ['gleiche Regel', stored('month', 31), '2027-02-28', stored('month', 1), '2027-02-28', 31],
+    ['nur der Abstand', stored('month', 31), '2027-02-28', rule('month', 2), '2027-02-28', 31],
+    ['Jahrestag 29 mit anderem Abstand', stored('year', 29), '2027-02-28', rule('year', 4), '2027-02-28', 29],
+    ['andere Frist', stored('month', 31), '2027-02-28', stored('month', 1), '2027-03-30', 30],
+    ['Monat auf Jahr im Februar', stored('month', 31), '2027-02-28', stored('year', 1), '2027-02-28', 28],
+    ['Monat auf Jahr im April', stored('month', 31), '2027-04-30', stored('year', 1), '2027-04-30', 30],
+    ['Jahr auf Monat', stored('year', 29), '2027-02-28', stored('month', 1), '2027-02-28', 28],
+    ['Monat auf Tag', stored('month', 31), '2027-02-28', stored('day', 1), '2027-02-28', 28],
+    ['Monat auf Woche', stored('month', 31), '2027-02-28', stored('week', 1, [7]), '2027-02-28', 28],
+  ])('%s', (_name, savedRule, savedDueDate, next, dueDate, anchorDay) => {
+    const { interval, unit, weekdays } = next;
+    expect(recurrenceToStore({ interval, unit, weekdays }, day(dueDate), day(savedDueDate), savedRule))
+      .toEqual({ interval, unit, weekdays, anchorDay });
+  });
+
+  it('nimmt ohne gespeicherte Regel den Tag der Frist', () => {
+    expect(recurrenceToStore({ interval: 1, unit: 'month', weekdays: [] }, day('2027-01-31'), null, null).anchorDay).toBe(31);
   });
 });

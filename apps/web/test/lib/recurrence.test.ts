@@ -45,6 +45,10 @@ describe("recurrenceSentence", () => {
     [rule(3, "month", [], 2), "2027-02-02", "Alle 3 Monate am 2.", "Every 3 months on the 2nd"],
     [rule(1, "year", [], 15), "2027-03-15", "Jährlich am 15. März", "Yearly on 15 March"],
     [rule(1, "year", [], 29), "2027-02-28", "Jährlich am 29. Februar, sonst am 28. Februar", "Yearly on 29 February, otherwise on 28 February"],
+    // An archive may carry a day the month never has.
+    [rule(1, "year", [], 31), "2027-02-28", "Jährlich am 29. Februar, sonst am 28. Februar", "Yearly on 29 February, otherwise on 28 February"],
+    [rule(1, "year", [], 30), "2028-02-29", "Jährlich am 29. Februar, sonst am 28. Februar", "Yearly on 29 February, otherwise on 28 February"],
+    [rule(2, "year", [], 31), "2027-04-30", "Alle 2 Jahre am 30. April", "Every 2 years on 30 April"],
     [rule(4, "year", [], 29), "2027-01-29", "Alle 4 Jahre am 29. Januar", "Every 4 years on 29 January"],
   ])("%j at %s", (recurrence, dueDate, german, english) => {
     expect(recurrenceSentence(recurrence, dueDate)).toBe(german);
@@ -125,6 +129,18 @@ describe("preview (nextDueDate of the domain)", () => {
     const todo = { dueDate: "2027-02-28", recurrence: { ...monthly, anchorDay: 31 } };
     expect(nextDueDateOf(storedRuleAt(monthly, "2027-02-28", todo), "2027-02-28", "2027-02-01")).toBe("2027-03-31");
     expect(nextDueDateOf(storedRuleAt(monthly, "2027-02-27", todo), "2027-02-27", "2027-02-01")).toBe("2027-03-27");
+  });
+
+  it.each<[string, Recurrence, string, RecurrenceRule, string, string, string]>([
+    ["month 31 to year in February", { ...monthly, anchorDay: 31 }, "2027-02-28", yearly, "Jährlich am 28. Februar", "Yearly on 28 February", "2028-02-28"],
+    ["month 31 to year in April", { ...monthly, anchorDay: 31 }, "2027-04-30", yearly, "Jährlich am 30. April", "Yearly on 30 April", "2028-04-30"],
+    ["year 29 to month", { ...yearly, anchorDay: 29 }, "2027-02-28", monthly, "Monatlich am 28.", "Monthly on the 28th", "2027-03-28"],
+  ])("a new unit takes the day of the due date: %s", (_name, recurrence, dueDate, next, german, english, nextDate) => {
+    const chosen = storedRuleAt(next, dueDate, { dueDate, recurrence });
+    expect(recurrenceSentence(chosen, dueDate)).toBe(german);
+    expect(nextDueDateOf(chosen, dueDate, "2027-01-01")).toBe(nextDate);
+    speak("en");
+    expect(recurrenceSentence(chosen, dueDate)).toBe(english);
   });
 
   it("31 January is followed by the last day of February", () => {

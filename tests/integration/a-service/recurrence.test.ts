@@ -112,6 +112,33 @@ describe('completion and undo (W2, W4–W6)', () => {
     expect(undone.data).toMatchObject({ nextTodoOutcome: 'kept', nextTodo: { id: successor } });
   }
 
+  describe('the originally chosen day (F2)', () => {
+    const yearly = { interval: 1, unit: 'year', weekdays: [] };
+    const weekly = { interval: 1, unit: 'week', weekdays: [5] };
+
+    /** A todo due on the last day of a short month whose rule still remembers a later day. */
+    async function onShortMonth(first: string, rule: typeof monthly, dueDate: string): Promise<string> {
+      const parent = await create({ dueDate: first, recurrence: rule });
+      const { nextTodo } = (await done(parent)).data;
+      expect(nextTodo.dueDate).toBe(dueDate);
+      return nextTodo.id;
+    }
+
+    it.each([
+      ['31 monthly to yearly in February', '2031-01-31', monthly, '2031-02-28', [yearly], 28, '2032-02-28'],
+      ['31 monthly to yearly in April', '2031-03-31', monthly, '2031-04-30', [yearly], 30, '2032-04-30'],
+      ['29 yearly to monthly', '2032-02-29', yearly, '2033-02-28', [monthly], 28, '2033-03-28'],
+      ['a detour over days', '2031-01-31', monthly, '2031-02-28', [daily, monthly], 28, '2031-03-28'],
+      ['a detour over weeks', '2031-01-31', monthly, '2031-02-28', [weekly, monthly], 28, '2031-03-28'],
+      ['another interval keeps it', '2031-01-31', monthly, '2031-02-28', [{ ...monthly, interval: 2 }], 31, '2031-04-30'],
+    ])('%s', async (_name, first, rule, dueDate, changes, anchorDay, nextDate) => {
+      const id = await onShortMonth(first, rule, dueDate);
+      for (const recurrence of changes) expect((await call(service, 'PATCH', `/todos/${id}`, { recurrence })).status).toBe(200);
+      expect((await detail(id)).recurrence.anchorDay).toBe(anchorDay);
+      expect((await done(id)).data.nextTodo.dueDate).toBe(nextDate);
+    });
+  });
+
   describe('saving identical values is not a change (W6, F7)', () => {
     /** A next todo that carries a value in every field the dialog and the details can save. */
     async function nextOfFullParent() {

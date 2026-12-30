@@ -8,9 +8,9 @@
 import type { CalendarDay, RecurrenceRule, TaktError, Timestamp, Todo, TodoId } from '@takt/domain';
 import {
   RECURRENCE_NEEDS_DUE_DATE_MESSAGE,
-  dayOfMonth,
   nextDueDate,
   recurrenceOnDate,
+  recurrenceToStore,
   taktError,
 } from '@takt/domain';
 import type { UnitOfWork } from '@takt/storage';
@@ -50,7 +50,7 @@ export async function checkRecurrenceAllowed(
 
 /**
  * Brings the stored rule in line with a saved todo. `rule` is `undefined` when the request did not name one.
- * The originally chosen day stays as long as the due date stays; a new due date brings a new day.
+ * `recurrenceToStore` decides whether the originally chosen day stays.
  */
 export async function applyRecurrence(
   unit: UnitOfWork,
@@ -66,13 +66,7 @@ export async function applyRecurrence(
     return;
   }
 
-  const keepsDay = current !== null && previousDueDate === todo.dueDate;
-  await unit.recurrences.write(todo.id, {
-    interval: wanted.interval,
-    unit: wanted.unit,
-    weekdays: wanted.weekdays,
-    anchorDay: keepsDay ? current.anchorDay : dayOfMonth(todo.dueDate),
-  });
+  await unit.recurrences.write(todo.id, recurrenceToStore(wanted, todo.dueDate, previousDueDate, current));
   // Only reached when no later todo carries the rule: a new series starts here.
   await unit.recurrences.forgetSuccessor(todo.id);
 }

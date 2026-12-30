@@ -127,6 +127,25 @@ export function nextDueDate(recurrence: Recurrence, dueDate: CalendarDay, today:
 }
 
 /**
+ * The rule to store when a todo is saved. The originally chosen day stays only while the due date and the
+ * unit stay; another interval keeps it. A new due date or another unit takes the day of the due date.
+ */
+export function recurrenceToStore(
+  rule: RecurrenceRule,
+  dueDate: CalendarDay,
+  savedDueDate: CalendarDay | null,
+  savedRule: Recurrence | null,
+): Recurrence {
+  const keepsDay = savedRule !== null && savedDueDate === dueDate && savedRule.unit === rule.unit;
+  return {
+    interval: rule.interval,
+    unit: rule.unit,
+    weekdays: rule.weekdays,
+    anchorDay: keepsDay ? savedRule.anchorDay : dayOfMonth(dueDate),
+  };
+}
+
+/**
  * The rule for the todo that follows on `nextDate`. Only months and years remember the chosen day;
  * for days and weeks the day of the month has no meaning and follows the date.
  */
