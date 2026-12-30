@@ -14,6 +14,11 @@ function toRecurrence(row: SqlRow): Recurrence {
   };
 }
 
+/** Whether completing another todo created this one. Only then is saving identical values skipped (F7). */
+export function isNextTodo(conn: SqlConnection, todoId: TodoId): boolean {
+  return conn.prepare('SELECT 1 AS one FROM todo_successor WHERE successor_id = ?').get(todoId) !== undefined;
+}
+
 export function createRecurrencePort(conn: SqlConnection): RecurrencePort {
   return {
     async load(todoId) {

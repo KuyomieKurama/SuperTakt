@@ -200,8 +200,44 @@ describe('completion and undo (W2, W4–W6)', () => {
 
     it('an empty note on a todo without a note', async () => {
       const { parent, successor } = await nextOfFreshParent();
-      expect((await call(service, 'PUT', `/todos/${successor}/note`, { text: '' })).status).toBe(200);
+      service.clock.advance(60);
+      const written = await call(service, 'PUT', `/todos/${successor}/note`, { text: '' });
+      expect(written.status).toBe(200);
+      expect((await call(service, 'GET', `/todos/${successor}/note`)).data).toEqual(written.data);
       expect((await reopen(parent)).data.nextTodoOutcome).toBe('removed');
+    });
+
+    const noteTimes = (id: string) => service.rows<{ at: string }>('SELECT updated_at AS at FROM todo_note WHERE todo_id = ?', id).map((row) => row.at);
+    const tagTimes = (id: string) => service.rows<{ at: string }>('SELECT created_at AS at FROM todo_tag WHERE todo_id = ?', id).map((row) => row.at);
+
+    /** Saves the stored note and tags again, one minute later. */
+    async function saveNoteAndTagsAgain(id: string) {
+      service.clock.advance(60);
+      const { text } = (await call(service, 'GET', `/todos/${id}/note`)).data;
+      const written = await call(service, 'PUT', `/todos/${id}/note`, { text });
+      expect(written.status).toBe(200);
+      expect((await call(service, 'GET', `/todos/${id}/note`)).data).toEqual(written.data);
+      expect((await call(service, 'PATCH', `/todos/${id}`, { tagIds: (await detail(id)).todo.tagIds })).status).toBe(200);
+      return service.clock.now().toISOString().replace('.000Z', 'Z');
+    }
+
+    it.each([
+      ['a note', 'Vermerk'],
+      ['no note', ''],
+    ])('writes new timestamps on a todo outside a series, with %s (W10)', async (_name, note) => {
+      const tag = (await call(service, 'POST', '/tags', { name: 'Kunde' })).data.id;
+      const id = await create({ recurrence: null, tagIds: [tag], note });
+      const savedAt = await saveNoteAndTagsAgain(id);
+      expect(noteTimes(id)).toEqual([savedAt]);
+      expect(tagTimes(id)).toEqual([savedAt]);
+    });
+
+    it('keeps the timestamps of a next todo, so undo still removes it (W6)', async () => {
+      const { parent, successor } = await nextOfFullParent();
+      const before = { note: noteTimes(successor), tags: tagTimes(successor) };
+      await saveNoteAndTagsAgain(successor);
+      expect({ note: noteTimes(successor), tags: tagTimes(successor) }).toEqual(before);
+      expect((await reopen(parent)).data).toMatchObject({ nextTodoOutcome: 'removed', nextTodo: null });
     });
   });
 
