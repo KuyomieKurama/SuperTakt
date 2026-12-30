@@ -455,6 +455,11 @@ export function createTodoPort(
   };
 
   const writeTags = (todoId: TodoId, tagIds: readonly TagId[], now: Timestamp): void => {
+    const unique = [...new Set(tagIds)];
+    const stored = loadTags([todoId]).get(todoId) ?? [];
+    // Identical tags are not written: the triggers would count them as a change of a next todo (A-2.8, F7).
+    if (stored.length === unique.length && unique.every((tagId) => stored.includes(tagId))) return;
+
     conn.prepare('DELETE FROM todo_tag WHERE todo_id = ?').run(todoId);
     const insert = conn.prepare(
       'INSERT INTO todo_tag (todo_id, tag_id, created_at) VALUES (?, ?, ?)',
@@ -463,7 +468,6 @@ export function createTodoPort(
     // sortiert `loadTags` zusätzlich nach `tag_id`. Die fachliche Reihenfolge
     // der Tags ergibt sich aus `applyDefaultTags` und wird beim Anzeigen
     // hergestellt, nicht aus der Einfügereihenfolge.
-    const unique = [...new Set(tagIds)];
     for (const tagId of unique) insert.run(todoId, tagId, now);
   };
 
@@ -916,6 +920,10 @@ export function createTodoNotePort(conn: SqlConnection): TodoNotePort {
     },
 
     async write(todoId, body, now): Promise<TodoNote> {
+      const stored = await this.load(todoId);
+      // An identical note is not written: the triggers would count it as a change of a next todo (A-2.8, F7).
+      if (body === (stored?.text ?? '')) return stored ?? { todoId, text: '', updatedAt: now };
+
       conn
         .prepare(
           `INSERT INTO todo_note (todo_id, body, updated_at) VALUES (?, ?, ?)

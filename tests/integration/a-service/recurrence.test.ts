@@ -112,6 +112,79 @@ describe('completion and undo (W2, W4–W6)', () => {
     expect(undone.data).toMatchObject({ nextTodoOutcome: 'kept', nextTodo: { id: successor } });
   }
 
+  describe('saving identical values is not a change (W6, F7)', () => {
+    /** A next todo that carries a value in every field the dialog and the details can save. */
+    async function nextOfFullParent() {
+      const tagIds: string[] = [];
+      for (const name of ['Kunde', 'Intern']) tagIds.push((await call(service, 'POST', '/tags', { name })).data.id);
+      const parent = await create({ tagIds, dueTime: '09:30', estimateMinutes: 45, note: 'Vermerk', recurrence: { interval: 2, unit: 'week', weekdays: [2, 4] } });
+      await call(service, 'POST', `/todos/${parent}/checklist`, { texts: ['A', 'B'] });
+      const rule = (await detail(parent)).recurrence;
+      const successor = (await done(parent)).data.nextTodo.id as string;
+      return { parent, successor, rule };
+    }
+
+    const itemsOf = async (id: string) => (await call(service, 'GET', `/todos/${id}/checklist`)).data.items;
+
+    const identicalSaves: Record<string, (id: string) => Promise<{ status: number }>> = {
+      'an empty PATCH': (id) => call(service, 'PATCH', `/todos/${id}`, {}),
+      'the whole dialog': async (id) => {
+        const { todo, recurrence } = await detail(id);
+        const { interval, unit, weekdays } = recurrence;
+        return call(service, 'PATCH', `/todos/${id}`, {
+          title: todo.title, callNumber: todo.callNumber, statusId: todo.statusId, tagIds: todo.tagIds, dueDate: todo.dueDate,
+          dueTime: todo.dueTime, estimateMinutes: todo.estimateMinutes, noExport: todo.noExport, noEvidence: todo.noEvidence,
+          priorityId: todo.priorityId, recurrence: { interval, unit, weekdays },
+        });
+      },
+      'the tags in another order': async (id) =>
+        call(service, 'PATCH', `/todos/${id}`, { tagIds: [...(await detail(id)).todo.tagIds].reverse() }),
+      'the status': async (id) => call(service, 'PATCH', `/todos/${id}`, { statusId: (await detail(id)).todo.statusId }),
+      'the note': async (id) =>
+        call(service, 'PUT', `/todos/${id}/note`, { text: (await call(service, 'GET', `/todos/${id}/note`)).data.text }),
+      'a checklist item': async (id) => {
+        const [item] = await itemsOf(id);
+        return call(service, 'PATCH', `/todos/${id}/checklist/${item.id}`, { text: item.text, done: item.done });
+      },
+      'the checklist order': async (id) =>
+        call(service, 'PUT', `/todos/${id}/checklist/order`, { itemIds: (await itemsOf(id)).map((item: any) => item.id) }),
+    };
+
+    it.each(Object.keys(identicalSaves))('%s', async (name) => {
+      const { parent, successor, rule } = await nextOfFullParent();
+      expect((await identicalSaves[name]!(successor)).status).toBe(200);
+      expect((await reopen(parent)).data).toMatchObject({ nextTodoOutcome: 'removed', nextTodo: null });
+      expect(todoIds()).toEqual([parent]);
+      expect((await detail(parent)).recurrence).toEqual(rule);
+    });
+
+    it('an empty note on a todo without a note', async () => {
+      const { parent, successor } = await nextOfFreshParent();
+      expect((await call(service, 'PUT', `/todos/${successor}/note`, { text: '' })).status).toBe(200);
+      expect((await reopen(parent)).data.nextTodoOutcome).toBe('removed');
+    });
+  });
+
+  it.each([
+    ['rule', async (id: string) => {
+      await call(service, 'PATCH', `/todos/${id}`, { recurrence: monthly });
+      await call(service, 'PATCH', `/todos/${id}`, { recurrence: daily });
+    }],
+    ['tags', async (id: string) => {
+      const tag = (await call(service, 'POST', '/tags', { name: 'Kurz' })).data.id;
+      await call(service, 'PATCH', `/todos/${id}`, { tagIds: [tag] });
+      await call(service, 'PATCH', `/todos/${id}`, { tagIds: [] });
+    }],
+    ['note', async (id: string) => {
+      await call(service, 'PUT', `/todos/${id}/note`, { text: 'Kurz' });
+      await call(service, 'PUT', `/todos/${id}/note`, { text: '' });
+    }],
+  ])('keeps a successor after the %s was changed and changed back (F7)', async (_name, changeAndRevert) => {
+    const { parent, successor } = await nextOfFreshParent();
+    await changeAndRevert(successor);
+    await expectUndoKeeps(parent, successor);
+  });
+
   it('keeps a successor after one field change (F7)', async () => {
     const { parent, successor } = await nextOfFreshParent();
     expect((await call(service, 'PATCH', `/todos/${successor}`, { title: 'Einmal geändert' })).status).toBe(200);

@@ -32,13 +32,16 @@ export function createRecurrencePort(conn: SqlConnection): RecurrencePort {
       return result;
     },
 
+    // Identical values are not written: the triggers would count them as a change of a next todo (F7).
     async write(todoId, recurrence) {
       conn
         .prepare(
           `INSERT INTO todo_recurrence (todo_id, repeat_interval, unit, weekdays, anchor_day) VALUES (?, ?, ?, ?, ?)
              ON CONFLICT (todo_id) DO UPDATE SET
                repeat_interval = excluded.repeat_interval, unit = excluded.unit,
-               weekdays = excluded.weekdays, anchor_day = excluded.anchor_day`,
+               weekdays = excluded.weekdays, anchor_day = excluded.anchor_day
+             WHERE repeat_interval <> excluded.repeat_interval OR unit <> excluded.unit
+                OR weekdays <> excluded.weekdays OR anchor_day <> excluded.anchor_day`,
         )
         .run(todoId, recurrence.interval, recurrence.unit, JSON.stringify(recurrence.weekdays), recurrence.anchorDay);
     },

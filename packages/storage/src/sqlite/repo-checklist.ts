@@ -71,6 +71,8 @@ export function createChecklistPort(conn: SqlConnection, ids: IdSource): Checkli
       const current = read(todoId).find((item) => item.id === id);
       if (current === undefined) return missing();
       const next = { ...current, ...change };
+      // Identical values are not written: the triggers would count them as a change of a next todo (A-2.8, F7).
+      if (next.text === current.text && next.done === current.done) return ok(current);
       const outcome = attemptAtomically(conn, 'takt_checklist_update', () =>
         conn.prepare('UPDATE todo_checklist_item SET text = ?, done = ? WHERE id = ?').run(next.text, next.done ? 1 : 0, id));
       return outcome.ok ? ok(next) : err(outcome.error);
@@ -82,6 +84,7 @@ export function createChecklistPort(conn: SqlConnection, ids: IdSource): Checkli
       if (order.length !== known.length || known.some((id) => !given.has(id))) {
         return err(taktError('conflict', 'Die Reihenfolge muss alle Punkte dieser Checkliste genau einmal nennen.'));
       }
+      if (order.every((id, position) => id === known[position])) return ok(read(todoId));
       const outcome = attemptAtomically(conn, 'takt_checklist_reorder', () => writeOrder(order));
       return outcome.ok ? ok(read(todoId)) : err(outcome.error);
     },
