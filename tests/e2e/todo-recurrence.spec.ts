@@ -397,6 +397,26 @@ test.describe('W1, W9: einstellen, ändern, entfernen', () => {
         });
       }
 
+      test(`${language}: getippter Leerraum (${key}) trennt Ziffern, stört aber nicht neben dem Trennzeichen`, async ({ page }) => {
+        const opened = await openWithDueDate(page, 'set');
+        const { dialog, due, save, patches } = opened;
+        await page.keyboard.type(inFormat('1 2.03.2027'));
+        await pickerHasSynced(page);
+        await due.press(key);
+        await expectUnreadable(opened, inFormat('1 2.03.2027'));
+        expect(patches).toEqual([]);
+
+        // Typing over the selected text is a correction: the time stays.
+        await due.press('ControlOrMeta+a');
+        await page.keyboard.type(inFormat('12. 03. 2027'));
+        await pickerHasSynced(page);
+        await due.press(key);
+        await expect(due).toHaveValue(inFormat('12.03.2027'));
+        await save.click();
+        await expect(dialog).toBeHidden();
+        expect(await onlyTodo()).toMatchObject({ dueDate: '2027-03-12', dueTime: '09:30', recurrence: DAILY });
+      });
+
       test(`${language}: Leerraum am Rand und neben dem Trennzeichen (${key}) ergibt dasselbe Datum`, async ({ page }) => {
         const { dialog, due, save } = await openWithDueDate(page, 'set');
         // The same date several times in a row: the picker then sees no change and leaves the text as it was pasted.
