@@ -394,3 +394,104 @@ gebauten App. **Sie sind nicht im Commit:** `.gitignore` schließt `.claude/team
 - **Ablehnung 409** (Regel läuft schon in einem neueren Todo): im Code behandelt, aber nicht getestet.
 - **Unbekannt:** echte Vorlesehilfe, Windows-Schriftmaße, Kontrastmodus des Betriebssystems, Dialog bei 960 px Breite,
   Maße für später fällige Fristen und für Fristen mit Uhrzeit.
+
+# Bau B, Runde 2 — Befunde aus den Prüfungen
+
+- req_id: REQ-074, req_hash: `3d81e8473b785485`
+- req_id: REQ-075, req_hash: `1d416deff054d690`
+- Basis `571ee8612a93a12d08bbc039f4314540d58cb4a0`, geprüfter Codestand `05da88d6bc719af2c592f4296769ccd82bd983af`. Danach kam nur dieser
+  Bericht hinzu. Kein Push.
+- Der Abschnitt ersetzt aus „Bau B“ die Punkte „Verlorene Antwort beim Zurücknehmen“ und „Ablehnung 409“ sowie die Bilder.
+
+## Punkt für Punkt
+
+| Punkt | Umsetzung | Beleg |
+|---|---|---|
+| A1 | Gleiche Werte werden nicht geschrieben: Regel `repo-recurrence.ts:35`, Tags `repo-todos.ts:460`, Vermerk `repo-todos.ts:924`, Checkliste `repo-checklist.ts:74`. Dazu `TodoFormDialog.tsx:263`: Der Dialog machte bei einem Todo mit Wiederholung aus „keine Uhrzeit“ beim Speichern 00:00 und änderte damit das Folgetodo. Migration 0040 unverändert. | `tests/integration/a-service/recurrence.test.ts:155`, `todo-recurrence.spec.ts:541` |
+| A2 | `recurrenceToStore` in `packages/domain/src/recurrence.ts:133`, benutzt von `apps/local-api/src/features/todos/recurrence.ts:69` und `apps/web/src/lib/recurrence.ts:177`. Jahrestext: `apps/web/src/lib/recurrence.ts:57`. | Domänen-, Web- und Integrationstest |
+| A3 | Neuladen auch nach Fehler: `undoDone.ts:91`, `useCardDrop.ts:48`. Geändert wurde der eine erlaubte Fall in `undoDone.test.ts`. | `todo-recurrence.spec.ts:555` und `:573` |
+| A4 | `updateTodoNote` in `tests/e2e/support/api.ts` nutzt `PUT /todos/:id/note`, der Test liest den Vermerk zurück. | `todo-recurrence.spec.ts:593`, A1 eigens in `:541` |
+| A5 | `originOfNextTodo` (`nextTodo.ts:18`), `subjectOf` (`movement.ts:25`), Texte in `labels.ts`, `todos/texts.ts`, `board/texts.ts`. | `nextTodoMessages.test.ts`, `todo-recurrence.spec.ts:444` |
+| A6 | `RecurrenceField.tsx:128`: Warnung nur bei leerem Feld. `DateField.tsx` meldet den getippten Text und trägt Fehler und Warnung als Beschreibung. | `todo-recurrence.spec.ts:270`, DE und EN |
+| A7 | `app.css:2610–2620`. | `todo-recurrence.spec.ts:749`, DE und EN, 1280 und 1920 px, dazu jede Spaltenbreite von 200 bis 280 px |
+| A8 | `docs/benutzerhandbuch.md:219–233`. | Gegen `todos/recurrence.ts:87–143`, `repo-time.ts:498`, `timer/bookings.ts:60` und die `ON DELETE`-Regeln in Migration 0040 gelesen |
+| A9 | W3 und W4: `recurrence.test.ts:53`. N2 mit und ohne Regel: `todo-recurrence.spec.ts:635`. | Gegenproben unten |
+| A10 | `nextTodo.ts:27–38`: Der Fokuswunsch endet, sobald die Adresse etwas anderes zeigt. `TodoDetailScreen.tsx:142`: Er endet auch, wenn das Laden scheitert. | `nextTodo.test.ts`, `todo-recurrence.spec.ts:404` |
+| A11 | `repeatRefusal` in `TodoFormDialog.tsx:68`: eigener Text bei 409 in der Sprache der Oberfläche. | `todo-recurrence.spec.ts:305`, echte Ablehnung des Dienstes, DE und EN |
+| K1 | Keine Änderung nötig. Gemessen in der gebauten App, Fensterbreite 320 bis 1920 px in 10-px-Schritten, DE und EN, überfällig und heute fällig. DejaVu Sans: Innenbreite mindestens 218 px, mindestens 38,2 px frei. Festbreitenschrift: 210,5 px, 70,3 px frei. | `k1.log` |
+| K2 | `todos/texts.ts:180, 198, 573, 590`. | `nextTodo.test.ts`, Bilder |
+| K3 | `Select.tsx:89`, `FormDialog.tsx:529`, Zeilenumbrüche am Dateiende. | Diff |
+
+`repo-checklist.ts` steht nicht in der Dateiliste. Die Änderung war für A1 nötig, weil jedes Schreiben an der Checkliste den Trigger auslöst.
+
+## Rot vor der Korrektur (wörtlich)
+
+```text
+A1  a1-red.log          AssertionError: expected { …(17) } to match object { nextTodoOutcome: 'removed', …(1) }
+                        Tests  8 failed | 20 passed (28)
+A1  e2e-red.log :541    Error: expect(locator).toBeVisible() failed / Expected: visible / Error: element(s) not found
+A2  a2-red.log          TypeError: recurrenceToStore is not a function
+                        AssertionError: expected 'Jährlich am 31. Februar' to be 'Jährlich am 28. Februar' // Object.is equality
+                        AssertionError: expected 31 to be 28 // Object.is equality
+                        Tests  21 failed | 133 passed (154)
+A3  a3510-red-unit.log  AssertionError: expected "vi.fn()" to be called 1 times, but got 0 times
+A3  e2e-red.log :555    Error: expect(locator).not.toBeChecked() failed / Expected: not checked / Received: checked
+A3  e2e-red.log :573    Error: expect(locator).toHaveCount(expected) failed / Expected: 0 / Received: 1
+A5  a3510-red-unit.log  AssertionError: expected 'Es steht jetzt in „Ost“ und ist aus „…' to be 'Das erledigte Todo steht jetzt in „Os…'
+A6  e2e-red.log :270    Error: expect(locator).toHaveCount(expected) failed / Expected: 1 / Received: 0
+A7  a7-red.log :749     Error: expect(received).toBe(expected) // Object.is equality / Expected: false / Received: true
+A10 a3510-red-unit.log  AssertionError: expected true to be false // Object.is equality
+A10 e2e-red.log :404    Error: expect(locator).not.toBeFocused() failed / Expected: not focused / Received: focused
+A11 e2e-red2.log :305   Error: expect(locator).toBeVisible() failed / Expected: visible / Error: element(s) not found
+```
+
+Der erste rote Lauf zu A11 (`e2e-red.log`) zählt nicht: Der Test suchte das Titelfeld unter falschem Namen. Gültig ist `e2e-red2.log`.
+Die N2-Fälle mit Wiederholung waren ohne Codeänderung grün, sobald der Test auf eine einzelne Zeile wartete; sie schließen nur eine Testlücke.
+
+## Gegenproben zu W3, W4 und W8 (eingebauter Fehler, `gegenproben.log`)
+
+```text
+W3-altes-verliert-haekchen: EXIT=1
+AssertionError: expected [ { text: 'A', isDone: false }, …(1) ] to deeply equal [ { text: 'A', isDone: true }, …(1) ]
+W4-prioritaet-fehlt: EXIT=1
+-   "priorityId": "01a2c647-dbdc-700a-973b-4146499fac07",
++   "priorityId": null,
+W4-call-nummer-kommt-mit: EXIT=1
+-   "callNumber": null,
++   "callNumber": "CALL-4711",
+W8-altes-archiv-abgewiesen: EXIT=1
+AssertionError: expected false to be true // Object.is equality
+```
+
+## Läufe am Codestand 05da88d
+
+| Lauf | Ergebnis |
+|---|---|
+| `pnpm check` | EXIT=101. Vitest 3304 grün, 2 übersprungen. Rust 108 grün, 2 rot: `partial_store_failure_is_reported_and_successful_stores_survive` und `native_linux_flow_installs_only_after_confirmation_and_verifies_tls`, die bekannte Basis. |
+| `pnpm build` | EXIT=0 |
+| `pnpm run audit` | EXIT=0. Einzeln gelaufen, weil `check` vorher abbricht. |
+| Playwright, Hauptkonfiguration | EXIT=0, 463 grün |
+| `todo-recurrence.spec.ts` fünfmal, `--retries=0` | EXIT=0, 195 grün |
+| A7 und übrige Maße in der gebauten App (`a7-build.log`) | EXIT=0, 8 grün |
+
+Protokolle: `/work/tmp-repro/req074-b2/`.
+
+## Abweichung bei den Commits
+
+A3 bis A6, A10, A11 und K2 stehen in einem gemeinsamen Commit statt in je einem, weil sie dieselben Dateien ändern.
+Einzeln zurücknehmen lassen sie sich deshalb nur von Hand. A1, A2, A7, A8, A9 und K3 haben eigene Commits; einzelne
+Tests zu A7 und A9 liegen im gemeinsamen Commit.
+
+## Bilder
+
+24 Bilder unter `.claude/team/reports/REQ-074-bilder/`, neu aus der gebauten App, alle einzeln angesehen, kein Befund zum Auftrag.
+Sie sind nicht im Commit, weil `.gitignore` sie ausschließt. `details-schmal` ist bei 400 px Fensterbreite aufgenommen; das
+App-Fenster ist mindestens 960 px breit. Bei 400 px ist die Timerleiste oben angeschnitten; ob das schon vorher so war: unbekannt.
+
+## Bekannte Grenzen und Unbekanntes
+
+- **Bekannte Grenze, laut Auftrag nicht geändert:** Frist am erledigten Todo auf ein anderes Monatsende geändert, dann das Erledigen
+  zurückgenommen.
+- **Datumsfehler:** Der bestehende Text nennt die Form „JJJJ-MM-TT“, das deutsche Feld erwartet TT.MM.JJJJ. Nicht Teil des Auftrags,
+  deshalb nicht geändert.
+- **Unbekannt:** echte Vorlesehilfe (geprüft sind nur Live-Bereich und zugängliche Beschreibung), Windows-Schriftmaße.
