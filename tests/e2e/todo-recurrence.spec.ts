@@ -255,14 +255,14 @@ test.describe('W1, W9: einstellen, ändern, entfernen', () => {
     de: {
       edit: 'Frist und Wiederholung ändern', dialog: 'Todo bearbeiten', due: 'Frist', repeat: 'Wiederholung', save: 'Speichern', daily: 'Täglich',
       tooEarly: '31.12.1969', valid: germanDate(TOMORROW), lost: 'Ohne Frist wird die Wiederholung beim Speichern entfernt.',
-      outOfRange: 'Eine Frist ist ein Tag der Form JJJJ-MM-TT zwischen 1970 und 2999.', unreadable: 'Frist: Geben Sie ein Datum wie 31.12.2026 ein.',
+      outOfRange: 'Frist: Wählen Sie ein Datum zwischen 1970 und 2999.', unreadable: 'Frist: Geben Sie ein Datum wie 31.12.2026 ein.',
       separator: '.', otherFormat: '31/12/2026', needsDate: 'Eine Wiederholung braucht eine Frist.', preview: 'nächste Frist', openCalendar: 'Frist: Kalender öffnen',
       refused: 'Diese Reihe läuft schon in einem späteren Todo weiter. Ändern Sie die Wiederholung dort und wählen Sie hier „Keine Wiederholung“.',
     },
     en: {
       edit: 'Change due date and repeat', dialog: 'Edit todo', due: 'Due date', repeat: 'Repeat', save: 'Save', daily: 'Daily',
       tooEarly: '31/12/1969', valid: TOMORROW.split('-').reverse().join('/'), lost: 'Saving without a due date removes the repeat.',
-      outOfRange: 'A due date is a day of the form YYYY-MM-DD between 1970 and 2999.', unreadable: 'Due date: enter a date like 31/12/2026.',
+      outOfRange: 'Due date: choose a date between 1970 and 2999.', unreadable: 'Due date: enter a date like 31/12/2026.',
       separator: '/', otherFormat: '31.12.2026', needsDate: 'A repeat needs a due date.', preview: 'next due date', openCalendar: 'Due date: open calendar',
       refused: 'This series already continues in a later todo. Change the repeat there and choose “No repeat” here.',
     },

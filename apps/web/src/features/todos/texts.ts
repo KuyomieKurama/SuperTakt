@@ -230,7 +230,7 @@ const de = {
   deadlineHintDefaultTime: "Ohne eigene Uhrzeit gilt 00:00.",
   // E-121 point 9: the domain returns the code, the UI says the sentence.
   dueDateInvalid: (minYear: number, maxYear: number) =>
-    `Eine Frist ist ein Tag der Form JJJJ-MM-TT zwischen ${String(minYear)} und ${String(maxYear)}. Eine Uhrzeit gehört nicht dazu.`,
+    `Frist: Wählen Sie ein Datum zwischen ${String(minYear)} und ${String(maxYear)}.`,
   dueDateUnreadable: "Frist: Geben Sie ein Datum wie 31.12.2026 ein.",
   callNumberRejection: {
     empty: "Die Call-Nummer ist leer. Sie darf leer bleiben.",
@@ -618,7 +618,7 @@ const en: typeof de = {
     "A calendar day, the time is optional. The due date is only overdue from the following day. Leave empty for no due date. It changes nothing about pools, columns, bookings or export.",
   deadlineHintDefaultTime: "Without a time of your own, 00:00 applies.",
   dueDateInvalid: (minYear: number, maxYear: number) =>
-    `A due date is a day of the form YYYY-MM-DD between ${String(minYear)} and ${String(maxYear)}. A time is not part of it.`,
+    `Due date: choose a date between ${String(minYear)} and ${String(maxYear)}.`,
   dueDateUnreadable: "Due date: enter a date like 31/12/2026.",
   callNumberRejection: {
     empty: "The call number is empty. It may stay empty.",
