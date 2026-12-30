@@ -332,24 +332,37 @@ test.describe('W1, W9: einstellen, ändern, entfernen', () => {
 
     const inFormat = (text: string) => text.replaceAll('.', words.separator);
 
+    /** The picker writes its own version of the text into the field shortly after the input; two frames later it is done. */
+    async function pickerHasSynced(page: Page): Promise<void> {
+      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    }
+
+    type OpenDialog = Awaited<ReturnType<typeof openWithDueDate>>;
+
+    /** After leaving the field: the text and the drafted rule stay, saving is refused and leads back to the field. */
+    async function expectUnreadable({ dialog, due, repeat, save }: OpenDialog, unreadable: string): Promise<void> {
+      await expect(repeat).toBeDisabled();
+      await expect(repeat).toContainText(words.daily);
+      await expect(dialog).toContainText(words.needsDate);
+      await expect(dialog).not.toContainText(words.preview);
+      await expect(dialog).not.toContainText(words.lost);
+      await save.click();
+      await expect(due).toBeFocused();
+      await expect(due).toHaveValue(unreadable);
+      await expect(due).toHaveAttribute('aria-invalid', 'true');
+      await expect(due).toHaveAccessibleDescription(new RegExp(words.unreadable.replaceAll('.', '\\.')));
+    }
+
     for (const start of ['set', 'emptied'] as const) {
       for (const key of ['Tab', 'Enter'] as const) {
         test(`${language}: unlesbarer Text statt einer Frist (${start}, ${key}) bleibt stehen und sperrt das Speichern`, async ({ page }) => {
-          const { dialog, due, repeat, save, patches } = await openWithDueDate(page, start);
+          const opened = await openWithDueDate(page, start);
+          const { dialog, due, save, patches } = opened;
           for (const unreadable of ['abc', inFormat('..'), inFormat('31.02.2027'), inFormat('99.99.2026'), '31122026', words.otherFormat]) {
             await due.press('ControlOrMeta+a');
             await paste(page, unreadable);
             await due.press(key);
-            await expect(repeat).toBeDisabled();
-            await expect(repeat).toContainText(words.daily);
-            await expect(dialog).toContainText(words.needsDate);
-            await expect(dialog).not.toContainText(words.preview);
-            await expect(dialog).not.toContainText(words.lost);
-            await save.click();
-            await expect(due).toBeFocused();
-            await expect(due).toHaveValue(unreadable);
-            await expect(due).toHaveAttribute('aria-invalid', 'true');
-            await expect(due).toHaveAccessibleDescription(new RegExp(words.unreadable.replaceAll('.', '\\.')));
+            await expectUnreadable(opened, unreadable);
           }
           expect(patches).toEqual([]);
 
@@ -365,6 +378,40 @@ test.describe('W1, W9: einstellen, ändern, entfernen', () => {
           expect(saved.dueTime).toBe(start === 'set' ? '09:30' : '00:00');
         });
       }
+    }
+
+    for (const key of ['Tab', 'Enter'] as const) {
+      for (const start of ['set', 'emptied'] as const) {
+        test(`${language}: Leerraum zwischen zwei Ziffern (${start}, ${key}) wird nicht zu einem anderen Datum zusammengezogen`, async ({ page }) => {
+          const opened = await openWithDueDate(page, start);
+          const { due, patches } = opened;
+          const splitNumbers = ['1 2.03.2027', '12.0 3.2027', '12.03.20 27', '1\u00a02.03.2027', '1\t2.03.2027', '1  2.03.2027', '1 2', '12 03 2027'];
+          for (const split of splitNumbers.map(inFormat)) {
+            await due.press('ControlOrMeta+a');
+            await paste(page, split);
+            await pickerHasSynced(page);
+            await due.press(key);
+            await expectUnreadable(opened, split);
+          }
+          expect(patches).toEqual([]);
+        });
+      }
+
+      test(`${language}: Leerraum am Rand und neben dem Trennzeichen (${key}) ergibt dasselbe Datum`, async ({ page }) => {
+        const { dialog, due, save } = await openWithDueDate(page, 'set');
+        // The same date several times in a row: the picker then sees no change and leaves the text as it was pasted.
+        for (const spaced of [' 12.03.2027', '12.03.2027 ', '12. 03. 2027', '12 .03 .2027', '\u00a012.\t03.\u00a02027 '].map(inFormat)) {
+          await due.press('ControlOrMeta+a');
+          await paste(page, spaced);
+          await pickerHasSynced(page);
+          await due.press(key);
+          await expect(due).toHaveValue(inFormat('12.03.2027'));
+          await expect(dialog).toContainText(words.preview);
+        }
+        await save.click();
+        await expect(dialog).toBeHidden();
+        expect(await onlyTodo()).toMatchObject({ dueDate: '2027-03-12', dueTime: '09:30', recurrence: DAILY });
+      });
     }
 
     test(`${language}: nach unlesbarem Text zählt bewusstes Leeren als keine Frist`, async ({ page }) => {

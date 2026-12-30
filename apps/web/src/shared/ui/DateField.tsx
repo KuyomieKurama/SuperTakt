@@ -11,12 +11,22 @@ function dateSeparator(): string {
   return new Intl.DateTimeFormat(currentLocale()).formatToParts().find(part => part.type === "literal")?.value ?? ".";
 }
 
+/** `1 2.03.2027`: the picker drops the space and would read a day nobody wrote. Any other whitespace means nothing. */
+function hasSplitNumber(text: string): boolean {
+  return /\d\s+\d/.test(text);
+}
+
+function withoutWhitespace(text: string): string {
+  return text.replace(/\s/g, "");
+}
+
 /**
  * Whether the picker reads this text as the date that stands there, or completes it (`12`, `12.3.`, `12.3.27`).
  * Everything else it would replace by a date nobody chose. Both UI languages write day, month, year.
  */
 function isReadableDate(text: string): boolean {
-  const [day = "", month = "", year = "", ...rest] = text.trim().split(dateSeparator());
+  if (hasSplitNumber(text)) return false;
+  const [day = "", month = "", year = "", ...rest] = withoutWhitespace(text).split(dateSeparator());
   const hasGap = month === "" && year !== "";
   if (rest.length > 0 || hasGap || !/^\d{1,2}$/.test(day) || !/^(\d{1,2})?$/.test(month) || !/^(\d{2}|\d{4})?$/.test(year)) return false;
 
@@ -65,8 +75,13 @@ export function DateField({ label, value, onChange, hint, wide = false, time, on
 
   /** The picker's own handlers, except that text it cannot read never reaches it. */
   const keepingUnreadable = (props: InputHTMLAttributes<HTMLInputElement>, report: () => void): InputHTMLAttributes<HTMLInputElement> => {
-    const keep = (typed: string): boolean => {
-      if (typed.trim() === "" || isReadableDate(typed)) return false;
+    const keep = (field: HTMLInputElement): boolean => {
+      const typed = field.value;
+      if (typed.trim() === "" || isReadableDate(typed)) {
+        // The picker reads the field next. It leaves whitespace there when the date is the same as before.
+        field.value = withoutWhitespace(typed);
+        return false;
+      }
       unreadableText.current = typed;
       report();
       return true;
@@ -77,15 +92,15 @@ export function DateField({ label, value, onChange, hint, wide = false, time, on
         const typed = event.currentTarget.value;
         unreadableText.current = null;
         onInputText?.(typed);
-        // The picker drops foreign characters: from `abc` nothing would be left, and it would empty the date.
+        // The picker drops foreign characters and whitespace: from `abc` nothing would be left, and it would empty the date.
         const hasForeignCharacter = [...typed].some(character => !/[\d\s]/.test(character) && character !== dateSeparator());
-        if (!hasForeignCharacter) props.onInput?.(event);
+        if (!hasForeignCharacter && !hasSplitNumber(typed)) props.onInput?.(event);
       },
       onBlur: event => {
-        if (!keep(event.currentTarget.value)) props.onBlur?.(event);
+        if (!keep(event.currentTarget)) props.onBlur?.(event);
       },
       onKeyDown: event => {
-        if (event.key === "Enter" && !event.nativeEvent.isComposing && keep(event.currentTarget.value)) event.preventDefault();
+        if (event.key === "Enter" && !event.nativeEvent.isComposing && keep(event.currentTarget)) event.preventDefault();
         else props.onKeyDown?.(event);
       },
     };
