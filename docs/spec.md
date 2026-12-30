@@ -63,6 +63,17 @@ unverändert. Nimmt der Benutzer das Erledigen zurück, verschwindet das neue To
 geändert wurde. Ohne Frist gibt es keine Wiederholung. Wiederholungen sind Teil des Datenarchivs und
 gelangen weder in den Export an das Abrechnungstool noch an das Outlook-Add-in.
 
+**Nachtrag — A-2.8, Oberfläche (2026-12-30, REQ-074).** Die Wiederholung wird im gemeinsamen Dialog zum
+Anlegen und Bearbeiten direkt unter der Frist gewählt: keine, täglich, werktags, wöchentlich, monatlich,
+jährlich oder eine eigene Regel mit Abstand und Wochentagen. Eine Vorschau nennt die nächste Frist. Liste,
+Kanban-Karte und Details zeigen neben dem Datum ein Umlaufsymbol; die Details nennen die Regel in Worten.
+Nach dem Erledigen nennt die Rückmeldung die nächste Frist und bietet „Rückgängig“ und „Zum neuen Todo“ an.
+Einen dauerhaften Verweis vom alten auf das neue Todo gibt es nicht.
+
+**Nachtrag — A-19.5 (2026-12-30, REQ-075).** Die drei Zustände der Frist gelten für offene Todos. An einem
+erledigten Todo steht nur das Datum, ohne Zustandswort, Warnfarbe und Warnsymbol. Wird das Erledigen
+aufgehoben, gilt wieder der Zustand nach dem heutigen Tag.
+
 ---
 
 ## 3. Todo-Pools
