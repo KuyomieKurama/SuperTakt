@@ -217,14 +217,20 @@ Checkliste ohne Häkchen. Zeiten, Anhänge, E-Mails und Call-Nummer bleiben beim
 Meldung nennt die neue Frist, und „Zum neuen Todo" öffnet es.
 
 **Rückgängig machen:** Nehmen Sie das Erledigen zurück, verschwindet das neue Todo wieder, solange
-daran nichts geändert wurde, und das alte wiederholt sich weiter. Wurde das neue Todo schon
-geändert, bleibt es bestehen und trägt die Wiederholung weiter; Takt sagt das in der Meldung.
-Starten Sie dagegen auf dem erledigten Todo den Timer oder buchen Zeit darauf, bleibt das neue Todo
-unberührt.
+daran nichts geändert wurde und das alte noch eine Frist hat. Die Wiederholung gilt dann wieder für
+das alte. Sonst bleibt das neue Todo bestehen, so wie es gerade ist, und Takt sagt das in der Meldung.
+Speichern ohne Änderung zählt nicht als Änderung; eine Änderung, die Sie selbst wieder zurückdrehen,
+zählt dagegen schon.
+
+Starten Sie auf dem erledigten Todo den Timer, ist es wieder offen. Eine von Hand nachgetragene
+Buchung lässt es erledigt. In beiden Fällen bleibt das neue Todo unberührt.
 
 In der Todo-Liste und auf der Kanban-Karte steht neben der Frist ein Umlaufsymbol, in den Details
 die Regel in Worten. Ändern oder entfernen lässt sie sich über „Bearbeiten". Wer die Frist leert,
-entfernt beim Speichern auch die Wiederholung. Wird ein offenes Todo gelöscht, endet seine Reihe.
+entfernt beim Speichern auch die Wiederholung.
+
+Löschen Sie das Todo, das die Wiederholung trägt, endet die Reihe. Löschen Sie nur ein erledigtes,
+dessen Wiederholung schon auf das nächste übergegangen ist, läuft sie weiter.
 
 ### Anhänge an ein Todo hängen
 
