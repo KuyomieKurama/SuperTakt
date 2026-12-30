@@ -52,15 +52,28 @@ describe('completion and undo (W2, W4–W6)', () => {
 
   it('copies agreed fields, not time data or checkmarks, and retains the old todo (W3, W4, F8)', async () => {
     const tag = (await call(service, 'POST', '/tags', { name: 'Kunde' })).data.id;
-    const id = await create({ title: 'Bericht', tagIds: [tag], dueTime: '09:30', estimateMinutes: 45, note: 'Intern', noExport: true, noEvidence: true });
+    const priorityId = (await call(service, 'POST', '/priorities', { name: 'Dringend', weight: 5 })).data.id;
+    expect(priorityId).toEqual(expect.any(String));
+    const id = await create({ title: 'Bericht', callNumber: 'CALL-4711', priorityId, tagIds: [tag], dueTime: '09:30', estimateMinutes: 45, note: 'Intern', noExport: true, noEvidence: true });
     const items = (await call(service, 'POST', `/todos/${id}/checklist`, { texts: ['A', 'B'] })).data.items;
     await call(service, 'PATCH', `/todos/${id}/checklist/${items[0].id}`, { done: true });
     await call(service, 'POST', '/time-entries', { todoId: id, startedAt: '2026-03-09T08:00:00Z', endedAt: '2026-03-09T08:30:00Z', note: 'Leistung' });
+    const checklistOf = async (todoId: string) =>
+      (await call(service, 'GET', `/todos/${todoId}/checklist`)).data.items.map(({ text, done: isDone }: any) => ({ text, isDone }));
+    const bookingsOf = async (todoId: string) => (await call(service, 'GET', `/time-entries?todoId=${todoId}&includeNoExport=true`)).data.items;
+    const bookings = await bookingsOf(id);
+    expect(bookings).toHaveLength(1);
+
     const next = (await done(id)).data.nextTodo.id;
+    expect(await checklistOf(id)).toEqual([{ text: 'A', isDone: true }, { text: 'B', isDone: false }]);
+    expect(await bookingsOf(id)).toEqual(bookings);
+    expect((await detail(id)).todo).toMatchObject({ callNumber: 'CALL-4711', priorityId });
+    expect(await checklistOf(next)).toEqual([{ text: 'A', isDone: false }, { text: 'B', isDone: false }]);
+    expect(await bookingsOf(next)).toEqual([]);
+    expect((await detail(next)).todo).toMatchObject({ callNumber: null, priorityId });
     expect((await detail(next)).todo).toMatchObject({ title: 'Bericht', tagIds: [tag], dueTime: '09:30', estimateMinutes: 45, noExport: true, noEvidence: true, completedAt: null });
     expect((await detail(next)).totalSeconds).toBe(0);
     expect((await call(service, 'GET', `/todos/${next}/note`)).data.text).toBe('Intern');
-    expect((await call(service, 'GET', `/todos/${next}/checklist`)).data.items.map((item: any) => item.done)).toEqual([false, false]);
     expect((await detail(id)).todo.completedAt).not.toBeNull();
     expect((await detail(id)).totalSeconds).toBe(1800);
   });
