@@ -32,6 +32,14 @@ export interface Todo {
   readonly dueDate: string | null;
   readonly noExport: boolean;
   readonly noEvidence: boolean;
+  /** Die Wiederholung (A-2.8); nur Liste, Pool und Board tragen sie am Todo. */
+  readonly recurrence?: (RecurrenceInput & { readonly anchorDay: number }) | null;
+}
+
+export interface RecurrenceInput {
+  readonly interval: number;
+  readonly unit: 'day' | 'week' | 'month' | 'year';
+  readonly weekdays: readonly number[];
 }
 
 export interface TimeEntry {
@@ -52,6 +60,7 @@ export async function createTodo(input: {
   statusId?: string | null;
   /** Die Frist beim Anlegen (A-19.1, A-19.3). Fehlt sie, entsteht das Todo ohne Frist. */
   dueDate?: string | null;
+  recurrence?: RecurrenceInput | null;
   noExport?: boolean;
   noEvidence?: boolean;
 }): Promise<Todo> {
@@ -66,9 +75,21 @@ export async function createTodo(input: {
       dueDate: input.dueDate ?? null,
       noExport: input.noExport ?? false,
       noEvidence: input.noEvidence ?? false,
+      ...(input.recurrence === undefined ? {} : { recurrence: input.recurrence }),
     }),
   });
   return result.todo;
+}
+
+/** Alle Todos mit diesem Titel, erledigte eingeschlossen: So viele Glieder hat eine Reihe wirklich. */
+export async function listSeries(title: string): Promise<readonly Todo[]> {
+  const query = new URLSearchParams({ search: title, includeCompleted: 'true', limit: '50' });
+  return (await call<{ readonly items: readonly Todo[] }>(`/todos?${query.toString()}`)).items;
+}
+
+/** Ändert den Vermerk an der Oberfläche vorbei, wie es ein zweites Fenster täte. */
+export async function updateTodoNote(id: string, note: string): Promise<void> {
+  await call(`/todos/${id}`, { method: 'PATCH', body: JSON.stringify({ note }) });
 }
 
 /** null entfernt das Fälligkeitsdatum. */

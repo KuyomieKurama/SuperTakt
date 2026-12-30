@@ -7,7 +7,7 @@ import { useDropNames } from "../../app/useDropNames";
 import { quotedName } from "../../lib/foreign";
 import { describeDropChanges } from "../../lib/dropAction";
 import { movementSentence, stillInSentence, withMovement } from "../../lib/movement";
-import { dropTodo, undoTodoDrop } from "../todos/api";
+import { dropTodo, undoTodoDrop, type TodoDropResult } from "../todos/api";
 import { withNextTodo } from "../todos/nextTodo";
 import { undoFailedTitle } from "../todos/undoDone";
 import { todoTexts } from "../todos/texts";
@@ -58,8 +58,13 @@ export function useCardDrop() {
    */
   const commit = useCallback(
     async (todo: Todo, column: Pool): Promise<void> => {
-      const result = await dropTodo(todo.id, column.id);
-      bump();
+      let result: TodoDropResult;
+      try {
+        result = await dropTodo(todo.id, column.id);
+      } finally {
+        // Also after a failure: the answer may be lost although the service has saved.
+        bump();
+      }
       const text = boardTexts();
       if (!result.changed) {
         toasts.show({
@@ -91,8 +96,6 @@ export function useCardDrop() {
   const drag = useCallback(
     (todo: Todo, column: Pool) => {
       void commit(todo, column).catch((cause: unknown) => {
-        // The answer may be lost after the service has saved: show the stored state.
-        bump();
         const text = boardTexts();
         const refused = errorCode(cause) === "conflict" || errorCode(cause) === "validation_error";
         toasts.show({
@@ -104,7 +107,7 @@ export function useCardDrop() {
         });
       });
     },
-    [bump, commit, toasts],
+    [commit, toasts],
   );
 
   /** Loslassen auf einer Spalte ohne Ablage-Aktion: nichts ändert sich, die Meldung sagt warum. */
