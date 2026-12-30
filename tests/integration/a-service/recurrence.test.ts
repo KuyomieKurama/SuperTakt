@@ -1,6 +1,7 @@
 /** REQ-074: recurring todos through the local service, including persistence and every completion route. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { exportDataArchive } from '../../../apps/local-api/src/features/data-transfer/data-transfer.ts';
 import { issueToken } from '../support/addin.ts';
 import { ADDIN_PANE_ORIGIN, browserFetch } from '../support/browser.ts';
 import { call } from '../support/http.ts';
@@ -230,6 +231,19 @@ describe('completion and undo (W2, W4–W6)', () => {
       const savedAt = await saveNoteAndTagsAgain(id);
       expect(noteTimes(id)).toEqual([savedAt]);
       expect(tagTimes(id)).toEqual([savedAt]);
+    });
+
+    it('the whole dialog, with a rule imported in another JSON notation', async () => {
+      const { parent, successor, rule } = await nextOfFullParent();
+      const archive = structuredClone(await exportDataArchive(service.composition.context!)) as any;
+      expect(archive.data.tables.todo_recurrence).toMatchObject([{ todo_id: successor, weekdays: '[2,4]' }]);
+      archive.data.tables.todo_recurrence[0].weekdays = '[2, 4.0]';
+      expect((await call(service, 'POST', '/data-transfer/archive', { archive })).status).toBe(200);
+      expect(service.rows('SELECT weekdays FROM todo_recurrence')).toEqual([{ weekdays: '[2, 4.0]' }]);
+
+      expect((await identicalSaves['the whole dialog']!(successor)).status).toBe(200);
+      expect((await reopen(parent)).data).toMatchObject({ nextTodoOutcome: 'removed', nextTodo: null });
+      expect((await detail(parent)).recurrence).toEqual(rule);
     });
 
     it('keeps the timestamps of a next todo, so undo still removes it (W6)', async () => {

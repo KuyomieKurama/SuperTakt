@@ -14,6 +14,16 @@ function toRecurrence(row: SqlRow): Recurrence {
   };
 }
 
+function isSameRecurrence(a: Recurrence, b: Recurrence): boolean {
+  return (
+    a.interval === b.interval &&
+    a.unit === b.unit &&
+    a.anchorDay === b.anchorDay &&
+    a.weekdays.length === b.weekdays.length &&
+    a.weekdays.every((weekday, index) => weekday === b.weekdays[index])
+  );
+}
+
 /** Whether completing another todo created this one. Only then is saving identical values skipped (F7). */
 export function isNextTodo(conn: SqlConnection, todoId: TodoId): boolean {
   return conn.prepare('SELECT 1 AS one FROM todo_successor WHERE successor_id = ?').get(todoId) !== undefined;
@@ -37,16 +47,17 @@ export function createRecurrencePort(conn: SqlConnection): RecurrencePort {
       return result;
     },
 
-    // Identical values are not written: the triggers would count them as a change of a next todo (F7).
+    // An identical rule is not written: the triggers would count it as a change of a next todo (F7).
+    // Compared after parsing, because an imported archive may carry the weekdays in another JSON notation.
     async write(todoId, recurrence) {
+      const stored = await this.load(todoId);
+      if (stored !== null && isSameRecurrence(stored, recurrence)) return;
       conn
         .prepare(
           `INSERT INTO todo_recurrence (todo_id, repeat_interval, unit, weekdays, anchor_day) VALUES (?, ?, ?, ?, ?)
              ON CONFLICT (todo_id) DO UPDATE SET
                repeat_interval = excluded.repeat_interval, unit = excluded.unit,
-               weekdays = excluded.weekdays, anchor_day = excluded.anchor_day
-             WHERE repeat_interval <> excluded.repeat_interval OR unit <> excluded.unit
-                OR weekdays <> excluded.weekdays OR anchor_day <> excluded.anchor_day`,
+               weekdays = excluded.weekdays, anchor_day = excluded.anchor_day`,
         )
         .run(todoId, recurrence.interval, recurrence.unit, JSON.stringify(recurrence.weekdays), recurrence.anchorDay);
     },
