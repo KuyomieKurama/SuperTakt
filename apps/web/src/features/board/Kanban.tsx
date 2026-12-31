@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { ChecklistProgress as Progress } from "@takt/domain";
-import type { CalendarDay, ForeignText, PriorityColor } from "../../api/types";
+import type { CalendarDay, ForeignText, PriorityColor, Todo } from "../../api/types";
 import { cx } from "../../lib/cx";
 import { doneFlagState, labels } from "../../lib/labels";
 import { boardTexts } from "./texts";
@@ -148,6 +148,7 @@ export interface KanbanCardData {
    * dem Board nicht sieht, wird auf dem Board nicht eingehalten.
    */
   readonly dueDate: CalendarDay | null;
+  readonly recurrence?: Todo["recurrence"];
   /** Gesetzt, wenn diese Karte in mehr als einer Spalte steht. */
   readonly appearance?: KanbanAppearance;
 }
@@ -306,7 +307,13 @@ export function KanbanCard({
           {/*
             Die Frist darf fehlen: Ein Todo ohne Frist hat keinen dieser Zustände (A-19.5).
           */}
-          <DeadlineFlag dueDate={card.dueDate} today={today} className="kcard__deadline" />
+          <DeadlineFlag
+            dueDate={card.dueDate}
+            today={today}
+            done={card.done}
+            recurrence={card.recurrence}
+            className="kcard__deadline"
+          />
           {/* Der Status, sichtbar und nicht anklickbar: geändert wird er in S-02 und S-03. Er steht nur
               dort, wo die Spalte ihn nicht schon nennt (REQ-045, F1). */}
           {showStatus ? (

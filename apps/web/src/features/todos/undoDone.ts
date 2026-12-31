@@ -6,6 +6,7 @@ import type { ForeignText, Id } from "../../api/types";
 import { doneMovementSentence, withMovement } from "../../lib/movement";
 import type { ToastAction, ToastApi } from "../../app/ToastContext";
 import { quotedName } from "../../lib/foreign";
+import { originOfNextTodo, withNextTodo } from "./nextTodo";
 import { todoTexts } from "./texts";
 
 /**
@@ -72,18 +73,25 @@ export function undoDoneAction(
       void clearTodoDone(todoId)
         .then((undone) => {
           afterwards();
-          toasts.show({
+          const origin = originOfNextTodo(undone);
+          const text = todoTexts();
+          const unchanged = origin === undefined ? text.undoneBody : text.originKeepsTagsAndStatus[origin];
+          toasts.show(withNextTodo(todoId, {
             tone: "info",
-            title: todoTexts().openAgain(quotedName(todoTitle)),
+            title: text.openAgain(quotedName(todoTitle)),
             /*
               `cleared: true` — das Kennzeichen wird **aufgehoben**, also der
               Anlaß `'reopen'` („wieder"). Welcher Anlaß zu welcher Handlung
               gehört, entscheidet `lib/movement.ts` und nicht die Aufrufstelle.
             */
-            body: withMovement(todoTexts().undoneBody, doneMovementSentence(undone.poolMovement, true)),
-          });
+            body: withMovement(unchanged, doneMovementSentence(undone.poolMovement, true, origin)),
+          }, undone));
         })
-        .catch((cause: unknown) => toasts.failure(undoFailedTitle(), errorMessage(cause), isServiceError(cause)));
+        .catch((cause: unknown) => {
+          // The answer may be lost after the service has saved: show the stored state.
+          afterwards();
+          toasts.failure(undoFailedTitle(), errorMessage(cause), isServiceError(cause));
+        });
     },
   };
 }

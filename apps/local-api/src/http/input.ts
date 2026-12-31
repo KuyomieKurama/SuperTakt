@@ -14,6 +14,10 @@ import {
   MAX_ATTACHMENT_TITLE_CHARACTERS,
   MAX_CHECKLIST_TEXT_CHARACTERS,
   MAX_NAME_LENGTH,
+  MAX_RECURRENCE_INTERVAL,
+  RECURRENCE_MESSAGE,
+  RECURRENCE_UNITS,
+  isRecurrenceRule,
   MAX_TITLE_CHARACTERS,
   isExactTimestamp,
   type TaktFieldError,
@@ -216,6 +220,15 @@ export const checklistTextSchema = z
     if (!checked.ok) ctx.addIssue({ code: 'custom', message: CHECKLIST_TEXT_MESSAGES[checked.reason] });
   })
   .meta({ minLength: 1, maxLength: MAX_CHECKLIST_TEXT_CHARACTERS });
+/** The repetition of a todo (A-2.8). Whether it fits the due date is decided in the use case. */
+export const recurrenceSchema = z
+  .object({
+    interval: z.number().int().min(1).max(MAX_RECURRENCE_INTERVAL),
+    unit: z.enum(RECURRENCE_UNITS),
+    weekdays: z.array(z.number().int().min(1).max(7)).max(7).default([]),
+  })
+  .strict()
+  .refine(isRecurrenceRule, { message: RECURRENCE_MESSAGE });
 /** Leistung und Vermerk. 1 MB Rumpfgrenze steht davor (B-1.7). */
 export const textSchema = z.string().max(20_000);
 

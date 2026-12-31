@@ -60,6 +60,10 @@ const de = {
   doneTitle: (title: string) => `${title} ist erledigt.`,
   doneStaysVisible: (unchanged: string) => `Erledigte Karten sind eingeblendet, sie bleibt also sichtbar. ${unchanged}`,
   doneDisappears: (unchanged: string) => `Sie verschwindet vom Board, bis erledigte Karten eingeblendet werden. ${unchanged}`,
+  completedStaysVisible:
+    "Das erledigte Todo behält Tags und Status und bleibt sichtbar, weil erledigte Karten eingeblendet sind.",
+  completedDisappears:
+    "Das erledigte Todo behält Tags und Status und verschwindet vom Board, bis erledigte Karten eingeblendet werden.",
   doneFailed: "Das Kennzeichen ließ sich nicht ändern",
   undo: "Rückgängig",
   placementFailed: "Der Anzeigeort ließ sich nicht ändern",
@@ -168,6 +172,10 @@ const de = {
   editDropAction: "Ablage-Aktion einstellen",
   movedTitle: (title: string, column: string) => `${title} nach ${column} verschoben.`,
   movedChanged: (list: string) => `Geändert: ${list}.`,
+  movedChangedOrigin: {
+    completed: (list: string) => `Geändert am erledigten Todo: ${list}.`,
+    reopened: (list: string) => `Geändert am wieder geöffneten Todo: ${list}.`,
+  },
   movedNothingTitle: "Nichts geändert",
   movedNothingBody: (title: string, column: string) => `${title} entspricht der Ablage-Aktion von ${column} bereits.`,
   movedUndoneTitle: (title: string) => `${title} ist zurückgesetzt.`,
@@ -238,6 +246,9 @@ const en: typeof de = {
   doneTitle: (title: string) => `${title} is done.`,
   doneStaysVisible: (unchanged: string) => `Done cards are shown, so it stays visible. ${unchanged}`,
   doneDisappears: (unchanged: string) => `It disappears from the board until done cards are shown. ${unchanged}`,
+  completedStaysVisible: "The completed todo keeps its tags and status and stays visible because done cards are shown.",
+  completedDisappears:
+    "The completed todo keeps its tags and status and disappears from the board until done cards are shown.",
   doneFailed: "The done flag could not be changed",
   undo: "Undo",
   placementFailed: "The placement could not be changed",
@@ -340,6 +351,10 @@ const en: typeof de = {
   editDropAction: "Set drop action",
   movedTitle: (title: string, column: string) => `${title} moved to ${column}.`,
   movedChanged: (list: string) => `Changed: ${list}.`,
+  movedChangedOrigin: {
+    completed: (list: string) => `Changed on the completed todo: ${list}.`,
+    reopened: (list: string) => `Changed on the reopened todo: ${list}.`,
+  },
   movedNothingTitle: "Nothing changed",
   movedNothingBody: (title: string, column: string) => `${title} already matches the drop action of ${column}.`,
   movedUndoneTitle: (title: string) => `${title} has been restored.`,

@@ -119,6 +119,22 @@ ist" stand als Abschrift in beiden und war seit E-055 falsch: Eine Kanban-Spalte
 und entscheidet auch über „Erledigt" und über den Exportstatus, und beides ändert ein Timerstart.
 Ein Text, den zwei Flächen gleich sagen müssen, hat genau eine Quelle (E-058).
 
+### Wiederkehrende Todos (REQ-074, A-2.8)
+
+Die Kalenderrechnung liegt rein in `packages/domain/src/recurrence.ts`: Sie nimmt Kalenderdaten
+und eine Regel, nie Uhrzeit oder Millisekunden. Der Dienst liefert `today(context)` als Stichtag.
+Damit können Dienst und Oberfläche für dieselbe Regel dieselbe nächste Frist zeigen, ohne zwei
+Berechnungen zu pflegen.
+
+Die Speicherung hält Regel und Nachfolger getrennt von `Todo`. Das Add-in, Export und Fremdimport
+sehen deshalb weiterhin nur das normale Todo. Liste, Pool und Board laden Regeln gesammelt über
+`RecurrencePort.loadMany`; es gibt keine Abfrage pro Karte. Beim Erledigen schreiben
+`markTodoDone` und die Ablage-Aktion das alte Kennzeichen und das neue Todo in derselben
+Transaktion. Beim Zurücknehmen entfernt die Gegenrichtung das neue Todo nur, wenn dessen
+Checksumme und alle Nutzungsnachweise noch dem Entstehungszustand entsprechen; andernfalls bleibt
+die Reihe beim neuen Todo. Timerstart und Buchung am alten Todo berühren die neue Reihe nicht.
+
+
 Die Rechnung dazu — welche Pools ein Todo betritt und verlässt — ist **keine** Domänenfunktion,
 sondern ein Anwendungsfall (`apps/local-api/src/pool-movement.ts`): Sie braucht die
 aufgelösten Regeln und damit den Port. Die Entscheidung selbst fällt trotzdem in `matchesPool`;

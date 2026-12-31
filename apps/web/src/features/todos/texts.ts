@@ -5,6 +5,16 @@ import { pickTexts } from "../../lib/language";
 const de = {
   // undoDone
   undoneBody: "Tags und Status ändern sich dadurch nicht.",
+  // With a next todo (A-2.8) the message names the original todo.
+  originKeepsStatus: {
+    completed: "Das erledigte Todo behält seinen Status.",
+    reopened: "Das wieder geöffnete Todo behält seinen Status.",
+  },
+  originKeepsTagsAndStatus: {
+    completed: "Das erledigte Todo behält Tags und Status.",
+    reopened: "Das wieder geöffnete Todo behält Tags und Status.",
+  },
+  completedHiddenFromList: "Das erledigte Todo ist aus dieser Liste ausgeblendet und behält seinen Status.",
   undoFailed: "Das Zurücknehmen hat nicht geklappt",
   undo: "Rückgängig",
   openAgain: (title: string) => `${title} ist wieder offen.`,
@@ -118,6 +128,9 @@ const de = {
   deadlineCardLead: "Ein Kalendertag mit optionaler Uhrzeit; sie steht in keinem Export.",
   setDeadline: "Frist setzen",
   changeDeadline: "Frist ändern",
+  changeDeadlineAndRepeat: "Frist und Wiederholung ändern",
+  repeatLinePrefix: "Wiederholung: ",
+  repeatCreatesNext: "Beim Erledigen legt SuperTakt das nächste Todo an.",
   noDeadline: "Keine Frist gesetzt. Dieses Todo ist deshalb weder überfällig noch heute fällig — es hat schlicht keinen dieser Zustände.",
   deadlineTime: (time: string) => `${time} Uhr · Ortszeit`,
   noExport: "Ohne Abrechnung",
@@ -161,6 +174,39 @@ const de = {
   noteNotSaved: "Der Vermerk wurde nicht gespeichert",
   tag: "Tag",
   tagPlural: "Tags",
+  // Next todo of a repetition (A-2.8)
+  nextTodoCreated: (dueDate: string | null) =>
+    dueDate === null ? "Nächstes Todo angelegt." : `Nächstes Todo angelegt. Frist: ${dueDate}.`,
+  nextTodoRemoved: "Das neue Todo wurde entfernt. Die Wiederholung gilt wieder für das ursprüngliche Todo.",
+  nextTodoKept: (dueDate: string | null) =>
+    dueDate === null ? "Das neue Todo bleibt bestehen." : `Das neue Todo bleibt bestehen. Frist: ${dueDate}.`,
+  openNextTodo: "Zum neuen Todo",
+  // RecurrenceField
+  repeat: "Wiederholung",
+  repeatNone: "Keine Wiederholung",
+  repeatWorkdaysHint: "Montag bis Freitag, auch an Feiertagen",
+  repeatCustom: "Eigene Regel …",
+  repeatCustomGroup: "Eigene Regel",
+  repeatNeedsDeadline: "Eine Wiederholung braucht eine Frist.",
+  repeatLostWithoutDeadline: "Ohne Frist wird die Wiederholung beim Speichern entfernt.",
+  repeatInterval: "Abstand",
+  repeatIntervalError: "Abstand: eine ganze Zahl von 1 bis 99.",
+  repeatUnit: "Einheit",
+  repeatUnits: { day: "Tage", week: "Wochen", month: "Monate", year: "Jahre" },
+  repeatWeekdays: "Wochentage",
+  repeatWeekdaysError: "Wochentage: mindestens einen Tag wählen.",
+  repeatWeekHint: "Die Woche mit der Frist zählt als erste Woche. Wochen beginnen montags.",
+  repeatFirstStays: "Die gewählte Frist bleibt der erste Termin.",
+  repeatShortPeriod: {
+    month: "In kürzeren Monaten am letzten Tag",
+    year: "In Jahren ohne 29. Februar am 28. Februar",
+  },
+  repeatPreview: (dueDate: string) => `Bei Erledigung heute: nächste Frist ${dueDate}.`,
+  repeatNoFurther: "Keine weitere Frist bis Ende 2999.",
+  repeatRemoved: "Wiederholung entfernt.",
+  repeatContinuesLater:
+    "Diese Reihe läuft schon in einem späteren Todo weiter. Ändern Sie die Wiederholung dort und wählen Sie hier „Keine Wiederholung“.",
+  moreFields: "Weitere Felder",
   // TodoFormDialog
   titleMissing: "Ohne Titel lässt sich ein Todo nicht wiederfinden.",
   todoCreated: "Todo angelegt.",
@@ -184,7 +230,8 @@ const de = {
   deadlineHintDefaultTime: "Ohne eigene Uhrzeit gilt 00:00.",
   // E-121 point 9: the domain returns the code, the UI says the sentence.
   dueDateInvalid: (minYear: number, maxYear: number) =>
-    `Eine Frist ist ein Tag der Form JJJJ-MM-TT zwischen ${String(minYear)} und ${String(maxYear)}. Eine Uhrzeit gehört nicht dazu.`,
+    `Frist: Wählen Sie ein Datum zwischen ${String(minYear)} und ${String(maxYear)}.`,
+  dueDateUnreadable: "Frist: Geben Sie ein Datum wie 31.12.2026 ein.",
   callNumberRejection: {
     empty: "Die Call-Nummer ist leer. Sie darf leer bleiben.",
     too_short: (min: number) => `Eine Call-Nummer braucht mindestens ${String(min)} Zeichen.`,
@@ -366,6 +413,15 @@ const de = {
 
 const en: typeof de = {
   undoneBody: "Tags and status do not change.",
+  originKeepsStatus: {
+    completed: "The completed todo keeps its status.",
+    reopened: "The reopened todo keeps its status.",
+  },
+  originKeepsTagsAndStatus: {
+    completed: "The completed todo keeps its tags and status.",
+    reopened: "The reopened todo keeps its tags and status.",
+  },
+  completedHiddenFromList: "The completed todo is hidden from this list and keeps its status.",
   undoFailed: "Undoing did not work",
   undo: "Undo",
   openAgain: (title: string) => `${title} is open again.`,
@@ -470,6 +526,9 @@ const en: typeof de = {
   deadlineCardLead: "A calendar day with optional time; it is in no export.",
   setDeadline: "Set due date",
   changeDeadline: "Change due date",
+  changeDeadlineAndRepeat: "Change due date and repeat",
+  repeatLinePrefix: "Repeat: ",
+  repeatCreatesNext: "Completing this todo creates the next one.",
   noDeadline: "No due date set. So this todo is neither overdue nor due today — it simply has none of these states.",
   deadlineTime: (time: string) => `${time} · local time`,
   noExport: "No billing",
@@ -510,6 +569,37 @@ const en: typeof de = {
   noteNotSaved: "The internal note was not saved",
   tag: "tag",
   tagPlural: "tags",
+  nextTodoCreated: (dueDate: string | null) =>
+    dueDate === null ? "Next todo created." : `Next todo created. Due date: ${dueDate}.`,
+  nextTodoRemoved: "The new todo was removed. The original todo now repeats again.",
+  nextTodoKept: (dueDate: string | null) =>
+    dueDate === null ? "The new todo was kept." : `The new todo was kept. Due date: ${dueDate}.`,
+  openNextTodo: "Open new todo",
+  repeat: "Repeat",
+  repeatNone: "No repeat",
+  repeatWorkdaysHint: "Monday to Friday, including public holidays",
+  repeatCustom: "Custom rule …",
+  repeatCustomGroup: "Custom rule",
+  repeatNeedsDeadline: "A repeat needs a due date.",
+  repeatLostWithoutDeadline: "Saving without a due date removes the repeat.",
+  repeatInterval: "Interval",
+  repeatIntervalError: "Interval: enter a whole number from 1 to 99.",
+  repeatUnit: "Unit",
+  repeatUnits: { day: "days", week: "weeks", month: "months", year: "years" },
+  repeatWeekdays: "Days of the week",
+  repeatWeekdaysError: "Choose at least one day of the week.",
+  repeatWeekHint: "The week containing the due date counts as week one. Weeks start on Monday.",
+  repeatFirstStays: "The selected due date stays first.",
+  repeatShortPeriod: {
+    month: "On the last day in shorter months",
+    year: "In years without 29 February on 28 February",
+  },
+  repeatPreview: (dueDate: string) => `If completed today, next due date: ${dueDate}.`,
+  repeatNoFurther: "No further due date through 2999.",
+  repeatRemoved: "Repeat removed.",
+  repeatContinuesLater:
+    "This series already continues in a later todo. Change the repeat there and choose “No repeat” here.",
+  moreFields: "More fields",
   titleMissing: "Without a title a todo cannot be found again.",
   todoCreated: "Todo created.",
   isSaved: (title: string) => `${title} is saved.`,
@@ -528,7 +618,8 @@ const en: typeof de = {
     "A calendar day, the time is optional. The due date is only overdue from the following day. Leave empty for no due date. It changes nothing about pools, columns, bookings or export.",
   deadlineHintDefaultTime: "Without a time of your own, 00:00 applies.",
   dueDateInvalid: (minYear: number, maxYear: number) =>
-    `A due date is a day of the form YYYY-MM-DD between ${String(minYear)} and ${String(maxYear)}. A time is not part of it.`,
+    `Due date: choose a date between ${String(minYear)} and ${String(maxYear)}.`,
+  dueDateUnreadable: "Due date: enter a date like 31/12/2026.",
   callNumberRejection: {
     empty: "The call number is empty. It may stay empty.",
     too_short: (min: number) => `A call number needs at least ${String(min)} characters.`,

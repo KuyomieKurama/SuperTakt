@@ -5778,7 +5778,7 @@ components:
 
     DataArchiveTables:
       type: object
-      required: [todo_status, tag_folder, tag, todo, todo_note, todo_tag, time_entry, timer_heartbeat, timer_idle, todo_attachment_kind, todo_attachment, todo_checklist_item, pool, pool_rule, default_tag, export_template, export_run, export_run_group, export_run_entry, export_audit, app_setting]
+      required: [todo_status, tag_folder, tag, todo, todo_note, todo_tag, time_entry, timer_heartbeat, timer_idle, todo_attachment_kind, todo_attachment, todo_checklist_item, todo_recurrence, todo_successor, pool, pool_rule, default_tag, export_template, export_run, export_run_group, export_run_entry, export_audit, app_setting]
       properties:
         todo_status: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
         todo_priority: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
@@ -5795,6 +5795,8 @@ components:
         todo_attachment_kind: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
         todo_attachment: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
         todo_checklist_item: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
+        todo_recurrence: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
+        todo_successor: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
         pool: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
         pool_rule: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
         default_tag: { type: array, items: { $ref: '#/components/schemas/ArchiveRow' } }
@@ -5890,15 +5892,17 @@ components:
         format: { type: string, const: de.supertakt.data-archive }
         schemaVersion:
           type: integer
-          const: 19
+          const: 20
           description: |
             Version 16 (REQ-041, A-6.10) allows `todo_id: null` in `time_entry`
-            and `timer_idle` (time without a todo); versions 1 to 19 are read.
+            and `timer_idle` (time without a todo); versions 1 to 20 are read.
             Version 17 (REQ-062, A-27.16) adds `collapsed_column_ids` to `app_setting`.
             Version 18 (REQ-069, A-27.18) adds `kanban_column_width` to `app_setting`
             (older archives use `normal`).
             Version 19 (REQ-071, A-2.7) adds the table `todo_checklist_item`
             (todos of older archives have no checklist).
+            Version 20 (REQ-074, A-2.8) adds `todo_recurrence` and `todo_successor`
+            (todos of older archives do not repeat).
             Always written as the current version; the lines below describe
             the versions up to 12. Version 6 is
             the first with `data.files`; version 11 adds `version_check_enabled`
@@ -6256,8 +6260,10 @@ components:
           description: Opaque Referenz auf den serverseitig gespeicherten Snapshot dieser Ablage.
     TodoDropResult:
       type: object
-      required: [todo, undoToken, changed, changes, poolMovement]
+      required: [todo, undoToken, changed, changes, poolMovement, nextTodo, nextTodoOutcome]
       properties:
+        nextTodo: { $ref: '#/components/schemas/NextTodoOrNull' }
+        nextTodoOutcome: { $ref: '#/components/schemas/NextTodoOutcome' }
         todo: { $ref: '#/components/schemas/Todo' }
         undoToken:
           oneOf: [{ type: string }, { type: 'null' }]
@@ -6436,10 +6442,18 @@ components:
             Geprüft wird auf einen **existierenden** Tag: `2026-02-30` besteht
             die Form und ist keiner und wird mit `422` abgewiesen. Das Jahr
             liegt zwischen 1970 und 2999.
+        recurrence:
+          oneOf: [{ $ref: '#/components/schemas/RecurrenceRule' }, { type: 'null' }]
+          description: Die Wiederholung (A-2.8). Braucht eine Frist.
 
     TodoUpdate:
       type: object
       properties:
+        recurrence:
+          oneOf: [{ $ref: '#/components/schemas/RecurrenceRule' }, { type: 'null' }]
+          description: |
+            Fehlt das Feld, bleibt die Wiederholung; `null` entfernt sie. Mit der Frist entfällt sie
+            ebenfalls. `409`, wenn die Wiederholung schon in einem späteren Todo weiterläuft.
         priorityId:
           oneOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
           description: Konfigurierbare Priorität; null bedeutet keine Priorität (A-27).
@@ -7119,8 +7133,10 @@ components:
       allOf:
         - $ref: '#/components/schemas/Todo'
         - type: object
-          required: [poolMovement]
+          required: [poolMovement, nextTodo, nextTodoOutcome]
           properties:
+            nextTodo: { $ref: '#/components/schemas/NextTodoOrNull' }
+            nextTodoOutcome: { $ref: '#/components/schemas/NextTodoOutcome' }
             poolMovement:
               oneOf:
                 - { $ref: '#/components/schemas/PoolMovement' }
@@ -7150,6 +7166,59 @@ components:
                 Wer den Satz bildet, ruft
                 `poolMovementSentence(movement, 'past', anlaß)` aus
                 `@takt/domain` und läßt die Zeile weg, wenn `null` herauskommt.
+
+    NextTodoOrNull:
+      description: |
+        Das nächste Todo einer Wiederholung (A-2.8): das neu entstandene oder das nach dem
+        Zurücknehmen gebliebene. `null`, wenn es keines gibt oder es entfernt wurde.
+      oneOf:
+        - type: object
+          required: [id, title, dueDate]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            title: { type: string }
+            dueDate:
+              oneOf: [{ $ref: '#/components/schemas/CalendarDay' }, { type: 'null' }]
+        - { type: 'null' }
+
+    NextTodoOutcome:
+      description: |
+        Was mit dem nächsten Todo geschah (A-2.8). `created`: beim Erledigen entstanden.
+        `removed`: beim Zurücknehmen unverändert entfernt, die Regel liegt wieder am alten Todo.
+        `kept`: beim Zurücknehmen geblieben, weil es geändert oder benutzt wurde; es behält die Regel.
+        `null`: Die Anfrage betraf kein nächstes Todo.
+      oneOf:
+        - { type: string, enum: [created, removed, kept] }
+        - { type: 'null' }
+
+    RecurrenceRule:
+      type: object
+      description: |
+        Die Wiederholung eines Todos (A-2.8). Bei `week` gehört mindestens ein Wochentag dazu,
+        aufsteigend und ohne Doppelte (1 = Montag bis 7 = Sonntag), sonst keiner. „Werktags“ ist
+        `week` mit `[1, 2, 3, 4, 5]`. Ohne Frist wird sie mit `422` abgewiesen.
+      additionalProperties: false
+      required: [interval, unit]
+      properties:
+        interval: { type: integer, minimum: 1, maximum: 99 }
+        unit: { type: string, enum: [day, week, month, year] }
+        weekdays:
+          type: array
+          maxItems: 7
+          default: []
+          items: { type: integer, minimum: 1, maximum: 7 }
+
+    Recurrence:
+      type: object
+      description: |
+        Die gespeicherte Wiederholung. `anchorDay` ist der ursprünglich gewählte Tag im Monat; er
+        bleibt über kürzere Monate erhalten und wird vom Dienst gesetzt.
+      required: [interval, unit, weekdays, anchorDay]
+      properties:
+        interval: { type: integer, minimum: 1, maximum: 99 }
+        unit: { type: string, enum: [day, week, month, year] }
+        weekdays: { type: array, items: { type: integer, minimum: 1, maximum: 7 } }
+        anchorDay: { type: integer, minimum: 1, maximum: 31 }
 
     PoolMovement:
       type: object
@@ -7517,13 +7586,15 @@ components:
     TodoWithProgress:
       description: |
         Ein Todo in Liste, Pool und Board: flach wie überall, dazu die zwei
-        Zahlen der Checkliste. Kein Feld trägt den Text eines Punkts. Das
+        Zahlen der Checkliste und die Wiederholung (A-2.8). Kein Feld trägt den Text eines Punkts. Das
         Schema `Todo` hat sie nicht, weil auch das Add-in es bekommt.
       allOf:
         - $ref: '#/components/schemas/Todo'
         - type: object
-          required: [checklistProgress]
+          required: [checklistProgress, recurrence]
           properties:
+            recurrence:
+              oneOf: [{ $ref: '#/components/schemas/Recurrence' }, { type: 'null' }]
             checklistProgress: { $ref: '#/components/schemas/ChecklistProgress' }
 
     ChecklistItemContent:
@@ -8327,8 +8398,10 @@ components:
 
         Der interne Vermerk steht hier nicht (A-7.2, R-06). Er hat eine eigene
         Ressource, und der Aufruf dorthin ist im Quelltext auffindbar.
-      required: [todo, totalSeconds, openSeconds, checklistProgress, attachments]
+      required: [todo, totalSeconds, openSeconds, checklistProgress, attachments, recurrence]
       properties:
+        recurrence:
+          oneOf: [{ $ref: '#/components/schemas/Recurrence' }, { type: 'null' }]
         mails: { type: array, items: { $ref: '#/components/schemas/MailEntry' } }
         todo: { $ref: '#/components/schemas/Todo' }
         checklistProgress: { $ref: '#/components/schemas/ChecklistProgress' }

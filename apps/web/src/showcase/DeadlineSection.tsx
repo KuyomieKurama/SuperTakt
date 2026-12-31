@@ -230,7 +230,7 @@ export function DeadlineSection() {
                 <span className="showcase-row__title">{entry.title}</span>
                 <span className="showcase-row__note">{entry.note}</span>
               </span>
-              <DeadlineFlag dueDate={entry.dueDate} today={SHOWCASE_TODAY} />
+              <DeadlineFlag dueDate={entry.dueDate} today={SHOWCASE_TODAY} done={false} />
             </li>
           ))}
         </ul>

@@ -49,6 +49,16 @@ type ExportDisplayStateKey = "open" | "exported" | "reopened" | "not_billed";
 
 type IncompleteInputType = "time" | "number" | "date" | "datetime-local";
 
+/** 1st, 2nd, 3rd, 4th; 11th to 13th are the exceptions. */
+function englishOrdinal(day: number): string {
+  const isTeen = day >= 11 && day <= 13;
+  const lastDigit = day % 10;
+  if (!isTeen && lastDigit === 1) return `${String(day)}st`;
+  if (!isTeen && lastDigit === 2) return `${String(day)}nd`;
+  if (!isTeen && lastDigit === 3) return `${String(day)}rd`;
+  return `${String(day)}th`;
+}
+
 const de = {
   timeEntrySource: { timer: "Timer", manual: "Von Hand" } satisfies Record<TimeEntrySource, string>,
   theme: { system: "Systemvorgabe", light: "Hell", dark: "Dunkel" } satisfies Record<ThemeSetting, string>,
@@ -126,16 +136,20 @@ const de = {
   // `poolMovementSentence(…, "past", …)` in @takt/domain, which the add-in still shows.
   poolMovement: {
     reopenNowhere: "Auf dieses Todo passt derzeit keine Regel, es erscheint also in keinem Pool und in keiner Spalte.",
-    reopenOnlyLeft: (leaves: string) => `Es ist aus ${leaves} verschwunden und erscheint sonst nirgends.`,
-    reopenBack: (appears: string) => `Es ist zurück in ${appears}.`,
-    reopenBackAndLeft: (appears: string, leaves: string) =>
-      `Es ist zurück in ${appears} und aus ${leaves} verschwunden.`,
-    entered: (enters: string) => `Es steht jetzt in ${enters}.`,
-    left: (leaves: string) => `Es ist aus ${leaves} verschwunden.`,
-    enteredAndLeft: (enters: string, leaves: string) =>
-      `Es steht jetzt in ${enters} und ist aus ${leaves} verschwunden.`,
+    // REQ-074: gibt es ein Folgetodo, nennt der Satz das Ausgangs-Todo statt „Es“.
+    reopenedNowhere: "Auf das wieder geöffnete Todo passt derzeit keine Regel, es erscheint also in keinem Pool und in keiner Spalte.",
+    it: "Es",
+    origin: { completed: "Das erledigte Todo", reopened: "Das wieder geöffnete Todo" },
+    reopenOnlyLeft: (subject: string, leaves: string) => `${subject} ist aus ${leaves} verschwunden und erscheint sonst nirgends.`,
+    reopenBack: (subject: string, appears: string) => `${subject} ist zurück in ${appears}.`,
+    reopenBackAndLeft: (subject: string, appears: string, leaves: string) =>
+      `${subject} ist zurück in ${appears} und aus ${leaves} verschwunden.`,
+    entered: (subject: string, enters: string) => `${subject} steht jetzt in ${enters}.`,
+    left: (subject: string, leaves: string) => `${subject} ist aus ${leaves} verschwunden.`,
+    enteredAndLeft: (subject: string, enters: string, leaves: string) =>
+      `${subject} steht jetzt in ${enters} und ist aus ${leaves} verschwunden.`,
     // REQ-038 D5: nach einer Ablage — wo die Karte trotz der Bewegung weiterhin steht.
-    stillIn: (names: string) => `Es steht weiterhin in ${names}.`,
+    stillIn: (subject: string, names: string) => `${subject} steht weiterhin in ${names}.`,
   },
 
   // Ablage-Aktion einer Spalte (REQ-038). Reihenfolge der Sätze immer: Status, Tags hinzufügen,
@@ -228,6 +242,26 @@ const de = {
     dueToday: "Heute fällig",
     name: (date: string) => `Frist: ${date}`,
     nameWithState: (word: string, date: string) => `${word} — Frist: ${date}`,
+  },
+  /** The rule of a repeating todo in words (A-2.8). */
+  recurrence: {
+    daily: "Täglich",
+    everyDays: (interval: number) => `Alle ${String(interval)} Tage`,
+    workdays: "Werktags",
+    weekly: (weekdays: string) => `Wöchentlich am ${weekdays}`,
+    weeklyEveryDay: "Wöchentlich an allen Tagen",
+    everyWeeks: (interval: number, weekdays: string) => `Alle ${String(interval)} Wochen am ${weekdays}`,
+    everyWeeksEveryDay: (interval: number) => `Alle ${String(interval)} Wochen an allen Tagen`,
+    everyWeeksWorkdays: (interval: number) => `Alle ${String(interval)} Wochen von Montag bis Freitag`,
+    monthly: (day: number) => `Monatlich am ${String(day)}.`,
+    everyMonths: (interval: number, day: number) => `Alle ${String(interval)} Monate am ${String(day)}.`,
+    shortMonths: "in kürzeren Monaten am letzten Tag",
+    yearly: (date: string) => `Jährlich am ${date}`,
+    everyYears: (interval: number, date: string) => `Alle ${String(interval)} Jahre am ${date}`,
+    noLeapDay: "sonst am 28. Februar",
+    dayAndMonth: (day: number, month: string) => `${String(day)}. ${month}`,
+    tooltip: (rule: string) => `Wiederholt sich: ${rule}`,
+    nameWithRule: (name: string, rule: string) => `${name}, wiederholt sich: ${rule}`,
   },
   exportStatus: { open: "Offen", exported: "Exportiert" },
   exportStatePrefix: "Exportstatus: ",
@@ -412,13 +446,18 @@ const en: typeof de = {
 
   poolMovement: {
     reopenNowhere: "No rule currently matches this todo, so it appears in no pool and no column.",
-    reopenOnlyLeft: (leaves: string) => `It has left ${leaves} and appears nowhere else.`,
-    reopenBack: (appears: string) => `It is back in ${appears}.`,
-    reopenBackAndLeft: (appears: string, leaves: string) => `It is back in ${appears} and has left ${leaves}.`,
-    entered: (enters: string) => `It is now in ${enters}.`,
-    left: (leaves: string) => `It has left ${leaves}.`,
-    enteredAndLeft: (enters: string, leaves: string) => `It is now in ${enters} and has left ${leaves}.`,
-    stillIn: (names: string) => `It is still in ${names}.`,
+    reopenedNowhere: "No rule currently matches the reopened todo, so it appears in no pool and no column.",
+    it: "It",
+    origin: { completed: "The completed todo", reopened: "The reopened todo" },
+    reopenOnlyLeft: (subject: string, leaves: string) => `${subject} has left ${leaves} and appears nowhere else.`,
+    reopenBack: (subject: string, appears: string) => `${subject} is back in ${appears}.`,
+    reopenBackAndLeft: (subject: string, appears: string, leaves: string) =>
+      `${subject} is back in ${appears} and has left ${leaves}.`,
+    entered: (subject: string, enters: string) => `${subject} is now in ${enters}.`,
+    left: (subject: string, leaves: string) => `${subject} has left ${leaves}.`,
+    enteredAndLeft: (subject: string, enters: string, leaves: string) =>
+      `${subject} is now in ${enters} and has left ${leaves}.`,
+    stillIn: (subject: string, names: string) => `${subject} is still in ${names}.`,
   },
 
   dropAction: {
@@ -501,6 +540,25 @@ const en: typeof de = {
     dueToday: "Due today",
     name: (date: string) => `Due date: ${date}`,
     nameWithState: (word: string, date: string) => `${word} — due date: ${date}`,
+  },
+  recurrence: {
+    daily: "Daily",
+    everyDays: (interval: number) => `Every ${String(interval)} days`,
+    workdays: "Weekdays",
+    weekly: (weekdays: string) => `Weekly on ${weekdays}`,
+    weeklyEveryDay: "Weekly on every day",
+    everyWeeks: (interval: number, weekdays: string) => `Every ${String(interval)} weeks on ${weekdays}`,
+    everyWeeksEveryDay: (interval: number) => `Every ${String(interval)} weeks on every day`,
+    everyWeeksWorkdays: (interval: number) => `Every ${String(interval)} weeks, Monday to Friday`,
+    monthly: (day: number) => `Monthly on the ${englishOrdinal(day)}`,
+    everyMonths: (interval: number, day: number) => `Every ${String(interval)} months on the ${englishOrdinal(day)}`,
+    shortMonths: "on the last day in shorter months",
+    yearly: (date: string) => `Yearly on ${date}`,
+    everyYears: (interval: number, date: string) => `Every ${String(interval)} years on ${date}`,
+    noLeapDay: "otherwise on 28 February",
+    dayAndMonth: (day: number, month: string) => `${String(day)} ${month}`,
+    tooltip: (rule: string) => `Repeats: ${rule}`,
+    nameWithRule: (name: string, rule: string) => `${name}, repeats: ${rule}`,
   },
   exportStatus: { open: "Open", exported: "Exported" },
   exportStatePrefix: "Export status: ",

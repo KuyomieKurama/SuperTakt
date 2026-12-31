@@ -9,6 +9,7 @@ export * from './rounding.ts';
 export * from './call-number.ts';
 export * from './characters.ts';
 export * from './due-date.ts';
+export * from './recurrence.ts';
 export * from './attachment.ts';
 export * from './email-attachment.ts';
 export * from './text-length.ts';

@@ -16,8 +16,8 @@
  * `TodoListScreen.tsx:218` war `void clearTodoDone(todo.id).then(bump)`: kein
  * `catch`. Ein Fehlschlag war vollständig stumm. Der wichtigste Fall hier ist
  * deshalb nicht der Erfolg, sondern der Fehlschlag: `toasts.failure(...)` läuft,
- * und `afterwards()` läuft NICHT — sonst würde die Liste neu geladen, obwohl
- * das Zurücknehmen gar nicht stattgefunden hat.
+ * und `afterwards()` läuft ebenfalls (REQ-074): Die Antwort kann verlorengehen,
+ * obwohl der Dienst gespeichert hat; nur das Neuladen zeigt dann den echten Stand.
  *
  * ---------------------------------------------------------------------------
  * Der zweite Fall, der wehtut: der Anlass
@@ -163,7 +163,7 @@ describe("undoDoneAction — Fehlschlag (B-6: der vorher fehlende catch)", () =>
     clearTodoDoneMock.mockReset();
   });
 
-  it("scheitert clearTodoDone, läuft afterwards() NICHT und die Liste bleibt unberührt", async () => {
+  it("scheitert clearTodoDone, lädt afterwards() den gespeicherten Stand und die Fehlermeldung bleibt", async () => {
     clearTodoDoneMock.mockRejectedValue(new Error("Dienst nicht erreichbar"));
     const { api, failure } = fakeToasts();
     const afterwards = vi.fn();
@@ -171,7 +171,7 @@ describe("undoDoneAction — Fehlschlag (B-6: der vorher fehlende catch)", () =>
     undoDoneAction("todo-1", "Kesselwartung", api, afterwards).onSelect();
     await flush();
 
-    expect(afterwards).not.toHaveBeenCalled();
+    expect(afterwards).toHaveBeenCalledTimes(1);
     expect(failure).toHaveBeenCalledExactlyOnceWith(
       "Das Zurücknehmen hat nicht geklappt",
       "Dienst nicht erreichbar",

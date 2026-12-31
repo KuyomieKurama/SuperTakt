@@ -22,6 +22,7 @@ import { createTimeEntryPort, createTimerHeartbeatPort, createTimerPort } from '
 import { createIdleTimerPort } from './repo-idle.ts';
 import { createAttachmentPort } from './repo-attachments.ts';
 import { createChecklistPort } from './repo-checklist.ts';
+import { createRecurrencePort } from './repo-recurrence.ts';
 import { createTodoNotePort, createTodoPort, type PoolResolver } from './repo-todos.ts';
 import { createDataArchivePort } from './repo-data-archive.ts';
 import { createBackupSettingPort } from './repo-backup.ts';
@@ -103,6 +104,7 @@ export function createUnitOfWork(conn: SqlConnection, options: UnitOptions = {})
      */
     attachments: createAttachmentPort(conn, ids),
     checklist: createChecklistPort(conn, ids),
+    recurrences: createRecurrencePort(conn),
     tags: createTagPort(conn, ids, options.random),
     folders: createTagFolderPort(conn, ids),
     pools: createPoolPort(conn, ids, searchTodos),

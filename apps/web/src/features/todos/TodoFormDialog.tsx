@@ -10,13 +10,13 @@ import {
   MIN_DUE_YEAR,
   type CallNumberRejection,
 } from "@takt/domain";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   createTodo,
   updateTodo,
 } from "./api";
 import { createTag } from "../tags/api";
-import type { Id, Tag, Todo } from "../../api/types";
+import type { CalendarDay, Id, Tag, Todo } from "../../api/types";
 import { FormDialog, TextField } from "../../shared/ui/FormDialog";
 import { NoteField } from "../../shared/ui/NoteField";
 import { Select } from "../../shared/ui/Select";
@@ -27,6 +27,11 @@ import { useToasts } from "../../app/ToastContext";
 import { useRefresh } from "../../app/RefreshContext";
 import { quotedName } from "../../lib/foreign";
 import { formatList } from "../../lib/format";
+import { todayForDueDates } from "../../lib/deadline";
+import { errorCode, errorMessage, TaktApiError } from "../../api/client";
+import { draftOfRule, ruleOfDraft, sameRule, type RepeatDraft } from "../../lib/recurrence";
+import { useToday } from "../../app/useToday";
+import { RecurrenceField, type RecurrenceError } from "./RecurrenceField";
 import { todoTexts } from "./texts";
 import { ServiceText } from "../../shared/ui/ServiceText";
 
@@ -58,6 +63,15 @@ function callNumberMessage(reason: CallNumberRejection): string {
  * vorzuwählen hieße, dieselbe Regel zweimal zu führen; der Hinweistext sagt
  * stattdessen, dass sie hinzukommen.
  */
+
+/** Why the service refused the rule, or `null` when it refused something else. */
+function repeatRefusal(cause: unknown): RecurrenceError | null {
+  if (!(cause instanceof TaktApiError)) return null;
+  // 409: the rule already continues in a later todo. The UI says in its own language what to do.
+  if (errorCode(cause) === "conflict") return { message: todoTexts().repeatContinuesLater, fromService: false };
+  const isAboutRule = cause.details.some((detail) => detail.field === "recurrence");
+  return isAboutRule ? { message: errorMessage(cause), fromService: true } : null;
+}
 
 export interface TodoFormDialogProps {
   readonly open: boolean;
@@ -110,11 +124,22 @@ export function TodoFormDialog({
    */
   const [dueDate, setDueDate] = useState("");
   const [dueTime, setDueTime] = useState("");
+  // What stands in the field: an unfinished date is not an empty one.
+  const [dueDateText, setDueDateText] = useState("");
+  const dueDateErrorId = useId();
+  const lossNoteId = useId();
   const noExportHintId = useId();
   const [noExport, setNoExport] = useState(false);
   const noEvidenceHintId = useId();
   const [noEvidence, setNoEvidence] = useState(false);
   const [estimateMinutes, setEstimateMinutes] = useState("");
+  const today = useToday();
+  const [repeat, setRepeat] = useState<RepeatDraft>(() => draftOfRule(null, today));
+  // Names the choices while the due date is empty, so that the draft survives emptying the date.
+  const [lastDueDate, setLastDueDate] = useState<CalendarDay>(today);
+  const [repeatError, setRepeatError] = useState<RecurrenceError | null>(null);
+  // Tags already created by a save that then failed: the next attempt must not create them again.
+  const createdTags = useRef(new Map<string, Tag>());
   const [titleTouched, setTitleTouched] = useState(false);
   const [attempted, setAttempted] = useState(false);
 
@@ -128,10 +153,16 @@ export function TodoFormDialog({
     setNote("");
     setDueDate(todo?.dueDate ?? "");
     setDueTime(todo?.dueTime ?? "");
+    setDueDateText(todo?.dueDate ?? "");
     setEstimateMinutes(todo?.estimateMinutes?.toString() ?? "");
     setNoExport(todo?.noExport ?? false);
     setNoEvidence(todo?.noEvidence ?? false);
     setPriorityId(todo?.priorityId ?? "");
+    const initialDueDate = todo?.dueDate ?? todayForDueDates(new Date());
+    setLastDueDate(initialDueDate);
+    setRepeat(draftOfRule(todo?.recurrence, initialDueDate));
+    setRepeatError(null);
+    createdTags.current.clear();
     setTitleTouched(false);
     setAttempted(false);
   }, [open, todo, presetTitle, defaultStatusId, presetTagIds]);
@@ -147,17 +178,25 @@ export function TodoFormDialog({
   const callCheck = callNumber.trim().length === 0 ? null : checkCallNumber(callNumber.trim());
   const callNumberError =
     attempted && callCheck !== null && !callCheck.ok ? callNumberMessage(callCheck.reason) : undefined;
-  const dueDateError =
-    attempted && dueDate.length > 0 && !isCalendarDay(dueDate)
+  const dueDateIsUnreadable = dueDate.length === 0 && dueDateText.trim().length > 0;
+  const dueDateIsOutOfRange = dueDate.length > 0 && !isCalendarDay(dueDate);
+  const dueDateProblem = dueDateIsUnreadable
+    ? text.dueDateUnreadable
+    : dueDateIsOutOfRange
       ? text.dueDateInvalid(MIN_DUE_YEAR, MAX_DUE_YEAR)
       : undefined;
+  const dueDateError = attempted ? dueDateProblem : undefined;
 
   const submit = (): void => {
     setTitleTouched(true);
     setAttempted(true);
     if (trimmedTitle.length === 0) return;
     if (callCheck !== null && !callCheck.ok) return;
-    if (dueDate.length > 0 && !isCalendarDay(dueDate)) return;
+    if (dueDateProblem !== undefined) return;
+    const rule = dueDate.length === 0 ? null : ruleOfDraft(repeat, dueDate);
+    const ruleIsIncomplete = dueDate.length > 0 && repeat.choice !== "none" && rule === null;
+    if (ruleIsIncomplete) return;
+    setRepeatError(null);
 
     void mutation.run(async () => {
       if (todo === undefined) {
@@ -179,6 +218,7 @@ export function TodoFormDialog({
           noExport,
           noEvidence,
           priorityId: priorityId || null,
+          ...(rule === null ? {} : { recurrence: rule }),
         });
         structure.reload();
         bump();
@@ -216,31 +256,49 @@ export function TodoFormDialog({
       const freshTags: Tag[] = [];
       for (const name of newTagNames) {
         // `color: null`: der Dienst wählt beim Anlegen eine Zufallsfarbe der Palette (REQ-039, T2).
-        freshTags.push(await createTag({ name, folderId: null, color: null }));
+        const tag = createdTags.current.get(name) ?? (await createTag({ name, folderId: null, color: null }));
+        createdTags.current.set(name, tag);
+        freshTags.push(tag);
       }
 
-      const saved = await updateTodo(todo.id, {
+      const savedRule = todo.recurrence ?? null;
+      const ruleChanged = !sameRule(rule, savedRule);
+      // A repeating todo without a time keeps none: midnight would count as a change of the next todo (F7).
+      const keepsNoTime = savedRule !== null && todo.dueTime == null && dueDate === todo.dueDate;
+      const update = {
         title: trimmedTitle,
         callNumber: callNumber.trim().length === 0 ? null : callNumber.trim(),
         statusId,
         tagIds: [...tagIds, ...freshTags.map((tag) => tag.id)],
         // Ein geleertes Feld **entfernt** die Frist (A-19.3, drittes Verb).
         dueDate: dueDate.length === 0 ? null : dueDate,
-          dueTime: dueDate ? dueTime || "00:00" : null,
-          estimateMinutes: estimateMinutes ? Number(estimateMinutes) : null,
-          noExport,
-          noEvidence,
-          priorityId: priorityId || null,
-      });
+        dueTime: dueDate ? dueTime || (keepsNoTime ? null : "00:00") : null,
+        estimateMinutes: estimateMinutes ? Number(estimateMinutes) : null,
+        noExport,
+        noEvidence,
+        priorityId: priorityId || null,
+        // An unchanged rule is left out: the service then keeps the chosen day of the month.
+        ...(ruleChanged ? { recurrence: rule } : {}),
+      };
+      let saved: Todo;
+      try {
+        saved = await updateTodo(todo.id, update);
+      } catch (cause) {
+        const refusal = ruleChanged && rule !== null ? repeatRefusal(cause) : null;
+        if (refusal === null) throw cause;
+        setRepeatError(refusal);
+        return;
+      }
       if (freshTags.length > 0) structure.reload();
       bump();
       const words = todoTexts();
-      toasts.success(
-        words.todoChanged,
-        freshTags.length === 0
-          ? words.isSaved(quotedName(saved.title))
-          : `${words.isSaved(quotedName(saved.title))} ${words.tagsCreated(freshTags.length, quotedList(freshTags.map((tag) => tag.name)))}`,
-      );
+      toasts.success(words.todoChanged, [
+        words.isSaved(quotedName(saved.title)),
+        freshTags.length === 0 ? null : words.tagsCreated(freshTags.length, quotedList(freshTags.map((tag) => tag.name))),
+        savedRule !== null && rule === null ? words.repeatRemoved : null,
+      ]
+        .filter((part): part is string => part !== null)
+        .join(" "));
       onSaved?.(saved);
       onClose();
     });
@@ -256,6 +314,7 @@ export function TodoFormDialog({
       error={mutation.error}
       errorFromService={mutation.errorFromService}
       onSubmit={submit}
+      moreBelowHint={text.moreFields}
       onCancel={onClose}
     >
       <TextField
@@ -295,15 +354,42 @@ export function TodoFormDialog({
         value={dueDate}
         onChange={value => {
           setDueDate(value);
+          setDueDateText(value);
+          if (isCalendarDay(value)) setLastDueDate(value);
           if (!value) setDueTime("");
         }}
+        onInputText={typed => {
+          setDueDateText(typed);
+          // After unreadable text the date is already gone, so emptying the field no longer reaches `onChange`.
+          if (typed.trim() === "") setDueTime("");
+        }}
+        // The text, the time and the drafted rule stay; only the date itself is gone.
+        onUnreadable={() => setDueDate("")}
         time={{ value: dueTime, onChange: setDueTime }}
+        invalid={dueDateError !== undefined}
+        describedBy={`${dueDateErrorId} ${lossNoteId}`}
         hint={`${text.deadlineHintCore} ${text.deadlineHintDefaultTime}`}
       />
       {/* Always in the tree so a screen reader notices the message (B-5, O-GQ). */}
-      <div className="field__live" role="alert">
+      <div className="field__live" role="alert" id={dueDateErrorId}>
         {dueDateError === undefined ? null : <p className="field__error">{dueDateError}</p>}
       </div>
+
+      <RecurrenceField
+        draft={repeat}
+        onChange={(next) => {
+          setRepeat(next);
+          setRepeatError(null);
+        }}
+        dueDate={isCalendarDay(dueDate) ? dueDate : null}
+        lastDueDate={lastDueDate}
+        today={today}
+        {...(todo === undefined ? {} : { saved: todo })}
+        attempted={attempted}
+        error={repeatError}
+        dueDateIsEmpty={dueDate.length === 0 && !dueDateIsUnreadable}
+        lossNoteId={lossNoteId}
+      />
       <label className="todo-export-option">
         <span className="todo-export-option__text">
           <span className="todo-export-option__title" id={`${noExportHintId}-label`}>{text.noExport}</span>

@@ -41,6 +41,7 @@ import {
   MAX_NAME_LENGTH,
   MAX_PRIORITY_NAME_CHARACTERS,
   MAX_WINDOWS_USER_CHARACTERS,
+  anchorDayFits,
   assignTagColors,
   colorForExistingPriority,
   decodedBase64ByteLength,
@@ -50,7 +51,10 @@ import {
   isPaletteColor,
   imageMediaTypeOf,
   isMailEntry,
+  isRecurrenceRule,
   taktError,
+  type CalendarDay,
+  type RecurrenceRule,
   type Timestamp,
 } from '@takt/domain';
 import { DATA_ARCHIVE_TABLES } from '@takt/storage';
@@ -101,12 +105,13 @@ export const DATA_ARCHIVE_FORMAT = 'de.supertakt.data-archive' as const;
 // Version 17 (REQ-062, A-27.16) adds `app_setting.collapsed_column_ids`; older archives have no collapsed column.
 // Version 18 (REQ-069, A-27.18) adds `app_setting.kanban_column_width`; older archives use the normal width.
 // Version 19 (REQ-071, A-2.7) adds the table `todo_checklist_item`; todos of older archives have no checklist.
-export const DATA_ARCHIVE_VERSION = 19 as const;
+// Version 20 (REQ-074, A-2.8) adds `todo_recurrence` and `todo_successor`; todos of older archives do not repeat.
+export const DATA_ARCHIVE_VERSION = 20 as const;
 
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Die Fassungen, die eingelesen werden. Alles andere wird abgewiesen, nicht geraten. */
-const READABLE_VERSIONS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+const READABLE_VERSIONS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
 
 /** Die Fassungen **ohne** `data.files` — sie kennen die Bytes der Anhänge nicht. */
 const VERSIONS_WITHOUT_FILES = Object.freeze([1, 2, 3, 4, 5]);
@@ -270,6 +275,41 @@ function isValidArchivedName(value: ArchiveScalar | undefined, rule: ArchivedNam
 }
 
 /**
+ * Repeating todos (A-2.8): every rule is valid and belongs to a todo with a matching due date, every successor
+ * exists, and a todo never has both, because the rule moved on to the successor.
+ */
+function hasValidRecurrences(tables: DataArchiveTables): boolean {
+  const dueDates = new Map(tables.todo.map((row) => [row['id'], row['due_date']]));
+  const todosWithRule = new Set(tables.todo_recurrence.map((row) => row['todo_id']));
+  const todosWithSuccessor = new Set(tables.todo_successor.map((row) => row['todo_id']));
+  const successors = new Set(tables.todo_successor.map((row) => row['successor_id']));
+
+  const rulesAreValid = tables.todo_recurrence.every((row) => {
+    const dueDate = dueDates.get(row['todo_id']);
+    const weekdays = parseJsonOrNull(row['weekdays']);
+    if (typeof dueDate !== 'string' || !Array.isArray(weekdays)) return false;
+    const rule = { interval: row['repeat_interval'], unit: row['unit'], weekdays } as RecurrenceRule;
+    return isRecurrenceRule(rule) && anchorDayFits(Number(row['anchor_day']), dueDate as CalendarDay);
+  });
+  const successorsAreValid = tables.todo_successor.every(
+    (row) =>
+      dueDates.has(row['todo_id']) &&
+      dueDates.has(row['successor_id']) &&
+      row['todo_id'] !== row['successor_id'] &&
+      !todosWithRule.has(row['todo_id']) &&
+      Number.isSafeInteger(row['created_revision']) && Number.isSafeInteger(row['current_revision']) &&
+      Number(row['created_revision']) >= 0 && Number(row['current_revision']) >= Number(row['created_revision']),
+  );
+  return (
+    rulesAreValid &&
+    successorsAreValid &&
+    todosWithRule.size === tables.todo_recurrence.length &&
+    todosWithSuccessor.size === tables.todo_successor.length &&
+    successors.size === tables.todo_successor.length
+  );
+}
+
+/**
  * Liest und prüft ein Archiv — vollständig, **vor** jeder Transaktion.
  *
  * ===========================================================================
@@ -334,7 +374,7 @@ export function parseArchive(value: unknown): UseCaseResult<TaktDataArchive> {
   const tables = {} as Record<(typeof DATA_ARCHIVE_TABLES)[number], readonly ArchiveRow[]>;
   let mappedTagColors: ReturnType<typeof assignTagColors> = [];
   for (const table of DATA_ARCHIVE_TABLES) {
-    const rows = (table === 'todo_priority' && version < 10) || ((table === 'pool_drop_action' || table === 'pool_drop_tag') && version < 14) || (table === 'tag_color_migration' && version < 15) || (table === 'todo_checklist_item' && version < 19) || ((table === 'todo_mail' || table === 'addin_mail_receipt') && version < 7) || (table === 'timer_idle' && version <= 3) ? [] : rawTables[table];
+    const rows = (table === 'todo_priority' && version < 10) || ((table === 'pool_drop_action' || table === 'pool_drop_tag') && version < 14) || (table === 'tag_color_migration' && version < 15) || (table === 'todo_checklist_item' && version < 19) || ((table === 'todo_recurrence' || table === 'todo_successor') && version < 20) || ((table === 'todo_mail' || table === 'addin_mail_receipt') && version < 7) || (table === 'timer_idle' && version <= 3) ? [] : rawTables[table];
     if (!Array.isArray(rows) || rows.length > 250_000) {
       return { ok: false, error: taktError('validation_error', `Die Tabelle „${table}“ fehlt oder ist zu groß.`) };
     }
@@ -529,6 +569,10 @@ export function parseArchive(value: unknown): UseCaseResult<TaktDataArchive> {
       continue;
     }
     tables[table] = checked;
+  }
+
+  if (!hasValidRecurrences(tables)) {
+    return { ok: false, error: taktError('validation_error', 'Das Datenarchiv enthält eine ungültige Wiederholung.') };
   }
 
   // The service reads its settings from the single row with id 1; without it every later

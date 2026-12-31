@@ -993,6 +993,9 @@ body:has(.scrim) .toast {
 }
 
 .toast__action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin-top: var(--space-2);
 }
 
@@ -1575,6 +1578,20 @@ body:has(.scrim) .toast {
   padding-block-end: var(--space-3);
 }
 
+/* Eigene Zeile über der Fußzeile: verdeckt nichts und behält ihre Höhe, damit nichts springt. */
+.dialog__more {
+  padding: var(--space-1) var(--space-6);
+  border-block-start: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-align: end;
+  visibility: hidden;
+}
+
+.dialog__more--shown {
+  visibility: visible;
+}
+
 .dialog__hint {
   max-width: var(--measure-prose);
   color: var(--text-muted);
@@ -1765,7 +1782,7 @@ body:has(.scrim) .toast {
 .todo-col--done { width: 9rem; }
 .todo-col--call { width: 4.5rem; }
 .todo-col--status { width: 7rem; }
-.todo-col--deadline { width: 7.5rem; }
+.todo-col--deadline { width: 8.5rem; }
 .todo-col--tags { width: 4.5rem; }
 .todo-col--bookings { width: 6.5rem; }
 .todo-col--actions { width: 5.5rem; }
@@ -1883,9 +1900,14 @@ body:has(.scrim) .toast {
  * beiden verschwindet. Zwei Zeilen dieser Schriftgröße passen in die
  * Zeilenhöhe.
  */
-.todo-cell--deadline .deadline {
-  flex-wrap: wrap;
-  row-gap: 0;
+.todo-cell--deadline .deadline__text {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* Datum und Umlaufsymbol brauchen den Platz der Zellpolster (REQ-074). */
+.todo-table .todo-cell--deadline {
+  padding-inline: var(--space-1);
 }
 
 /*
@@ -2454,7 +2476,8 @@ body:has(.scrim) .toast {
 .deadline {
   display: inline-flex;
   flex: none;
-  align-items: center;
+  align-items: flex-start;
+  max-width: 100%;
   gap: 2px;
   padding: 0 var(--space-1);
   border: 1px solid transparent;
@@ -2462,8 +2485,35 @@ body:has(.scrim) .toast {
   font-size: var(--text-2xs);
 }
 
+.deadline > svg {
+  flex: none;
+  margin-block-start: 2px;
+}
+
+/* Eine Textspalte neben dem Symbol: Bricht das Datum um, steht es bündig unter dem Wort. */
+.deadline__text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-1);
+  min-width: 0;
+}
+
 .deadline__word {
   white-space: nowrap;
+}
+
+/* Datum und Umlaufsymbol bleiben beieinander. */
+.deadline__when {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.deadline__repeat {
+  display: inline-flex;
+  flex: none;
 }
 
 /* Ueberfaellig: voll gefuellt, halbfett, Warndreieck. Die lauteste der drei. */
@@ -2520,6 +2570,16 @@ body:has(.scrim) .toast {
 .detail__deadline > svg {
   width: 1.25rem;
   height: 1.25rem;
+  margin-block-start: 0;
+}
+
+.detail__deadline.deadline--due_today {
+  align-items: flex-start;
+}
+
+.detail__deadline .deadline__text {
+  flex-direction: column;
+  align-items: flex-start;
 }
 
 .detail__deadline .deadline__date {
@@ -2542,8 +2602,26 @@ body:has(.scrim) .toast {
    Metazeile. Sie darf dort umbrechen, statt den Kartenrand zu sprengen. */
 .kcard__deadline {
   flex: 0 1 auto;
-  flex-wrap: wrap;
-  max-width: 100%;
+}
+
+/* REQ-074: Mit und ohne Umlaufsymbol gleich viele Zeilen. Das Symbol braucht 16 px (12 px und 4 px Luecke).
+   8 px davon nimmt die Metazeile aus dem Kartenrand, der Tag-Zaehler bleibt an seiner Stelle. Die uebrigen
+   8 px fehlen auch der Marke ohne Symbol, damit beide bei derselben Breite umbrechen. */
+.kcard__tags:has(.deadline__repeat) {
+  margin-inline-end: calc(-1 * var(--space-2));
+}
+
+.kcard__tags:has(.deadline__repeat) .todo-tags__trigger {
+  margin-inline-end: var(--space-2);
+}
+
+.kcard__deadline:not(:has(.deadline__repeat)) {
+  max-width: calc(100% - var(--space-2));
+}
+
+:root[data-kanban-column-width="narrow"] .board:not(.board--single) .kcard__deadline .deadline__text {
+  flex-direction: column;
+  align-items: flex-start;
 }
 
 /* ==================================================================== */
@@ -6172,4 +6250,187 @@ body:has(.scrim) .toast {
   gap: var(--space-2);
   /* Mit dem Abstand des Rasters zusammen --space-2. */
   margin-top: var(--space-1);
+}
+
+/* ==================================================================== */
+/* Wiederholung eines Todos (A-2.8, REQ-074)                            */
+/* ==================================================================== */
+
+.repeat-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  scroll-margin-block: var(--space-2);
+}
+
+.repeat-custom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-block-start: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-subtle);
+}
+
+.repeat-custom__row {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+}
+
+/* Die Fehlermeldung ist breiter als das schmale Feld und steht deshalb über beide Spalten. */
+.repeat-custom__row .field__error {
+  width: max-content;
+  max-width: 28rem;
+}
+
+.repeat-days {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.repeat-days__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-block-start: var(--space-1);
+}
+
+/* Das Kästchen liegt unsichtbar über der ganzen Fläche; Zustand und Fokus zeigt die Fläche. */
+.repeat-day {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 40px;
+  min-height: var(--control-height-md);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  user-select: none;
+}
+
+.repeat-day input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.repeat-day:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-hover);
+}
+
+.repeat-day:active {
+  border-color: var(--text-primary);
+}
+
+.repeat-day--invalid {
+  border-color: var(--danger-text);
+}
+
+.repeat-day__check {
+  display: none;
+}
+
+.repeat-day:has(input:checked) {
+  border-color: var(--accent-bg);
+  background-color: var(--accent-bg);
+  color: var(--text-on-accent);
+  font-weight: var(--weight-semibold);
+}
+
+.repeat-day:has(input:checked):hover {
+  background-color: var(--accent-bg-hover);
+}
+
+.repeat-day:has(input:checked) .repeat-day__check {
+  display: block;
+  flex: none;
+}
+
+.repeat-day:has(input:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.repeat-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.repeat-summary__rule,
+.detail__repeat {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--text-primary);
+  font-size: var(--text-base);
+  line-height: var(--leading-snug);
+}
+
+.repeat-summary__rule > svg,
+.detail__repeat > svg {
+  flex: none;
+  margin-block-start: 2px;
+  color: var(--text-secondary);
+}
+
+.repeat-summary__rule ~ .field__hint,
+.detail__repeat-hint {
+  padding-inline-start: calc(16px + var(--space-2));
+}
+
+.repeat-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+.repeat-note > svg {
+  flex: none;
+  color: var(--warning-fg);
+}
+
+.detail__repeat {
+  margin-block-start: var(--space-3);
+}
+
+.detail__repeat-hint {
+  margin-block-start: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* Der Kontrastmodus ersetzt Flächenfarben; Auswahl und Fokus brauchen dort eine Kontur. */
+@media (forced-colors: active) {
+  .repeat-day:has(input:checked) {
+    outline: 1px solid Highlight;
+  }
+
+  .repeat-day:has(input:focus-visible) {
+    outline: 2px solid CanvasText;
+  }
 }

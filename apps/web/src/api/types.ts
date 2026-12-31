@@ -17,7 +17,7 @@
  * die Oberfläche erzeugt keine davon selbst.
  */
 
-import type { ChecklistProgress, PoolMovement, PoolDropCompletion, PriorityColor, DesignTheme, Density, ExportStatus, TodoMatchOrigin, UiLanguage } from "@takt/domain";
+import type { ChecklistProgress, PoolMovement, PoolDropCompletion, PriorityColor, Recurrence, DesignTheme, Density, ExportStatus, TodoMatchOrigin, UiLanguage } from "@takt/domain";
 import type {
   PoolCompletionFilter,
   PoolExportFilter,
@@ -315,6 +315,8 @@ export interface Todo {
   readonly noEvidence?: boolean;
   readonly priorityId?: Id | null;
   readonly dueDate: CalendarDay | null;
+  /** The repetition (A-2.8). An older service does not send it; that means no repetition. */
+  readonly recurrence?: Recurrence | null;
   readonly createdAt: Timestamp;
   readonly updatedAt: Timestamp;
   /** Only lists and the board carry these numbers (A-2.7); without them no progress is shown. */

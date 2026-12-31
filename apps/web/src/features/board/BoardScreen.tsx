@@ -25,6 +25,8 @@ import { PoolRenameDialog } from "../structure/PoolRenameDialog";
 import { useTimer } from "../timer/TimerContext";
 import { clearTodoDone, markTodoDone } from "../todos/api";
 import { TodoFormDialog } from "../todos/TodoFormDialog";
+import { originOfNextTodo, withNextTodo } from "../todos/nextTodo";
+import { todoTexts } from "../todos/texts";
 import { undoDoneAction } from "../todos/undoDone";
 import { getBoard, type BoardColumnView } from "./api";
 import { BoardColumn } from "./BoardColumn";
@@ -359,17 +361,20 @@ export function BoardScreen() {
             Antwort auf dieselbe Frage, und die pauschale Zeile entfällt.
           */
           const text = boardTexts();
-          const movement = doneMovementSentence(result.poolMovement, wasDone);
-          const unchanged = text.doneUnchanged;
-          toasts.show({
+          const origin = originOfNextTodo(result);
+          const movement = doneMovementSentence(result.poolMovement, wasDone, origin);
+          const unchanged = origin === undefined ? text.doneUnchanged : todoTexts().originKeepsTagsAndStatus[origin];
+          const visible = origin === undefined ? text.doneStaysVisible(unchanged) : text.completedStaysVisible;
+          const disappears = origin === undefined ? text.doneDisappears(unchanged) : text.completedDisappears;
+          toasts.show(withNextTodo(todo.id, {
             tone: wasDone ? "info" : "success",
             title: wasDone ? text.reopenedTitle(quotedName(todo.title)) : text.doneTitle(quotedName(todo.title)),
             body: withMovement(
               wasDone || movement !== null
                 ? unchanged
                 : showDone
-                  ? text.doneStaysVisible(unchanged)
-                  : text.doneDisappears(unchanged),
+                  ? visible
+                  : disappears,
               movement,
             ),
             /*
@@ -378,11 +383,13 @@ export function BoardScreen() {
               bekommt keinen: Sie ist selbst schon die Rücknahme.
             */
             ...(wasDone ? {} : { action: undoDoneAction(todo.id, todo.title, toasts, bump) }),
-          });
+          }, result));
         })
-        .catch((cause: unknown) =>
-          toasts.failure(boardTexts().doneFailed, errorMessage(cause), isServiceError(cause)),
-        );
+        .catch((cause: unknown) => {
+          // The answer may be lost after the service has saved: show the stored state.
+          bump();
+          toasts.failure(boardTexts().doneFailed, errorMessage(cause), isServiceError(cause));
+        });
     },
     [bump, showDone, timer, toasts],
   );

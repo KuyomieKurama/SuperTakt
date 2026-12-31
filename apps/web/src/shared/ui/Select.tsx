@@ -86,6 +86,8 @@ export interface SelectProps<TValue extends string = string> {
   readonly invalid?: boolean;
   /** Ein Satz unter dem Feld. Bleibt stehen, anders als ein Platzhalter. */
   readonly hint?: string;
+  /** Ids of further descriptions next to `hint`, e.g. an error below the field. */
+  readonly describedBy?: string;
   /** Text, solange nichts gewählt ist. */
   readonly placeholder?: string;
   readonly name?: string;
@@ -102,12 +104,14 @@ export function Select<TValue extends string = string>({
   disabled = false,
   invalid = false,
   hint,
+  describedBy,
   placeholder = labels().nothingSelected,
   name,
   className,
 }: SelectProps<TValue>) {
   const id = useId();
   const hintId = `${id}-hint`;
+  const descriptions = [hint === undefined ? undefined : hintId, describedBy].filter((part) => part !== undefined);
 
   // Die flache Liste ist die Wahrheit für Tastatur, Anschreiben und die
   // Auflösung Wert → Beschriftung. Die Gruppen sind nur Darstellung.
@@ -186,7 +190,7 @@ export function Select<TValue extends string = string>({
         */}
         <Ark.Trigger
           className={cx("select__trigger", invalid && "select__trigger--invalid")}
-          {...(hint === undefined ? {} : { "aria-describedby": hintId })}
+          {...(descriptions.length === 0 ? {} : { "aria-describedby": descriptions.join(" ") })}
         >
           <Ark.ValueText className="select__value" placeholder={placeholder} />
           <span className="select__chevron" aria-hidden>

@@ -35,6 +35,7 @@ import { attemptAtomically } from './atomic.ts';
 import { attempt } from './errors.ts';
 import { toTodo, toTodoNote } from './mappers.ts';
 import { decodeCursor, encodeCursor, pageSize } from './paging.ts';
+import { isNextTodo } from './repo-recurrence.ts';
 import type { IdSource } from './ids.ts';
 
 /**
@@ -455,6 +456,13 @@ export function createTodoPort(
   };
 
   const writeTags = (todoId: TodoId, tagIds: readonly TagId[], now: Timestamp): void => {
+    const unique = [...new Set(tagIds)];
+    // Identical tags of a next todo are not written: the triggers would count them as a change (A-2.8, F7).
+    if (isNextTodo(conn, todoId)) {
+      const stored = loadTags([todoId]).get(todoId) ?? [];
+      if (stored.length === unique.length && unique.every((tagId) => stored.includes(tagId))) return;
+    }
+
     conn.prepare('DELETE FROM todo_tag WHERE todo_id = ?').run(todoId);
     const insert = conn.prepare(
       'INSERT INTO todo_tag (todo_id, tag_id, created_at) VALUES (?, ?, ?)',
@@ -463,7 +471,6 @@ export function createTodoPort(
     // sortiert `loadTags` zusätzlich nach `tag_id`. Die fachliche Reihenfolge
     // der Tags ergibt sich aus `applyDefaultTags` und wird beim Anzeigen
     // hergestellt, nicht aus der Einfügereihenfolge.
-    const unique = [...new Set(tagIds)];
     for (const tagId of unique) insert.run(todoId, tagId, now);
   };
 
@@ -916,6 +923,17 @@ export function createTodoNotePort(conn: SqlConnection): TodoNotePort {
     },
 
     async write(todoId, body, now): Promise<TodoNote> {
+      // An identical note of a next todo is not written: the triggers would count it as a change (A-2.8, F7).
+      if (isNextTodo(conn, todoId)) {
+        const stored = conn
+          .prepare(
+            `SELECT t.id AS todo_id, coalesce(n.body, '') AS body, coalesce(n.updated_at, t.updated_at) AS updated_at
+               FROM todo t LEFT JOIN todo_note n ON n.todo_id = t.id WHERE t.id = ?`,
+          )
+          .get(todoId);
+        if (stored !== undefined && text(stored, 'body') === body) return toTodoNote(stored);
+      }
+
       conn
         .prepare(
           `INSERT INTO todo_note (todo_id, body, updated_at) VALUES (?, ?, ?)

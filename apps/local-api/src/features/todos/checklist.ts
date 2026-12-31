@@ -1,26 +1,10 @@
 /** Checklist of a todo (A-2.7). Neither the add-in nor an export reaches this file. */
 
-import type { ChecklistItem, ChecklistItemContent, ChecklistItemId, ChecklistProgress, Todo, TodoId } from '@takt/domain';
+import type { ChecklistItem, ChecklistItemContent, ChecklistItemId, TodoId } from '@takt/domain';
 import { err, ok, taktError } from '@takt/domain';
-import type { Page, UnitOfWork } from '@takt/storage';
+import type { UnitOfWork } from '@takt/storage';
 
 import type { AppContext, UseCaseResult } from '../../context.ts';
-
-/** A todo as lists and the board carry it. `Todo` itself stays without it, because the add-in receives that type. */
-export type TodoWithProgress = Todo & { readonly checklistProgress: ChecklistProgress };
-
-/** `progress` is read once for all todos of an answer. */
-export function attachProgress(
-  todos: readonly Todo[],
-  progress: ReadonlyMap<TodoId, ChecklistProgress>,
-): readonly TodoWithProgress[] {
-  return todos.map((todo) => ({ ...todo, checklistProgress: progress.get(todo.id) ?? { done: 0, total: 0 } }));
-}
-
-export async function withChecklistProgress(unit: UnitOfWork, page: Page<Todo>): Promise<Page<TodoWithProgress>> {
-  const progress = await unit.checklist.progress(page.items.map((todo) => todo.id));
-  return { ...page, items: attachProgress(page.items, progress) };
-}
 
 function onTodo<T>(
   context: AppContext,

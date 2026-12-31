@@ -26,6 +26,7 @@ import { navigate } from "../../app/router";
 import { useStructure } from "../../app/StructureContext";
 import { useTimer } from "../timer/TimerContext";
 import { useToasts } from "../../app/ToastContext";
+import { originOfNextTodo, withNextTodo } from "./nextTodo";
 import { undoDoneAction } from "./undoDone";
 import { useAsync } from "../../app/useAsync";
 import { useToday } from "../../app/useToday";
@@ -289,30 +290,34 @@ export function TodoListScreen({ query }: TodoListScreenProps) {
             bei der Auskunft über **diese Liste**, denn die hängt an der
             Ansichtseinstellung und nicht an einer Regel.
           */
-          const movement = doneMovementSentence(result.poolMovement, wasDone);
+          const origin = originOfNextTodo(result);
+          const movement = doneMovementSentence(result.poolMovement, wasDone, origin);
           const words = todoTexts();
-          const unchanged = words.statusStaysSame;
+          const unchanged = origin === undefined ? words.statusStaysSame : words.originKeepsStatus[origin];
+          const hidden = origin === undefined ? words.hiddenFromList(unchanged) : words.completedHiddenFromList;
           if (wasDone) {
-            toasts.show({
+            toasts.show(withNextTodo(todo.id, {
               tone: "info",
               title: words.openAgain(quotedName(todo.title)),
               body: withMovement(unchanged, movement),
-            });
+            }, result));
           } else {
-            toasts.show({
+            toasts.show(withNextTodo(todo.id, {
               tone: "success",
               title: words.isDone(quotedName(todo.title)),
               body: withMovement(
-                showDone ? unchanged : words.hiddenFromList(unchanged),
+                showDone ? unchanged : hidden,
                 movement,
               ),
               action: undoDoneAction(todo.id, todo.title, toasts, bump),
-            });
+            }, result));
           }
         })
-        .catch((cause: unknown) =>
-          toasts.failure(todoTexts().doneFailed, errorMessage(cause), isServiceError(cause)),
-        );
+        .catch((cause: unknown) => {
+          // The answer may be lost after the service has saved: show the stored state.
+          bump();
+          toasts.failure(todoTexts().doneFailed, errorMessage(cause), isServiceError(cause));
+        });
     },
     [bump, showDone, timer, toasts],
   );

@@ -270,7 +270,12 @@ function TodoTableRowView({
         denn zwei konkurrierende Zeilenfärbungen machen beide unlesbar.
       */}
       <td className="todo-cell--deadline">
-        <DeadlineFlag dueDate={todo.dueDate} today={today} />
+        <DeadlineFlag
+          dueDate={todo.dueDate}
+          today={today}
+          done={todo.completedAt !== null}
+          recurrence={todo.recurrence}
+        />
       </td>
 
       <td className="todo-cell--tags">

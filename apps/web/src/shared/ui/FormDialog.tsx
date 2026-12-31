@@ -8,6 +8,7 @@ import {
   type FocusEvent,
   type FormEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { Dialog } from "@ark-ui/react/dialog";
 import { cx } from "../../lib/cx";
@@ -176,6 +177,8 @@ export interface FormDialogProps {
    * keines, gilt das erste Feld. Für Aufrufer, die gezielt in einen Abschnitt führen (REQ-038).
    */
   readonly initialFocusSelector?: string;
+  /** Shown above the footer while fields are below the visible part of a long form. */
+  readonly moreBelowHint?: string;
 }
 
 /**
@@ -215,6 +218,7 @@ export function FormDialog({
   onCancel,
   wide = false,
   initialFocusSelector,
+  moreBelowHint,
 }: FormDialogProps) {
   const errorRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -477,6 +481,7 @@ export function FormDialog({
           ) : null}
         </div>
 
+        {moreBelowHint === undefined ? null : <MoreBelowHint text={moreBelowHint} body={bodyRef} />}
         <div className={cx("dialog__footer", footerClassName)}>
           <Button className="dialog__cancel" variant="ghost" onClick={onCancel} disabled={busy}>
             {cancelLabel}
@@ -517,6 +522,38 @@ export function FormDialog({
         </div>
       </form>
     </DialogSurface>
+  );
+}
+
+/**
+ * Only for the eye: the fields are reachable by keyboard and screen reader anyway. The line keeps
+ * its height at the end of the form, otherwise the scroll position would jump.
+ */
+function MoreBelowHint({ text, body }: { readonly text: string; readonly body: RefObject<HTMLDivElement | null> }) {
+  const [hasMore, setHasMore] = useState(false);
+
+  useEffect(() => {
+    const element = body.current;
+    if (element === null) return;
+    const update = (): void => {
+      const hiddenBelow = element.scrollHeight - element.clientHeight - element.scrollTop;
+      setHasMore(hiddenBelow > 1);
+    };
+    update();
+    element.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    for (const child of element.children) observer.observe(child);
+    return () => {
+      element.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, [body]);
+
+  return (
+    <p className={cx("dialog__more", hasMore && "dialog__more--shown")} aria-hidden>
+      ↓ {text}
+    </p>
   );
 }
 
@@ -583,6 +620,7 @@ export interface TextFieldProps {
   readonly disabled?: boolean;
   readonly maxLength?: number;
   readonly type?: TextFieldType;
+  readonly inputMode?: "numeric";
   readonly className?: string;
 }
 
@@ -621,6 +659,7 @@ export function TextField({
   disabled = false,
   maxLength,
   type = "text",
+  inputMode,
   className,
 }: TextFieldProps) {
   const id = useId();
@@ -715,6 +754,7 @@ export function TextField({
       <input
         id={id}
         type={type}
+        inputMode={inputMode}
         className={cx("field__input", shownError !== undefined && "field__input--invalid")}
         value={value}
         onChange={(event) => {

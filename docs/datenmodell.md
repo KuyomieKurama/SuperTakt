@@ -2985,3 +2985,24 @@ pool and board answers add the two numbers `checklistProgress` with one grouped 
 
 The backward direction drops the table; named loss: all checklist items.
 `DATA_ARCHIVE_VERSION` is **19**; versions 1 to 18 are read with an empty `todo_checklist_item`.
+
+## Migration 0040 and archive version 20 (REQ-074, A-2.8)
+
+Migration `0040_todo_recurrence` adds two tables without changing existing todos. A todo without a
+row in either table does not repeat, so upgrading a populated database leaves its todos unchanged.
+
+| Table / column | Meaning |
+|---|---|
+| `todo_recurrence.todo_id` | The one todo that currently owns the rule; deleting it ends the series. |
+| `repeat_interval`, `unit`, `weekdays` | Interval 1–99 and the calendar unit. `weekdays` is a JSON array, nonempty only for `week`. Monday is 1 and Sunday 7. |
+| `anchor_day` | The user-selected day of the month. It makes 31 January → 28 February → 31 March and leap day cycles return to the original day. |
+| `todo_successor.todo_id`, `successor_id` | The completed todo and the one open todo created from it. The rule has moved to `successor_id`, never remains on the old todo. |
+| `created_state` | SHA-256 checksum of the new todo's mutable content on creation. It decides whether taking completion back can remove it safely. |
+
+Both foreign keys cascade on a deleted todo. The successor is unique: one todo cannot be the next
+occurrence of two series. The backward migration drops only these two tables; named loss is all
+repetition rules and successor links, while todos, time entries, attachments and checklists remain.
+
+`DATA_ARCHIVE_VERSION` is **20**. Versions below 20 read with empty `todo_recurrence` and
+`todo_successor` tables. A version-20 archive must contain both tables; import rejects an invalid
+rule, a rule without a due date, or a successor reference to a missing todo before writing anything.
